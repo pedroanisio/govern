@@ -16,7 +16,7 @@
 #     govern import BUNDLE [--as SLUG] [--drop-deps]  |  clone SLUG --as NEW [--template] [--exclude GLOB]...
 #     govern cmd SLUG [NAME [--timeout S] [--resource R] -- ARGV...] | --rm NAME  |  file SLUG [NAME PATH-OR-GLOB]
 #     govern bpmn PROCESS|SLUG [--svg FILE] [--scene FILE] [--png FILE] [--width N --height N] [--static]
-#     govern process list|show NAME  |  process pin SLUG  |  process migrate SLUG --map JSON --quote Q  |  check SLUG [--set CMD --stage S]  |  check SLUG STAGE --accept --quote Q  |  check SLUG --accept-import --quote Q
+#     govern process list|show NAME  |  process draft [NAME (--file F | --rm)]  |  process adopt NAME --quote Q  |  process pin SLUG  |  process migrate SLUG --map JSON --quote Q  |  check SLUG [--set CMD --stage S]  |  check SLUG STAGE --accept --quote Q  |  check SLUG --accept-import --quote Q
 #     govern advance SLUG [--stage STAGE] [--note EVIDENCE]  |  dep SLUG [--after LANE[:STAGE]] [--rm LANE]  |  hook stop|session-start|session-end
 #     govern run SLUG CMD [--bg] [--on RESOURCE [--override-resource]] [--estimate HOURS] [-- ARGS]  |  allow NAME --extra N --quote "…" [--by OWNER]  |  resources [NAME]  |  wait SLUG [JOB] [--timeout S]  |  jobs SLUG  |  kill SLUG [JOB]
 #     govern slice SLUG RECIPE [--machines N] [--estimate HOURS] [--bg]
@@ -163,7 +163,7 @@
 #     --engine E              work, done: claude, codex or grok (default: claude inside a Claude Code session, grok inside a
 #                             grok session, else codex)
 #     --open                  work: launch a fresh interactive claude, codex or grok session for this lane
-#     --quote Q               approve, delegate, allow, process migrate, check, freeze, unfreeze, export: the decision owner's own words (in
+#     --quote Q               approve, delegate, allow, process adopt, process migrate, check, freeze, unfreeze, export: the decision owner's own words (in
 #                             a Claude session, from a message the person typed; a Codex or Grok session is refused); allow: it must contain N
 #     --continued-as TEXT     freeze: a free-text pointer to where the work continued (e.g. workspace-b:ops/new-slug); on
 #                             an already-frozen lane this is the only thing a further freeze call records
@@ -181,7 +181,7 @@
 #                             540), exit 124 if the job still runs; up, down, reap: the provider command's limit (default 120);
 #                             task send, task retry: the dispatched run's limit instead of GOVERN_QUEUE_TIMEOUT_SEC, refused
 #                             above maxTimeoutSec (QUEUE/config.json, default 7200)
-#     --rm NAME               cmd, dep: remove the named command (cmd) or the dependency on that lane (dep)
+#     --rm NAME               cmd, dep, process draft: remove the named command (cmd) or the dependency on that lane (dep); with process draft it takes no value and drops the draft
 #     --resource R            cmd: the resource the command runs on (checked now), so run needs no --on
 #     --set X                 check: set the lane's own exit check for --stage (ledgered; a swap is flagged)
 #     --stage S               check, advance: check: the stage --set applies to, or the active stage to check; advance: the active stage to move on from (a lane with parallel stages)
@@ -205,7 +205,7 @@
 #     --yes                   reap: run stop on the instances found and ledger the reap (default: list only)
 #     --tail N                log: the last N lines (default 40)
 #     --grep RE               log: only the lines matching RE
-#     --file F                ask, task send: a file for the step or the message (repeatable)
+#     --file F                ask, task send, process draft: a file for the step or the message (repeatable); for process draft, the process file to keep as a draft
 #     --var K=V               ask: a prompt variable (repeatable)
 #     --image PNG             ask: an image for the step (repeatable)
 #     --effort E              ask: low, medium or high

@@ -125,7 +125,8 @@ ENVIRONMENT
     slack.transport "socket" (Slack: xapp-, connections:write; Tayet: the sidecar's local token). GOVERN_SLACK_API
     overrides slack.api (default https://slack.com/api).
     Squad Lead: GOVERN_CLAUDE_BIN runs instead of claude; GOVERN_LEAD_PROGRESS_AFTER_MS (default 10000) is how long a turn
-    runs before its status message, GOVERN_LEAD_PROGRESS_EVERY_MS (default 10000) how often it is updated. Set by the Lead's adapter for its approval tool, never by you: GOVERN_LEAD_SESSION,
+    runs before its status message, GOVERN_LEAD_PROGRESS_EVERY_MS (default 10000) how often it is updated, GOVERN_LEAD_CLOCK_EVERY_MS (default 60000) how often a status
+    shown as a plan is edited for its clock alone. Set by the Lead's adapter for its approval tool, never by you: GOVERN_LEAD_SESSION,
     GOVERN_LEAD_RUN, GOVERN_LEAD_CHANNEL and GOVERN_LEAD_THREAD.
 EXAMPLES
     govern slack serve --port 5003   # behind an HTTPS proxy whose /slack/actions is the Slack app's interactivity URL

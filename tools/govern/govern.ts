@@ -11,7 +11,7 @@ import { activeStages, enterTasks, isGraph, requireActive, validateRequired, nex
 import { value } from './lib/business-schema.ts';
 import { check, record } from './lib/shape.ts';
 import { spawnSync } from "node:child_process";
-import { readFileSync, globSync, mkdirSync } from "node:fs";
+import { readFileSync, globSync, mkdirSync, appendFileSync } from "node:fs";
 import { join, dirname, resolve, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID, createHash } from "node:crypto";
@@ -19,7 +19,7 @@ import { GovernError, EXIT_STATE, fail, usage, parseArgs, opt, flag, many, flagN
 import { stagesOf, load, save, create, stageOf, brief, appendLedger, resolveFile, ledgerFile, projectDir, checkSlug, checkOf, pendingCheckChanges, importUnaccepted, importQuarantined, quarantineDetail, blockedBy, laneState, driftWarning, laneSlugs, ledgerSlugs, laneRows, stateFile, argvOf, commandLine, frozenMessage, type Project, type Command } from "./lib/project.ts";
 import { importBundle } from "./lib/importlane.ts";
 import * as conversation from "./lib/conversation.ts";
-import { processes, getProcess, processOf, listLine, show, manualOf } from "./lib/process.ts";
+import { processes, getProcess, processOf, listLine, show, manualOf, draftProcess, drafts, getDraft, dropDraft, adoptDraft } from "./lib/process.ts";
 import { repo, findRepo, projectsDir, packagesDir, initWorkspace, stateDir, decideConfig } from "./lib/workspace.ts";
 import { emptyRecord, PROTO } from "./lib/shape.ts";
 import * as jobs from "./lib/jobs.ts";
@@ -461,6 +461,42 @@ function cmdMigrate(a:Args):void {
   const map=check('stage map',jsonValue(opt(a,'map')),record((x,p)=>typeof x==='string'?x:fail(`${p} must be a stage name`))),data=check('migration data',jsonValue(opt(a,'data')),record((x,p)=>x===null?null:value(x,p)));
   lifecycle.transaction(checkSlug(a._[2]),()=>{const p=load(a._[2]);lifecycle.migrate(p,map,data,quote!);appendLedger(p.slug,{kind:'migration-source',source});out(`${p.slug}: migrated to revision ${p.processSnapshot!.revision}`);});
 }
+/** `govern process draft [<name> (--file F | --rm)]`: keep a proposed process, once it parses, where no lane can use it;
+ *  with no name, the drafts that wait. Anyone may draft, an agent too: putting one into force is `process adopt`. */
+function cmdDraft(a: Args): void {
+  const name = a._[2];
+  if (!name) {
+    const all = drafts();
+    for (const p of all) out(`${listLine(p)}  (draft)`);
+    if (!all.length) out("no drafts (govern process draft <name> --file F keeps one)");
+    return;
+  }
+  if (flag(a, "rm")) return out(dropDraft(name) ? `draft ${name} dropped` : `no draft ${name}`);
+  const file = opt(a, "file");
+  if (!file) {
+    const p = getDraft(name) ?? fail(`no draft "${name}" (govern process draft <name> --file F keeps one)`);
+    return out(`${show(p)}\n\ndraft: not in force. A person adopts it with: govern process adopt ${name} --quote "<their words>"`);
+  }
+  let text: string;
+  try { text = readFileSync(file, "utf8"); } catch (e) { return fail(`cannot read ${file}: ${(e as Error).message}`); }
+  const p = draftProcess(name, text);
+  out(`${show(p)}\n\ndraft ${name} kept: not in force, and no lane can start on it. See it with govern bpmn ${name} --svg FILE.\n` +
+    `A person adopts it with: govern process adopt ${name} --quote "<their words>"`);
+}
+
+/** `govern process adopt <name> --quote Q`: a person puts a draft into force as the process <name>. Their words are checked
+ *  as an approval's are, so an agent cannot adopt what it drafted; the adoption is a line of process-adoptions.jsonl. */
+function cmdAdopt(a: Args): void {
+  const name = a._[2] ?? usage('govern process adopt <name> --quote "<the owner\'s words>"');
+  const quote = opt(a, "quote");
+  if (!quote || quote.trim().length < 2) usage("--quote is required: the person's decision to put the draft into force");
+  const source = verifyQuote(quote!);
+  const { process: p, file, sha256: digest } = adoptDraft(name);
+  mkdirSync(stateDir(), { recursive: true });
+  appendFileSync(join(stateDir(), "process-adoptions.jsonl"), JSON.stringify({ at: nowIso(), process: p.name, sha256: digest, quote, source }) + "\n", { mode: 0o600 });
+  out(`${p.name} is in force (${file}). Start a lane with: govern new <slug> --process ${p.name}`);
+}
+
 function cmdProcess(a: Args): void {
   if (a._[1] === "show") return out(show(getProcess(a._[2] ?? usage("govern process show <name>"))));
   if (a._[1] && a._[1] !== "list") usage("govern process list|show <name>");
@@ -994,7 +1030,10 @@ function cmdBpmn(a: Args): void {
     p = processOf(load(name));
     const sel = readLane(name, { now });
     overlay = stat ? undefined : { now, lanes: [sel], selected: sel };
-  } else return fail(`"${name}" is neither a process (${[...processes().keys()].join(", ")}) nor a lane (govern status)`);
+  } else if (getDraft(name)) {
+    // A draft has no lanes: its diagram is what a person looks at before adopting it.
+    p = getDraft(name)!;
+  } else return fail(`"${name}" is neither a process (${[...processes().keys()].join(", ")}), a draft (govern process draft) nor a lane (govern status)`);
   const dim = (k: string): number | undefined => { const v = opt(a, k); if (v === undefined) return undefined; const n = Number(v); if (!Number.isInteger(n) || n < 64 || n > 16384) fail(`--${k} must be a whole number of pixels, 64..16384`); return n; };
   const svgFile = opt(a, "svg"), sceneFile = opt(a, "scene"), pngFile = opt(a, "png"), width = dim("width"), height = dim("height");
   if ((width || height) && !sceneFile && !pngFile) fail("--width and --height size the scene and the PNG: add --scene FILE or --png FILE");
@@ -1126,11 +1165,13 @@ export const COMMANDS: readonly Cmd[] = [
     run: cmdCmd },
   { name: "file", section: 0, lines: [["<slug> <name> <path-or-glob>", "name a file (a glob means its newest match)"]], run: cmdFile },
 
-  { name: "process", section: 1, defaultSub: "list", noSub: "govern process list|show|pin|migrate",
+  { name: "process", section: 1, defaultSub: "list", noSub: "govern process list|show|draft|adopt|pin|migrate",
     subs: {
       list: { lines: [["", "built-in and workspace processes (processes/*.json)"]], run: cmdProcess },
       show: { lines: [["<name>", "one process: its stages, exit checks and gates"]], run: cmdProcess },
       pin: {lines:[["<slug>","freeze the process definition for this lane"]],run:a=>lifecycle.transaction(checkSlug(a._[2]),()=>{const p=load(a._[2]);lifecycle.pin(p);out(`${p.slug}: pinned revision ${p.processSnapshot!.revision}`);})},
+      draft: { flags: { value: ["file"], bool: ["rm"] }, lines: [["[<name> (--file F | --rm)]", "keep F as the draft of a new process once it parses: not in force, no lane can start on it (an agent may draft;\nwith no --file, show the draft; with no name, list the drafts; --rm drops one). govern bpmn <name> draws it"]], run: cmdDraft },
+      adopt: { flags: { value: ["quote"] }, lines: [["<name> --quote \"<the owner's words>\"", "put the draft into force as the process <name>, on a person's decision (in a Claude session the quote must be in a\nmessage the person typed; a Codex or Grok session, or a conversation's model, is refused)"]], run: cmdAdopt },
       migrate: {flags:{value:['map','data','quote']},lines:[["<slug> [--map JSON] [--data JSON] --quote Q","explicitly migrate to a higher process revision; clears decisions and reinitializes active lifecycle state"]],run:cmdMigrate},
     } },
   { name: "bpmn", section: 1, flags: { value: ["svg", "scene", "png", "width", "height"], bool: ["static"] },

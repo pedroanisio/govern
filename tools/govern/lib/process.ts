@@ -1,7 +1,7 @@
 // A process: the stages a lane goes through, what "done" means for each, which command checks it, and which owner
 // gates hold it. Built-ins live in tools/govern/processes/*.json; a workspace adds or overrides its own in its
 // processes folder (GOVERN_PROCESSES, else govern.config.json "processes").
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fail, sha256 } from "./util.ts";
@@ -175,8 +175,9 @@ export function parseProcess(file: string, text: string): Process {
 
 function readDir(dir: string | undefined): Process[] {
   if (!dir || !existsSync(dir)) return [];
-  // A candidate revision waiting for its canary (govern canary start --file) is not a process of its own.
-  return readdirSync(dir).filter((f) => f.endsWith(".json") && !f.endsWith(".candidate.json")).sort().map((f) => parseProcess(join(dir, f), readFileSync(join(dir, f), "utf8")));
+  // A candidate revision waiting for its canary (govern canary start --file) is not a process of its own, and neither is
+  // a draft waiting for a person to adopt it (govern process draft).
+  return readdirSync(dir).filter((f) => f.endsWith(".json") && !f.endsWith(".candidate.json") && !f.endsWith(DRAFT)).sort().map((f) => parseProcess(join(dir, f), readFileSync(join(dir, f), "utf8")));
 }
 
 /** Every process by name; a workspace process overrides a built-in of the same name. */
@@ -190,6 +191,63 @@ export function processes(): Map<string, Process> {
 export function getProcess(name: string): Process {
   const all = processes();
   return all.get(name) ?? fail(`no process "${name}" (have: ${[...all.keys()].join(", ")})`);
+}
+
+// A draft is a process someone proposed (an agent, after asking the people what they need) and no person has put into
+// force yet: <processes>/<name>.draft.json. It is parsed like any process, so a draft that is kept is one that would
+// load; no lane can be started on it. `adoptDraft` makes it the process <name>, on a person's decision (govern.ts).
+const DRAFT = ".draft.json";
+const draftDir = (): string => extraDir() ?? fail("this workspace has no processes folder to keep a draft in: run `govern init`, or set \"processes\" in its config");
+const draftFile = (name: string): string => join(draftDir(), `${nameOf(name)}${DRAFT}`);
+const nameOf = (v: string): string => check("process name", v, name);
+/** A draft's text parsed as the process `name`; refused when the file says another name. */
+function parseDraft(name: string, file: string, text: string): Process {
+  const p = parseProcess(file, text);
+  if (p.name !== name) fail(`${file}: its name is "${p.name}", not "${name}"`);
+  return p;
+}
+/** Refused while a process `name` is in force: changing one is a higher revision, tried on a share of the cases first. */
+function unused(name: string): void {
+  if (processes().has(name)) fail(`a process "${name}" is already in force: a draft is for a new process. Change an existing one with a higher revision (govern canary start ${name} --file F)`);
+}
+
+/** Keep `text` as the draft of a new process `name`, once it parses as one; returns it. Replaces an earlier draft. */
+export function draftProcess(name: string, text: string): Process {
+  unused(nameOf(name));
+  const file = draftFile(name), p = parseDraft(name, file, text);
+  mkdirSync(draftDir(), { recursive: true });
+  const tmp = `${file}.tmp-${process.pid}`;
+  writeFileSync(tmp, text.endsWith("\n") ? text : `${text}\n`);
+  renameSync(tmp, file);
+  return p;
+}
+/** The drafts that wait for a person, by name; one that no longer parses fails, naming its file. */
+export function drafts(): Process[] {
+  const dir = extraDir();
+  if (!dir || !existsSync(dir)) return [];
+  return readdirSync(dir).filter((f) => f.endsWith(DRAFT)).sort().map((f) => parseDraft(f.slice(0, -DRAFT.length), join(dir, f), readFileSync(join(dir, f), "utf8")));
+}
+/** The draft `name`, or undefined when there is none. */
+export function getDraft(name: string): Process | undefined {
+  const file = extraDir() ? draftFile(name) : undefined;
+  return file && existsSync(file) ? parseDraft(name, file, readFileSync(file, "utf8")) : undefined;
+}
+/** Drop the draft `name`; false when there was none. */
+export function dropDraft(name: string): boolean {
+  const file = draftFile(name), had = existsSync(file);
+  rmSync(file, { force: true });
+  return had;
+}
+/** Put the draft `name` into force as the process `name`: its file, and the SHA-256 of the text adopted. */
+export function adoptDraft(name: string): { process: Process; file: string; sha256: string } {
+  unused(nameOf(name));
+  const from = draftFile(name);
+  if (!existsSync(from)) fail(`no draft "${name}" (govern process draft lists them)`);
+  const text = readFileSync(from, "utf8"), file = join(draftDir(), `${name}.json`);
+  parseDraft(name, from, text);
+  if (existsSync(file)) fail(`${file} exists: move it away, or draft under another name`);
+  renameSync(from, file);
+  return { process: parseProcess(file, text), file, sha256: sha256(text) };
 }
 
 /** The process's manual file, absolute, or undefined when it names none. */

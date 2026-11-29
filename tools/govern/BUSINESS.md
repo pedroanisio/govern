@@ -146,6 +146,34 @@ An unexpired rejection vetoes the gate. Without `rejectTo`, the same person must
 
 Quorum may not exceed the declared approver pool; exclusions can reduce the eligible pool for a particular case further. Model a sufficient pool to avoid an impossible approval.
 
+## Drafting a new process
+
+A process file is written by hand, or proposed by an agent that asked the people what they need. Either way it can wait
+as a draft until a person puts it into force:
+
+```sh
+govern process draft triage --file triage.json   # kept once it parses; refused, saying where, when it does not
+govern process draft                             # the drafts that wait
+govern process draft triage                      # one draft, as `process show` prints a process
+govern bpmn triage --svg triage.svg              # its diagram, before anyone adopts it
+govern process adopt triage --quote "pode adotar o processo de triagem"
+```
+
+A draft is `<processes>/<name>.draft.json`. It is parsed like any process, so what is kept would load, and it is no
+process: `govern process list` does not show it and `govern new --process` refuses it. `--rm` drops one.
+
+`govern process adopt` makes it the process `<name>`. The quote is checked as an approval's is: at a terminal it is the OS
+user's, in a Claude session it must be in a message the person typed, and a Codex or Grok session or a conversation's
+model (the Squad Lead) is refused. So an agent may draft a process and cannot adopt one. Each adoption is a line of
+`<state>/process-adoptions.jsonl`: when, the process, the SHA-256 of the adopted text, the words and their source.
+
+A draft is for a new name. A process already in force is changed with a higher revision, tried on a share of its cases
+first ([Canary revisions](#canary-revisions)).
+
+The Squad Lead ([LEAD.md](LEAD.md)) drafts on request: asked for a new process in its channel, it asks what work comes
+in, who does and decides what, and what must not happen without a person, writes a first version of three to five stages
+with a gate before anything leaves, and keeps it as a draft for a person to adopt.
+
 ## Agent and service stages
 
 A stage can be done by an agent or by a command instead of a person. `govern drive` (or `govern drive --loop`) runs them;

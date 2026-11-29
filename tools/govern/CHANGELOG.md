@@ -9,6 +9,10 @@ All notable changes to govern are documented here, following Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+
+- `govern process draft <name> --file F` keeps a proposed process once it parses, where no lane can start on it, and `govern process adopt <name> --quote "<words>"` puts it into force on a person's decision. An agent may draft and cannot adopt: the quote is checked as an approval's is, and each adoption is recorded with the adopted text's SHA-256. `govern bpmn <name>` draws a draft. The Squad Lead's brief now tells it how to design a new process with its people: ask what work comes in and who decides what, write a narrow first version with a gate before anything leaves, and keep it as a draft. See BUSINESS.md, "Drafting a new process".
+
 ### Fixed
 
 - The Squad Lead's status plan closed the steps a reader had opened every 10 seconds: each edit for the clock redrew the plan closed. The plan is now edited when its steps change, and for the clock alone once a minute (`GOVERN_LEAD_CLOCK_EVERY_MS`). Its blocks keep the same `block_id` from one edit to the next. A status posted again below new narration still starts closed. The text status, on Tayet or where Slack refuses the plan, follows the clock as before.
