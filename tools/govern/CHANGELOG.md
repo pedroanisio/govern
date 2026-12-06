@@ -9,6 +9,8 @@ All notable changes to govern are documented here, following Keep a Changelog.
 
 ## [Unreleased]
 
+## [0.3.25] - 2026-12-06
+
 ### Added
 
 - `govern process draft <name> --file F` keeps a proposed process once it parses, where no lane can start on it, and `govern process adopt <name> --quote "<words>"` puts it into force on a person's decision. An agent may draft and cannot adopt: the quote is checked as an approval's is, and each adoption is recorded with the adopted text's SHA-256. `govern bpmn <name>` draws a draft. The Squad Lead's brief now tells it how to design a new process with its people: ask what work comes in and who decides what, write a narrow first version with a gate before anything leaves, and keep it as a draft. See BUSINESS.md, "Drafting a new process".
