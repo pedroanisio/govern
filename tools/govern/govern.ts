@@ -1416,8 +1416,38 @@ function helpLines(head: string, lines: readonly Line[]): string[] {
 const cmdLines = (c: Cmd, only?: string): string[] =>
   c.subs ? Object.entries(c.subs).filter(([s]) => !only || s === only).flatMap(([s, sub]) => helpLines(`${c.name} ${s}`, sub.lines)) : helpLines(c.name, c.lines ?? []);
 
+/** What people call an action govern names otherwise, and the command that does it. */
+const OTHER_WORDS: Record<string, string> = Object.fromEntries(([
+  [["cancel", "close", "archive", "stop", "end", "abandon", "pause", "halt", "encerrar", "parar", "cancelar", "arquivar"],
+    'a lane is stopped with `govern freeze <slug> --quote "<the owner\'s words>"` (read-only until `govern unfreeze`; --continued-as says where the work went). ' +
+    "Only its owner can: an agent asks them. A job is stopped with `govern kill`, a conversation turn with `govern conversation cancel`"],
+  [["resume", "reopen", "restart", "unarchive", "retomar", "reabrir"], 'a frozen lane is resumed with `govern unfreeze <slug> --quote "<the owner\'s words>"`'],
+  [["list", "ls", "lanes"], "`govern status` lists the lanes, `govern desk` the whole workspace"],
+  [["create", "start", "add"], "`govern new <slug> --process NAME` creates a lane; `govern work <slug> <stage>` starts work on one"],
+  [["next", "finish", "complete"], "`govern advance <slug>` moves a lane to its next stage; `govern done <slug>` ends a work segment"],
+  [["show", "info", "describe"], "`govern brief <slug>` shows one lane; `govern process show <name>` one process"],
+] as [string[], string][]).flatMap(([words, hint]) => words.map((w) => [w, hint])));
+
+/** The edits that turn `a` into `b` (insert, delete, replace). */
+function distance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next.push(Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1)));
+    row = next;
+  }
+  return row[b.length]!;
+}
+
+/** A command that does not exist: the command that does what the word means when govern names it otherwise, else the
+ *  nearest names by spelling, else every command. */
 function unknownCommand(name: string): never {
-  return usage(`unknown command "${name}" (commands: ${[...COMMANDS.map((c) => c.name), ...EXTENSIONS.flatMap((e) => e.commands)].join(", ")}; govern help)`);
+  const all = [...COMMANDS.map((c) => c.name), ...EXTENSIONS.flatMap((e) => e.commands)];
+  const other = OTHER_WORDS[name.toLowerCase()];
+  if (other) return usage(`unknown command "${name}": ${other} (govern help)`);
+  const near = all.map((c) => ({ c, d: distance(name.toLowerCase(), c) })).filter((x) => x.d <= Math.max(1, Math.floor(x.c.length / 3))).sort((x, y) => x.d - y.d).slice(0, 3).map((x) => x.c);
+  if (near.length) return usage(`unknown command "${name}": did you mean ${near.map((c) => `govern ${c}`).join(" or ")}? (govern help lists every command)`);
+  return usage(`unknown command "${name}" (commands: ${all.join(", ")}; govern help)`);
 }
 
 /** One command's help lines: all its subcommands, or only `sub`. `extra` holds the commands of a loaded extension, whose names are then known. */

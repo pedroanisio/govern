@@ -9,6 +9,7 @@ import { userInfo } from "node:os";
 import { makeEnv, govern, write, jsonl, setConfig, type Env } from "./helpers.ts";
 import * as queue from "../lib/queue.ts";
 import { load, save } from "../lib/project.ts";
+import { pending } from "../ext/slack/pending.ts";
 import { processOf, parseProcess } from "../lib/process.ts";
 import { policyVote, rejectRoute, humanAction } from "../lib/business.ts";
 import { GovernError } from "../lib/util.ts";
@@ -72,6 +73,22 @@ test("an active agent stage gets one task, rendered from the case, addressed to 
   assert.equal(drive(e).code, 0);
   assert.equal(tasksOf(e).length, 1, "a task in flight is not sent again");
   assert.ok(jsonl(join(e.projects, "t1", "govern", "ledger.jsonl")).some((x) => x.kind === "drive-sent" && x.stage === "analisar"));
+});
+
+test("a frozen lane is not driven and is no failure of the pass; named for it, drive says it is frozen; unfrozen, it is driven again", () => {
+  const e = setup();
+  assert.equal(govern(e, ["freeze", "t1", "--quote", "pare a t1, seguimos na t2"]).code, 0);
+  const r = drive(e);
+  assert.equal(r.code, 0, r.err);
+  assert.doesNotMatch(r.out + r.err, /t1/, "nothing of a stopped lane in the pass");
+  assert.equal(tasksOf(e).length, 0, "no task is sent for it");
+  const named = govern(e, ["drive", "--lane", "t1"]);
+  assert.equal(named.code, 0, named.err);
+  assert.match(named.out, /t1: frozen since .*not driven \(govern unfreeze t1/);
+  assert.equal(govern(e, ["unfreeze", "t1", "--quote", "pode retomar a t1"]).code, 0);
+  assert.match(drive(e).out, /t1 analisar: sent/);
+  // Stopped at a gate, it asks nobody for the decision until it is resumed.
+  inWorkspace(e, () => { const p = load("t1"); p.stage = "validar"; if (p.workflow) p.workflow.active = ["validar"]; assert.equal(pending(p).length, 1); assert.equal(pending({ ...p, frozen: { at: p.created, by: "owner", quote: "pare", source: { kind: "terminal", user: "x" } } }).length, 0); });
 });
 
 test("a valid reply's data is applied and the stage advances; the reply is closed", () => {

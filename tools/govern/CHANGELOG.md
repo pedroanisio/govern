@@ -13,8 +13,13 @@ All notable changes to govern are documented here, following Keep a Changelog.
 
 - `govern process draft <name> --file F` keeps a proposed process once it parses, where no lane can start on it, and `govern process adopt <name> --quote "<words>"` puts it into force on a person's decision. An agent may draft and cannot adopt: the quote is checked as an approval's is, and each adoption is recorded with the adopted text's SHA-256. `govern bpmn <name>` draws a draft. The Squad Lead's brief now tells it how to design a new process with its people: ask what work comes in and who decides what, write a narrow first version with a gate before anything leaves, and keep it as a draft. See BUSINESS.md, "Drafting a new process".
 
+### Changed
+
+- A command that does not exist is answered with the one that does what the word means, when govern names it otherwise: `govern cancel`, `close`, `archive`, `stop`, `end`, `abandon` (and `encerrar`, `parar`) say that a lane is stopped with `govern freeze`, and that only its owner can. A near miss (`govern stauts`) names the nearest commands. Any other word still lists every command. SKILL.md now says how a lane is stopped.
+
 ### Fixed
 
+- `govern drive` kept driving a frozen lane, so a lane its owner had stopped stayed in every pass with the stage it had failed at. A frozen lane is now left alone and is no failure of the pass; `govern drive --lane S` says it is frozen. `govern slack notify` no longer posts a frozen lane's decisions, which nobody could record.
 - The Squad Lead's status plan closed the steps a reader had opened every 10 seconds: each edit for the clock redrew the plan closed. The plan is now edited when its steps change, and for the clock alone once a minute (`GOVERN_LEAD_CLOCK_EVERY_MS`). Its blocks keep the same `block_id` from one edit to the next. A status posted again below new narration still starts closed. The text status, on Tayet or where Slack refuses the plan, follows the clock as before.
 
 ## [0.3.24] - 2026-11-28

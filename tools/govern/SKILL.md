@@ -57,6 +57,7 @@ govern task send --to codex --project <slug> --task <name> --kind TASK --summary
 - The owner sees complete drafts, not intermediate passes.
 - Setup that grants access (pairing a phone, `peer`, `mesh`, `remote`) is the owner's alone: never run it, never ask for a code.
 - `govern freeze`, `unfreeze` and accepting an import or its flagged checks are the owner's, like a gate; `govern export` without `--freeze` is read-only.
+- A lane is stopped, cancelled, closed or abandoned with `govern freeze <slug> --quote "<the owner's words>"`: there is no other command for it. It becomes read-only, `govern drive` leaves it alone, it asks nobody for a decision, and `--continued-as` records where the work went. Ask the owner for it; `govern unfreeze` resumes the lane.
 
 ## Never, in production work
 

@@ -24,7 +24,8 @@ export function withData(text: string, p: Pick<Project, "data">): string {
 /** What `p` waits on from people now: its active human tasks not completed (for the assignee, else everyone eligible),
  *  and its gates at an active stage (or with no stage) whose needed gates are approved and which are not approved yet. */
 export function pending(p: Project): Pending[] {
-  if (p.finished) return [];
+  // A frozen lane takes no decision until its owner lifts the freeze, so it asks nobody for one.
+  if (p.finished || p.frozen) return [];
   const pr = processOf(p), people = Object.keys(pr.people ?? {}), active = activeStages(p), out: Pending[] = [];
   for (const stage of active) {
     if (!pr.stages.find((s) => s.name === stage)?.human) continue;

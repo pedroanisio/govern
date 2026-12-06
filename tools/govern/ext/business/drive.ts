@@ -225,6 +225,9 @@ export function drive(o: { lanes?: string[] } = {}): DriveReport {
     for (const slug of o.lanes ?? laneSlugs({ replays: true })) {
       let p: Project;
       try { p = load(slug); } catch (e) { report.lines.push(`${slug}: ${(e as Error).message}`); report.failed.push(slug); continue; }
+      // A frozen lane was stopped by its owner: nothing of it is driven, and a stage it left failed is not a failure of this
+      // pass. It is named only when the pass was asked for that lane.
+      if (p.frozen) { if (o.lanes) report.lines.push(`${slug}: frozen since ${p.frozen.at}, not driven (govern unfreeze ${slug} --quote "…" resumes it)`); continue; }
       if (p.replay && readJsonl(ledgerFile(slug)).some((e) => e.kind === "replay-stopped")) continue;
       for (const stage of activeStages(p)) {
         const def = processOf(p).stages.find((s) => s.name === stage), a = def?.agent, svc = def?.service;

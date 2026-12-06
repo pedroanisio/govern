@@ -17,6 +17,20 @@ const COMMANDS = await fullTable();
 const e = makeEnv();
 govern(e, ["new", "lane", "--process", "dev"]);
 
+test("a word govern names otherwise answers with the command that does it; a near miss with the nearest command", () => {
+  const e = makeEnv("unknown-hint");
+  for (const w of ["cancel", "close", "archive", "stop", "end", "abandon", "encerrar", "parar"]) {
+    const r = govern(e, [w, "lote-a1"]);
+    assert.equal(r.code, 2, w);
+    assert.match(r.err, new RegExp(`unknown command "${w}": a lane is stopped with \`govern freeze <slug> --quote`), w);
+    assert.match(r.err, /Only its owner can: an agent asks them/);
+    assert.doesNotMatch(r.err, /commands: version, init/, "one answer, not every command");
+  }
+  assert.match(govern(e, ["resume", "x"]).err, /resumed with `govern unfreeze <slug>/);
+  assert.match(govern(e, ["stauts"]).err, /unknown command "stauts": did you mean govern status\?/);
+  assert.match(govern(e, ["aprove", "x"]).err, /did you mean govern approve\?/);
+});
+
 test("an unknown command is a usage error (exit 2) that lists the commands", () => {
   const r = govern(e, ["frobnicate"]);
   assert.equal(r.code, 2);
