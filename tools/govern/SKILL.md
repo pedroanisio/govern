@@ -5,7 +5,7 @@ description: Use the govern CLI for process-based agent work: videos, software, 
 
 # Working with govern
 
-govern keeps work in files. Each lane follows a **process** with stages, exit checks and owner gates. Read narrowly, wait on jobs outside the model, and keep decisions in files.
+govern keeps work in files. Each lane follows a **process** with stages, exit checks and owner gates.
 
 This is the core manual. `govern help <command>` prints flags and rules; `govern help --topics` lists references.
 
@@ -56,8 +56,7 @@ govern task send --to codex --project <slug> --task <name> --kind TASK --summary
 - With active authority, `govern approve <slug> <gate> --by PERSON --note "<decision evidence>"` records the delegate's decision. Never infer it. An explicit `--quote` still requires verification.
 - The owner sees complete drafts, not intermediate passes.
 - Setup that grants access (pairing a phone, `peer`, `mesh`, `remote`) is the owner's alone: never run it, never ask for a code.
-- `govern freeze`, `unfreeze` and accepting an import or its flagged checks are the owner's, like a gate; `govern export` without `--freeze` is read-only.
-- A lane is stopped, cancelled, closed or abandoned with `govern freeze <slug> --quote "<the owner's words>"`: there is no other command for it. It becomes read-only, `govern drive` leaves it alone, it asks nobody for a decision, and `--continued-as` records where the work went. Ask the owner for it; `govern unfreeze` resumes the lane.
+- A lane is stopped (cancelled, closed, abandoned) only with `govern freeze <slug> --quote "<the owner's words>"`: it turns read-only and `govern drive` skips it; `govern unfreeze` resumes it. Both, and accepting an import or its flagged checks, are the owner's, like a gate. `govern export` without `--freeze` is read-only.
 
 ## Never, in production work
 
@@ -79,7 +78,7 @@ govern task send --to codex --project <slug> --task <name> --kind TASK --summary
 
 - `govern install-skill [<skills dir>]` links `<skills dir>/govern` to this folder (a symlink, never a copy).
 - `govern help <command>`: flags and rules of one command. `govern help --topics`: the documents below with their paths.
-- `govern manual --full`: this manual plus [REFERENCE.md](REFERENCE.md), the detailed rules (workspace, checks, resources, allowances, runners, capabilities, environment variables). `govern manual --size` prints the sizes.
+- `govern manual --full`: this manual plus [REFERENCE.md](REFERENCE.md), the detailed rules. `govern manual --size` prints the sizes.
 - Extensions (peer, center, remote, decide, conversation, business, slack) load only where the workspace enables them: `govern ext list` shows each one's state, `govern ext enable <name>` and `govern ext disable <name>` change it; a disabled one's commands are refused (exit 4) and its documents are not in `govern help --topics`.
 - [BUSINESS.md](BUSINESS.md): typed case data, routes, human tasks, quorum. [LIFECYCLE.md](LIFECYCLE.md): timers, events, recovery, subprocesses. [ITERATION.md](ITERATION.md): loops and branching. [CONVERSATIONS.md](CONVERSATIONS.md): persistent conversations. [REMOTE.md](REMOTE.md): phone and devices. [SLACK.md](SLACK.md): decisions from Slack buttons. [PEERS.md](PEERS.md): other hosts and mesh. [PORTABILITY.md](PORTABILITY.md): freeze, export, import, clone.
 
