@@ -9,9 +9,9 @@ import { existsSync, readdirSync, readFileSync, statSync, globSync, openSync, re
 import { join, dirname, resolve, basename } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { readJsonl, kTok, writeJson } from "./util.ts";
+import { readJsonl, kTok, writeJson, fail } from "./util.ts";
 import { ledgerFile, laneSlugs, ledgerSlugs, load } from "./project.ts";
-import { baseline, stateDir } from "./workspace.ts";
+import { baseline, stateDir, pricesFile } from "./workspace.ts";
 import { lanes, laneByCwd, laneOf, recordedLanes, queueWindows, basisLabel, type Basis, type Ctx } from "./attribution.ts";
 import { sessions as registrySessions } from "./sessions.ts";
 import { obj, arr, record, literal, str, reject, parseFile, type Shape } from "./shape.ts";
@@ -29,10 +29,22 @@ const GROK_DIRS = (): string[] => process.env.GOVERN_GROK_SESSIONS ? [process.en
 export const CTX_WARN = Number(process.env.GOVERN_CTX_WARN ?? 150000);
 
 interface Price { in: number; cw: number; cr: number; out: number }
-const PRICES: Record<string, Price> = (() => {
-  const f = resolve(HERE, "..", "prices.json");
-  return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")).models ?? {} : {};
-})();
+const rate: Shape<number> = (v, p) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : reject(p, "must be a non-negative number (USD per million tokens)"));
+/** A price file: {"models": {"<model prefix>": {"in", "cw", "cr", "out"}}}, any other top-level key (a note) ignored. */
+const priceTable = (f: string): Record<string, Price> => {
+  const table = parseFile(f, readFileSync(f, "utf8"), obj({}, { note: str, models: record(obj({ in: rate, cw: rate, cr: rate, out: rate })) }));
+  return table.models ?? {};
+};
+let pricesMemo: { key: string; table: Record<string, Price> } | undefined;
+/** The bundled prices.json with the workspace's own table (GOVERN_PRICES, or the config's "prices") merged over it, by model prefix. */
+export function prices(): Record<string, Price> {
+  const own = pricesFile(), key = own ?? "";
+  if (pricesMemo?.key === key) return pricesMemo.table;
+  const bundled = resolve(HERE, "..", "prices.json");
+  const table = { ...(existsSync(bundled) ? priceTable(bundled) : {}), ...(own ? (existsSync(own) ? priceTable(own) : fail(`the price table ${own} does not exist (GOVERN_PRICES or the config's "prices")`)) : {}) };
+  pricesMemo = { key, table };
+  return table;
+}
 
 export interface Call { t: number; model: string; input: number; cacheRead: number; cacheWrite: number; output: number; ctx: number; sub: boolean; /** the engine's own dollar figure, when it reports one */ usd?: number; /** when the call began, if the engine records it (grok turns); absent: only its end is known */ t0?: number }
 /** One tool_use block: `sig` is its name plus canonical input, `bigRead` a Read with no offset/limit whose result is over BIG_READ_CHARS. */
@@ -439,9 +451,9 @@ export function unattributedLines(stray: Stray[], attributed: Set<string>, now =
   return L;
 }
 
-/** The USD cost of a call from prices.json by model prefix, or undefined for a model with no price. */
+/** The USD cost of a call by the longest model prefix in the price table (prices()), or undefined for a model with no price. */
 export const cost = (c: { model: string; input: number; cacheRead: number; cacheWrite: number; output: number }): number | undefined => {
-  const p = Object.entries(PRICES).find(([k]) => c.model.startsWith(k))?.[1];
+  const p = Object.entries(prices()).filter(([k]) => c.model.startsWith(k)).sort(([a], [b]) => b.length - a.length)[0]?.[1];
   if (!p) return undefined;
   return (c.input * p.in + c.cacheRead * p.cr + c.cacheWrite * p.cw + c.output * p.out) / 1e6;
 };

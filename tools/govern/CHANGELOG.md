@@ -12,6 +12,7 @@ All notable changes to govern are documented here, following Keep a Changelog.
 ### Added
 
 - `govern drive --lane <slug> --retry <stage> --quote "…"` sends a stage that `govern drive` left to the operator again, from attempt 1, as Slack's **Retry stage** button did and only it could. It records a `drive-retry` in the lane's ledger with the person's words; `--round N` names the stage's entry when it is not the failed run's own. (#20)
+- A workspace prices its own models: a table of `prices.json`'s shape, named by the config's `"prices"` or `GOVERN_PRICES`, is merged over the bundled one, and checked where it is read. A call is priced by the longest model prefix that matches, not the first. Before, only `claude-opus-5` had a price, and a Codex run was charged its whole reservation. (#16)
 
 ### Changed
 

@@ -30,6 +30,8 @@ export interface WorkspaceConfig {
   paths?: Record<string, string>; baseline?: Baseline;
   /** The workspace's capability grants folder (default: capabilities beside the lanes' folder). */
   capabilities?: string;
+  /** A price table merged over the bundled prices.json (same shape), relative to the config. */
+  prices?: string;
   /** The resource registry: a file (relative to the config) or the list itself; lib/resources.ts checks its shape. */
   resources?: unknown;
   /** The allowances: a file (relative to the config) or the list itself; lib/allowances.ts checks its shape. */
@@ -135,7 +137,7 @@ const CONFIG = obj({}, {
   mailboxes: arr(str), mailTtlHours: posInt,
   projects: str, queue: str, processes: str, workflow: str, tuningLog: str, packages: str, prompts: str, paths: record(pathValue),
   baseline: obj({ mainMedianCtx: posInt, subagentMedianCtx: posInt, source: str }),
-  capabilities: str, resources: resourcesShape, allowances: (v: unknown) => v, state: str, decide: obj({}, { shadow: bool, envFile: str }),
+  capabilities: str, prices: str, resources: resourcesShape, allowances: (v: unknown) => v, state: str, decide: obj({}, { shadow: bool, envFile: str }),
   slack: (v: unknown, p: string) => SLACK(v, p),
   conversationAdapters: record(obj({argv: arr(str, {nonEmpty: true})})),
 });
@@ -266,7 +268,7 @@ function required(key: keyof WorkspaceConfig & string, env?: string): string {
   return fail(existsSync(f) ? `${f} has no "${key}"${env ? ` (or set ${env})` : ""}` : `no ${CONFIG_FILE} in ${repo()}: it must set "${key}"${env ? ` (or set ${env})` : ""}`);
 }
 /** An optional folder: the env override, else the config's key; undefined when neither, and with no workspace. */
-const optional = (key: "processes" | "workflow" | "prompts" | "capabilities" | "state", env: string): string | undefined =>
+const optional = (key: "processes" | "workflow" | "prompts" | "capabilities" | "state" | "prices", env: string): string | undefined =>
   process.env[env] || (findRepo() ? abs(config()[key]) ?? (Object.hasOwn(DOT_DEFAULTS, key) ? dotDefault(key as keyof typeof DOT_DEFAULTS) : undefined) : undefined);
 
 /** The lanes' folder: GOVERN_PROJECTS, else the config's "projects", else .govern/projects; none of them is a GovernError. */
@@ -325,6 +327,8 @@ export function pathNamed(name: string): string {
  *  undefined with no workspace (built-in capabilities only). */
 export const capabilitiesDir = (): string | undefined =>
   optional("capabilities", "GOVERN_CAPABILITIES") ?? (findRepo() ? join(projectsDir(), "..", "capabilities") : undefined);
+/** The workspace's own price table, merged over the bundled one (lib/usage.ts): GOVERN_PRICES, else the config's "prices". */
+export const pricesFile = (): string | undefined => optional("prices", "GOVERN_PRICES");
 /** Where locks live: GOVERN_STATE, the config's "state", else govern-state beside the lanes' folder. */
 export const stateDir = (): string => optional("state", "GOVERN_STATE") ?? join(dirname(projectsDir()), "govern-state");
 /** A workspace list govern reads elsewhere (lib/resources.ts, lib/allowances.ts check its shape). */

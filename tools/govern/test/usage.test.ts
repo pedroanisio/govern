@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { rmSync } from "node:fs";
 import { makeEnv, govern, jsonl, write, present } from "./helpers.ts";
-import { claudeCalls, grokCalls, currentCtx, totals, behaviour, behaviourText, isPoll, BIG_READ_CHARS } from "../lib/usage.ts";
+import { claudeCalls, grokCalls, currentCtx, totals, behaviour, behaviourText, isPoll, BIG_READ_CHARS, cost } from "../lib/usage.ts";
 
 const u = { input_tokens: 10, cache_read_input_tokens: 1000, cache_creation_input_tokens: 0, output_tokens: 20 };
 const asst = (t: string, id: string, content: unknown) => ({ type: "assistant", timestamp: t, message: { id, model: "claude-opus-5-5", content, usage: u } });
@@ -289,4 +289,23 @@ test("Claude transcript defaults missing counters, counts human turns and canoni
   assert.equal(data.calls[0]?.ctx, 0);
   assert.equal(data.calls[0]?.sub, true);
   assert.deepEqual(behaviour(data.tools), { tools: 3, repeats: 1, polls: 0, agents: 0, bigReads: 1 });
+});
+
+test("a workspace price table is merged over the bundled one, and the longest model prefix prices a call", () => {
+  const e = makeEnv();
+  const table = write(join(e.root, "my-prices.json"), JSON.stringify({ note: "ours", models: { "gpt-5": { in: 1, cw: 0, cr: 0.1, out: 8 }, "gpt-5.5": { in: 2, cw: 0, cr: 0.2, out: 16 }, "claude-opus-5": { in: 3, cw: 3, cr: 0.3, out: 15 } } }));
+  const call = (model: string) => cost({ model, input: 1e6, cacheRead: 0, cacheWrite: 0, output: 1e6 });
+  const saved = { ...process.env };
+  try {
+    process.env.GOVERN_REPO = e.root;
+    delete process.env.GOVERN_PRICES;
+    assert.equal(call("gpt-5.5-codex"), undefined, "the bundled table has no gpt price");
+    assert.equal(call("claude-opus-5-5"), 24, "the bundled claude-opus-5 price");
+    process.env.GOVERN_PRICES = table;
+    assert.equal(call("gpt-5.5-codex"), 18, "gpt-5.5 is longer than gpt-5, so it wins");
+    assert.equal(call("gpt-5-codex"), 9);
+    assert.equal(call("claude-opus-5-5"), 18, "the workspace's price replaces the bundled one");
+    process.env.GOVERN_PRICES = write(join(e.root, "bad-prices.json"), JSON.stringify({ models: { x: { in: -1, cw: 0, cr: 0, out: 0 } } }));
+    assert.throws(() => call("x"), /bad-prices\.json: \$\.models\.x\.in: must be a non-negative number/);
+  } finally { process.env = saved; }
 });
