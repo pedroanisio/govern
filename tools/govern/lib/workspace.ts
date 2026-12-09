@@ -121,11 +121,19 @@ const unitName: Shape<string> = (v, p) => {
 };
 /** A string with something besides white space in it; `what` names it in the error. */
 const nonEmpty = (what: string): Shape<string> => (v, p) => { const s = str(v, p); if (!s.trim()) reject(p, `must be ${what}`); return s; };
+/** A `paths` entry: a file or folder, relative to the config's folder or absolute. A URL or an scp-style remote (git@host:repo)
+ *  is refused here: it would be resolved as a relative path, and a command would get a folder that does not exist. */
+const pathValue: Shape<string> = (v, p) => {
+  const s = str(v, p);
+  if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(s) || /^[^/\s:]+@[^/\s:]+:/.test(s))
+    reject(p, `is a URL, not a path: paths name files and folders (${JSON.stringify(s)} would resolve to a folder under the workspace); give the URL to the command directly`);
+  return s;
+};
 const CONFIG = obj({}, {
   watch: obj({}, { user: arr(unitName), system: arr(unitName) }),
   extensions: extensionsShape,
   mailboxes: arr(str), mailTtlHours: posInt,
-  projects: str, queue: str, processes: str, workflow: str, tuningLog: str, packages: str, prompts: str, paths: record(str),
+  projects: str, queue: str, processes: str, workflow: str, tuningLog: str, packages: str, prompts: str, paths: record(pathValue),
   baseline: obj({ mainMedianCtx: posInt, subagentMedianCtx: posInt, source: str }),
   capabilities: str, resources: resourcesShape, allowances: (v: unknown) => v, state: str, decide: obj({}, { shadow: bool, envFile: str }),
   slack: (v: unknown, p: string) => SLACK(v, p),

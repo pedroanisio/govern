@@ -164,3 +164,15 @@ test("{paths.NAME} in .govern/config.json resolves relative to .govern/; {repo} 
     assert.throws(() => pathNamed("nope"), /\.govern\/config\.json has no paths\.nope/);
   });
 });
+
+test("a URL in paths is refused where the config is read, not resolved as a folder under the workspace", () => {
+  for (const url of ["https://github.com/o/r.git", "ssh://git@host/r", "git@github.com:o/r.git"]) {
+    const d = ws({ projects: "lanes", paths: { origin: url } });
+    withEnv({ GOVERN_REPO: d }, () => assert.throws(() => config(), /paths\.origin: is a URL, not a path/, url));
+  }
+  const d = ws({ projects: "lanes", paths: { build: "tools/build.py", abs: "/opt/x", odd: "a:b/c" } });
+  withEnv({ GOVERN_REPO: d }, () => {
+    assert.equal(pathNamed("build"), join(d, "tools", "build.py"));
+    assert.equal(pathNamed("odd"), join(d, "a:b", "c"));
+  });
+});
