@@ -149,6 +149,8 @@ test("a Codex run is repaired on the same engine at low effort, read-only", () =
   assert.ok(second!.includes('model_reasoning_effort="low"'));
   assert.ok(first!.includes('model_reasoning_effort="medium"'));
   assert.equal(task(e, "done").result.repair.engine, "codex");
+  // codex wrote its last message (and the repair's) under claimed/: both copies go once the run is read
+  assert.deepEqual(files(e, "claimed"), [], "nothing is left in claimed/ after the task is done");
 });
 
 test("the repair of a write profile drops its edit capability", () => {

@@ -1167,12 +1167,14 @@ function runClaimed(m: Message, pass: Pass, o: DispatchOpts): string[] {
   let r: RunOut;
   const cap = allowances.reservedUsd(taskId); // the reservation is a cap, not a hint
   const limit = o.timeoutSec ?? taskTimeout(m);
+  const lastMessage = join(QUEUE(), "claimed", `${m.id}.reply.txt`), repairMessage = join(QUEUE(), "claimed", `${m.id}.repair.txt`);
   let started = false;
   try {
     const input = prompt(m, maxInline);
     started = true;
+    rmSync(lastMessage, { force: true }); // codex writes its last message here: never read a stale one as this run's reply
     r = sealed
-      ? runSealed(reg, sealed, cwd, input, limit, { lastMessage: join(QUEUE(), "claimed", `${m.id}.reply.txt`), schema: REPLY_SCHEMA, ...(cap !== undefined ? { maxBudgetUsd: cap } : {}) })
+      ? runSealed(reg, sealed, cwd, input, limit, { lastMessage, schema: REPLY_SCHEMA, ...(cap !== undefined ? { maxBudgetUsd: cap } : {}) })
       : runConfigured(def as RunnerDef, m, input, limit);
   } catch (e) {
     if (!started) allowances.release(taskId);
@@ -1184,13 +1186,15 @@ function runClaimed(m: Message, pass: Pass, o: DispatchOpts): string[] {
   const raw = r.text?.trim() ? r.text : r.prose;
   if ("error" in reply && !r.error && sealed && raw?.trim() && repairOn()) {
     const tr = Date.now();
-    rr = repairEnvelope(reg, sealed, cwd, raw, join(QUEUE(), "claimed", `${m.id}.repair.txt`));
+    rr = repairEnvelope(reg, sealed, cwd, raw, repairMessage);
     repair = { engine: sealed.engine, ...(sealed.engine === "claude" ? { model: REPAIR_CLAUDE_MODEL } : {}), seconds: Math.round((Date.now() - tr) / 1000), ...(rr.usage ? { usage: rr.usage } : {}), ...(rr.turns !== undefined ? { turns: rr.turns } : {}) };
     repairText = rr.text ?? rr.prose ?? rr.error;
     const again = rr.error ? { error: rr.error } : faithful(raw, parseReply(rr.text));
     if ("error" in again) reply = { error: `${reply.error}; the one repair call did not produce a valid reply either: ${again.error}` };
     else reply = again;
   }
+  // The run's text is read (and a failed reply kept whole beside the failed message, keepRaw): the copies codex wrote go.
+  for (const f of [lastMessage, repairMessage]) rmSync(f, { force: true });
   const repaired = repair !== undefined && !("error" in reply);
   allowances.settle(taskId, sumActual(usdOf(r, sealed?.model), rr ? usdOf(rr, sealed?.engine === "claude" ? REPAIR_CLAUDE_MODEL : undefined) : undefined));
   const seconds = Math.round((Date.now() - t0) / 1000);
