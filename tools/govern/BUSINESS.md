@@ -322,7 +322,9 @@ prompt on its own, and nothing more. A prompt lives in the process file (`body`)
 file the agent is pointed to (`files`) and edited in place changes both arms at once, so give the candidate a new one.
 
 A service stage that runs `govern canary check` should declare `poll` (seconds): its exit 75 then means "not yet" and
-the stage asks again after that long without using an attempt or the breaker. A lane command may pass a case field as
+the stage asks again after that long without using an attempt or the breaker. A poll has no limit of its own: the stage
+waits until the command exits otherwise. To bound a wait (for a person to merge a pull request, say), give the stage a
+`timer` whose `escalate.to` takes the case elsewhere ([LIFECYCLE.md](LIFECYCLE.md)). A lane command may pass a case field as
 `{data.FIELD}` (refused when the field is unset or its value starts with `-`):
 
 ```json

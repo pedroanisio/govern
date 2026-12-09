@@ -218,11 +218,14 @@ test("a polling service: exit 75 is 'not yet', asked again after poll seconds wi
   writeFileSync(counter, "0");
   const script = `const fs=require('fs');const n=+fs.readFileSync(${JSON.stringify(counter)},'utf8')+1;fs.writeFileSync(${JSON.stringify(counter)},String(n));console.log('round '+n);process.exit(n<3?75:0)`;
   assert.equal(govern(e, ["cmd", "w1", "olhar", "--", process.execPath, "-e", script]).code, 0);
-  const editRun = () => { const f = join(e.root, "PALS-Notes", "govern-state", "drive", "state.json"), s = JSON.parse(readFileSync(f, "utf8")); delete s["w1:esperar"].notBefore; writeFileSync(f, JSON.stringify(s)); };
+  const editRun = (due?: string) => { const f = join(e.root, "PALS-Notes", "govern-state", "drive", "state.json"), s = JSON.parse(readFileSync(f, "utf8")); if (due) s["w1:esperar"].notBefore = due; else delete s["w1:esperar"].notBefore; writeFileSync(f, JSON.stringify(s)); };
   const first = govern(e, ["drive"]);
   assert.equal(first.code, 0, first.out + first.err);
   assert.match(first.out, /w1 esperar: not yet; asked again after 1s .*round 1/);
-  assert.match(govern(e, ["drive"]).out, /due at/);
+  editRun(new Date(Date.now() + 3_600_000).toISOString()); // still waiting, however long the drive above took
+  const waiting = govern(e, ["drive"]).out;
+  assert.match(waiting, /w1 esperar: not yet; asked again at .* \(poll: no attempt is used, and there is no limit\)/);
+  assert.doesNotMatch(waiting, /retry 1 of 1/, "a poll is not a retry");
   editRun();
   assert.match(govern(e, ["drive"]).out, /not yet.*round 2/);
   editRun();

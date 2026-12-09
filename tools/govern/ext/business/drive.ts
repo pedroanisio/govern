@@ -400,7 +400,8 @@ export function drive(o: { lanes?: string[] } = {}): DriveReport {
             run = runs[key] = { ...run, attempt: run.attempt + 1, state: "sent" };
             interrupted = true;
           }
-          if (!ended && run.notBefore && Date.parse(run.notBefore) > Date.now()) { line(`retry ${run.attempt} of ${limit(run)} is due at ${run.notBefore}`); continue; }
+          // With poll declared, exit 75 is "not yet" and the wait uses no attempt; without it, a wait is a transient failure's backoff.
+          if (!ended && run.notBefore && Date.parse(run.notBefore) > Date.now()) { line(svc.poll ? `not yet; asked again at ${run.notBefore} (poll: no attempt is used, and there is no limit)` : `retry ${run.attempt} of ${limit(run)} is due at ${run.notBefore}`); continue; }
           if (!ended) { const { notBefore: _due, ...ready } = run; run = ready; }
           /** Another attempt if one is left; else give up, after asking the probe when the effect may have happened. */
           const retryOrFail = (reason: string, outcome: "uncertain" | "known") => {
