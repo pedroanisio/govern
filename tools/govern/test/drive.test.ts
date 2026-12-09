@@ -876,3 +876,26 @@ test("advance --note does not pass a stage that runs an agent: only drive, which
   assert.match(govern(e, ["advance", "t1", "--skip-stage", "--quote", "x"]).err, /stage validar runs no agent or command/);
 });
 
+test("a reply that failed its check is retried with what the check said; one whose check could not run stops the stage, unpaid", () => {
+  const unverified = (e: Env, v: Record<string, unknown>) => inWorkspace(e, () => {
+    const open = queue.all().find((x) => x.state === "open" && x.m.kind === "TASK" && x.m.project === "t1")!;
+    const r = queue.reply(open.m.id, "codex", { kind: "HANDOFF", summary: "done", body: JSON.stringify({ outrosCards: true }) });
+    r.verification = { state: "unverified", ...v } as typeof r.verification;
+    queue.save(r, "open");
+  });
+  const e = setup();
+  drive(e);
+  unverified(e, { reason: "src/missing.ts:12 does not exist", exit: 1 });
+  assert.match(drive(e).out, /retried \(attempt 2 of 2\): the reply failed its content check: src\/missing\.ts:12 does not exist/);
+  const retry = tasksOf(e).find((t) => t.state === "open")!;
+  assert.match(retry.m.body, /src\/missing\.ts:12 does not exist/, "the agent is told what the check said");
+
+  const f = setup();
+  drive(f);
+  unverified(f, { ran: false, reason: "the check could not run: ENOENT spawnSync /old/node ENOENT" });
+  const r = drive(f);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /failed after 1 attempt: the reply's check could not run, so the reply was not judged and no new run was paid for: the check could not run: ENOENT/);
+  assert.equal(tasksOf(f).length, 1, "no second run is sent into the same environment");
+});
+

@@ -149,7 +149,7 @@ const yes: Shape<true> = (v, p) => v === true ? true : reject(p, "must be true")
 const USAGE: Shape<Usage & { costUsd?: number }> = obj({ input: number, cached: number, cacheWrite: number, output: number, reasoning: number }, { costUsd: number });
 const REPAIR: Shape<Repair> = obj({ engine: str, seconds: number }, { model: str, usage: USAGE, turns: number });
 const VERIFICATION: Shape<Verification> = obj({ state: literal("checked", "unverified", "shape only") }, {
-  reason: str, label: str, argv: arr(str), exit: number, seconds: number, log: str, source: str,
+  reason: str, ran: (v, p) => (v === false ? false as const : reject(p, `must be false, got ${JSON.stringify(v)}`)), label: str, argv: arr(str), exit: number, seconds: number, log: str, source: str,
 });
 /** Every field govern writes to a message; unknown keys are refused at every nesting level. */
 const MESSAGE: Shape<Message> = obj({

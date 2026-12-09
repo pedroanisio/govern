@@ -46,7 +46,11 @@ const VERIFY_TAIL = 12;
 export interface Verification {
   state: "checked" | "unverified" | "shape only";
   /** Why it is unverified (the check's own words, or why it could not run). */
-  reason?: string; /** What a pass covers, e.g. "refs exist (2)". */ label?: string; argv?: string[]; exit?: number; seconds?: number; log?: string; source?: string;
+  reason?: string;
+  /** false: the check never judged the reply: it is not defined, could not be started, or its checker threw. Unverified says
+   *  nothing about the reply then, only about the environment. Absent when the check ran (a timeout or a kill counts as run:
+   *  a reply can make a check hang). */
+  ran?: false; /** What a pass covers, e.g. "refs exist (2)". */ label?: string; argv?: string[]; exit?: number; seconds?: number; log?: string; source?: string;
 }
 
 const script = (name: string, ...args: string[]): string[] => ["{node}", "--disable-warning=ExperimentalWarning", `{govern}/checks/${name}.ts`, ...args];
@@ -127,9 +131,9 @@ interface Reply { id: string; summary: string; body: string; kinds: string[]; di
 /** Run the checks against the reply's summary and body. Anything but a clean exit 0 is "unverified", and so is a checker that throws:
  *  the reply is still sent, never lost to a failing check. */
 export function verify(ds: Declared[], o: Reply): Verification {
-  if (o.missing?.length) return { state: "unverified", reason: `check ${o.missing.join(", ")} is not defined (have: ${checkNames(undefined, {}).join(", ")}, and those of the profile and config.json)` };
+  if (o.missing?.length) return { state: "unverified", ran: false, reason: `check ${o.missing.join(", ")} is not defined (have: ${checkNames(undefined, {}).join(", ")}, and those of the profile and config.json)` };
   if (!ds.length) return { state: "shape only" };
-  try { return run(ds, o); } catch (e) { return { state: "unverified", reason: `the check could not run: ${e instanceof Error ? e.message : String(e)}` }; }
+  try { return run(ds, o); } catch (e) { return { state: "unverified", ran: false, reason: `the check could not run: ${e instanceof Error ? e.message : String(e)}` }; }
 }
 
 function run(ds: Declared[], o: Reply): Verification {
@@ -167,7 +171,7 @@ function runOne(d: Declared, o: Reply & { n: string }): Verification {
   const code = r.error as NodeJS.ErrnoException | undefined;
   const what = d.verify ? "the verify command" : "the check";
   if (code?.code === "ETIMEDOUT") return { state: "unverified", reason: `${what} timed out after ${timeout}s`, ...base2 };
-  if (code) return { state: "unverified", reason: `${what} could not run: ${code.code ?? ""} ${code.message}`.replace("  ", " "), ...base2 };
+  if (code) return { state: "unverified", ran: false, reason: `${what} could not run: ${code.code ?? ""} ${code.message}`.replace("  ", " "), ...base2 };
   if (r.signal) return { state: "unverified", reason: `${what} was killed by ${r.signal}`, ...base2 };
   if (r.status === NOTHING_TO_CHECK && d.na) return { state: "shape only" };
   if (r.status !== 0) return { state: "unverified", reason: d.verify ? `verify exited ${r.status}: ${clip(tail.split("\n").slice(-3).join(" | ") || "no output", 240)}` : clip(said || `the check exited ${r.status} without a word`, 300), exit: r.status ?? -1, ...base2 };

@@ -498,7 +498,15 @@ export function drive(o: { lanes?: string[] } = {}): DriveReport {
         const reply = queue.all().find((x) => x.state === "open" && x.m.replyTo === run!.task && x.m.to === DRIVER);
         if (!reply) { line(`waiting (${run.task})`); continue; }
         queue.close(reply.m.id, DRIVER, "consumed by govern drive");
-        if (reply.m.verification?.state === "unverified") { retryOrFail(`the reply failed its content check (govern task show ${reply.m.id})`); continue; }
+        const v = reply.m.verification;
+        // A check that never ran judged nothing: another run would meet the same environment, and be paid for again.
+        if (v?.state === "unverified" && v.ran === false) {
+          failed(run, `the reply's check could not run, so the reply was not judged and no new run was paid for: ${v.reason ?? "no reason recorded"}; ` +
+            `fix the cause, then retry the stage (the reply: govern task show ${reply.m.id})`, false);
+          continue;
+        }
+        // The retry is told what the check said, so the next attempt can fix it (the agent may not be able to run govern task show).
+        if (v?.state === "unverified") { retryOrFail(`the reply failed its content check: ${v.reason ?? "no reason recorded"} (govern task show ${reply.m.id})`); continue; }
         if (reply.m.kind === "BLOCKED") { retryOrFail(`the agent is blocked: ${reply.m.body.trim() || reply.m.summary}`); continue; }
         if (!FINISHING.has(reply.m.kind)) { retryOrFail(`a ${reply.m.kind} reply does not finish the stage`); continue; }
         let data: Record<string, Value>;
