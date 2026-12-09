@@ -20,6 +20,7 @@ All notable changes to govern are documented here, following Keep a Changelog.
 ### Changed
 
 - A REVIEW reply that cites no `file:line` reference is no longer unverified by the default `file-refs` check: it had nothing to check, and stays `[shape only]`, as a HANDOFF that names no commit already did. `file-refs` exits 3 for "nothing to check". A sender who asks for it by name (`--check file-refs`, as Slack does) still gets an unverified reply without references, and naming a check now also does that when the reply's kind already runs it by default. (#10)
+- ITERATION.md says that the one-entry rule of a loop applies to `next` routes, and that an exception route (`onExhausted`, `onError`, `timer.escalate`, `rejectTo`) may land inside a loop's body and keeps its counters, as the code has always allowed. (#24)
 
 ### Fixed
 

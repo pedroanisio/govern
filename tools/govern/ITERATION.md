@@ -26,7 +26,7 @@ Each repeat records those fields. When the repeat is selected again and every `s
 
 A repeat clears completion, cancellation, human decisions, and stage gate approvals within the body, including approvals that depend on those gates. It preserves unrelated parallel work and data. Runtime entry generations increment, so an old event receipt cannot satisfy a new iteration. Completed subprocesses remain available as historical cases; a repeated call creates a new invocation. Unfinished subprocesses and uncertain checks or compensation block a repeat. Nested loops reset their inner budgets when the outer body repeats. Rework reroutes retain repeat counters.
 
-Loops must have one entry and one latch (the stage owning the repeat route). Every body stage must be reachable from the entry and reach the latch. Forward paths cannot escape before the latch. Scopes may nest or be disjoint. Ordinary undeclared cycles remain invalid.
+Loops must have one entry and one latch (the stage owning the repeat route). Every body stage must be reachable from the entry and reach the latch. Forward paths cannot escape before the latch. The one-entry rule is about `next` routes: an exception route (`onExhausted`, `onError`, `timer.escalate`, a gate's `rejectTo`) is case-wide rework and may land on any stage, a body stage included, as [LIFECYCLE.md](LIFECYCLE.md) describes; it keeps the loop's counters, as any rework reroute does. Scopes may nest or be disjoint. Ordinary undeclared cycles remain invalid.
 
 ## Select multiple branches from case data
 
