@@ -49,10 +49,10 @@ test("file-refs resolves a reference in the task's folder first, then in the rep
   assert.match(bad.stderr, /\.\.\/\.\.\/src\/a\.ts:1: outside the repo/, "a path leaving the task's folder is not looked up elsewhere");
 });
 
-test("file-refs fails a reply with no reference to check, and ignores URLs and times", () => {
+test("file-refs says there is nothing to check (exit 3) for a reply with no reference, and ignores URLs and times", () => {
   const e = env();
   const none = refs(e, "looks fine, see https://example.com:8080/x.html and 10:30");
-  assert.equal(none.status, 1);
+  assert.equal(none.status, 3);
   assert.match(none.stderr, /no file:line references to check/);
 });
 
@@ -70,6 +70,19 @@ test("a REVIEW reply passes the built-in check: the reply is marked checked, wit
   assert.ok(existsSync(m.verification.log), "the check's log is kept");
   assert.match(govern(e, ["task", "list"]).out, /open\s+REVIEW\s.*\[checked: refs exist \(1\)\]/);
   assert.match(govern(e, ["task", "show", m.id]).out, /check: checked: refs exist \(1\) \(exit 0\) · log /);
+});
+
+test("a REVIEW that cites no file stays shape only under the default check; asked for by name, file-refs holds it unverified", () => {
+  const e = env();
+  sendTo(e);
+  dispatch(e, "REVIEW", "The design is sound; nothing to fix.");
+  assert.equal(filed(e).verification?.state ?? "shape only", "shape only");
+  const f = env();
+  sendTo(f, ["--check", "file-refs"]);
+  dispatch(f, "REVIEW", "The design is sound; nothing to fix.");
+  const m = filed(f);
+  assert.equal(m.verification.state, "unverified");
+  assert.match(m.verification.reason, /no file:line references to check/);
 });
 
 test("a failing check marks the reply unverified, keeps its content and the desk says so", () => {

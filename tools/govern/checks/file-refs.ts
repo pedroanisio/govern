@@ -5,7 +5,8 @@
 // Built-in reply check for REVIEW: every file reference a reply cites (path:12, path:L12, path#L12, path#L12-L20, path line 12) must
 // exist in the repo, symlinks resolved. It proves the cited lines exist, not that what the reply says about them is true.
 // usage: file-refs.ts <reply file> <root>...   Each reference is looked up in the roots in order (the task's folder, then the repo)
-// and must stay inside the root it is found in. exit 0: all cited references exist; exit 1: one is wrong, or none was found to check.
+// and must stay inside the root it is found in. exit 0: all cited references exist; exit 1: one is wrong; exit 3: none was found to
+// check (applied by default to a REVIEW, the reply then stays shape only; asked for by name, it is unverified).
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { resolve, relative, isAbsolute } from "node:path";
 
@@ -36,6 +37,6 @@ for (const m of text.matchAll(REF)) {
   const lines = content.split("\n").length - (content.endsWith("\n") ? 1 : 0);
   if (from < 1 || to < from || to > lines) problems.push(`${ref}: the file has ${lines} lines`);
 }
-if (!seen.size) { console.error("no file:line references to check"); process.exit(1); }
+if (!seen.size) { console.error("no file:line references to check"); process.exit(3); }
 if (problems.length) { console.error(problems.join("\n")); process.exit(1); }
 console.log(`${seen.size} file reference${seen.size === 1 ? "" : "s"} exist`);

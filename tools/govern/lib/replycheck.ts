@@ -57,7 +57,8 @@ const script = (name: string, ...args: string[]): string[] => ["{node}", "--disa
 const FILE_REFS: CheckDef = { argv: script("file-refs", "{reply}", "{dir}", "{repo}"), label: "refs exist" };
 const COMMIT_REFS: CheckDef = { argv: script("commit-refs", "{reply}", "{dir}"), label: "commits exist" };
 const BUILTIN: Record<string, CheckDef> = { REVIEW: FILE_REFS, HANDOFF: COMMIT_REFS };
-/** What commit-refs exits with when the reply names no commit: applied by default (not asked for) the reply then stays shape only. */
+/** What file-refs and commit-refs exit with when the reply cites nothing to check: applied by default (not asked for) the reply then
+ *  stays shape only. */
 const NOTHING_TO_CHECK = 3;
 /** The built-in checks a sender can name with `--check`. */
 export const BUILTIN_NAMED: Record<string, CheckDef> = {
@@ -112,11 +113,16 @@ export function declared(taskKind: string, replyKind: string, profileCheck: Chec
   for (const kind of new Set([taskKind, replyKind])) {
     const one: Declared | undefined = profileCheck && CONTENT_KINDS.includes(kind) ? { def: profileCheck, source: "profile" }
       : Object.hasOwn(fromConfig, kind) ? { def: fromConfig[kind]!, source: "config.json" }
-      : Object.hasOwn(BUILTIN, kind) ? { def: BUILTIN[kind]!, source: "built-in", ...(kind === "HANDOFF" ? { na: true } : {}) } : undefined;
+      : Object.hasOwn(BUILTIN, kind) ? { def: BUILTIN[kind]!, source: "built-in", na: true } : undefined;
     if (one && !out.some((x) => x.def === one.def)) out.push(one);
   }
   // the sender's checks follow the kind's (one the kind already runs is not run twice); the --verify command, when given, is last
-  for (const c of chosen.filter((x) => !x.verify)) if (!out.some((x) => x.def === c.def)) out.push(c);
+  // A check the sender names is asked for: one the kind already runs by default loses its "nothing to check" allowance (na).
+  for (const c of chosen.filter((x) => !x.verify)) {
+    const i = out.findIndex((x) => x.def === c.def);
+    if (i < 0) out.push(c);
+    else if (out[i]!.na) { const { na: _, ...asked } = out[i]!; out[i] = asked; }
+  }
   out.push(...chosen.filter((x) => x.verify));
   return out;
 }
