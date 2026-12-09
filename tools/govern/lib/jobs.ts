@@ -315,6 +315,8 @@ function owner(job: Job): "live" | "gone" | "other" | "unverified" {
   if (!job.procStart) return "unverified";
   return s.start === job.procStart ? "live" : "other";
 }
+/** How long a job with no pid recorded yet reads as starting (state): the pid is written within milliseconds of job.json. */
+const STARTING_GRACE_MS = 10_000;
 /** The job's process still runs. A job.json without a start time falls back to "the pid runs". */
 const alive = (job: Job) => { const o = owner(job); return o === "live" || o === "unverified"; };
 
@@ -449,7 +451,15 @@ export function state(slug: string, id: string): JobState {
   }
   if (byExit) return { ...job, ...byExit };
   // A foreground job runs while its govern waits on it (a check, or another session's govern run).
-  return { ...job, status: alive(job) ? "running" : job.bg ? "lost" : "failed" };
+  if (alive(job)) return { ...job, status: "running" };
+  // The job writes its exit file as its last step: one that ended between the read above and the liveness test (a job of a few
+  // milliseconds, or one ending while ps runs on macOS) has written it by now, and is not lost.
+  const late = readExit(dir);
+  if (late) return { ...job, status: late.code === 0 ? "ok" : "failed", exit: late.code, ...(job.end ? took : { seconds: Math.round((late.mtimeMs - Date.parse(job.start)) / 1000) }) };
+  // job.json is first written before the job's process exists, and again with its pid once spawned: a job read in between
+  // is starting, not lost. One whose govern died there never gets a pid, and reads lost once the grace is over.
+  if (!job.pid && !existsSync(join(dir, "exit")) && Date.now() - Date.parse(job.start) < STARTING_GRACE_MS) return { ...job, status: "running" };
+  return { ...job, status: job.bg ? "lost" : "failed" };
 }
 
 /** Stop a lane's job (default: its latest one with a live process) and everything it started: its tree, its group (a

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, chmodSync } from "node:fs";
 import { join } from "node:path";
 import { makeEnv, govern, jsonl, write, childEnv, present, GOVERN } from "./helpers.ts";
 import { parseStat, procStat, procTable, sleepSync, stamp } from "../lib/util.ts";
@@ -621,4 +621,30 @@ test("signalling a process that is gone (ESRCH) or not ours to signal (EPERM) is
       done();
     } catch (err) { reject(err); }
   })));
+});
+
+test("a job that ends while govern checks whether its process runs reads by its exit, not lost", () => {
+  const { e, slug } = lane();
+  const id = "20260101T000000Z-quick";
+  // a pid no process has: the job's process has exited
+  write(join(jobsDir(e, slug), id, "job.json"), JSON.stringify({ id, slug, name: "x", argv: ["true"], cwd: e.root, start: new Date().toISOString(), pid: 999_999_999, pgid: 999_999_999, bg: true, procStart: "1" }));
+  // ps, as govern reads the process table where there is no /proc, is where the job's last step lands: it writes its exit
+  // file while ps runs. A first read of the exit file found none, and the process is gone by the time ps answers.
+  const exitF = join(jobsDir(e, slug), id, "exit");
+  const bin = join(e.root, "fake-bin");
+  write(join(bin, "ps"), `#!/bin/sh\n[ -f ${JSON.stringify(exitF)} ] || printf '0\\n' > ${JSON.stringify(exitF)}\nexec ${JSON.stringify(present(["/usr/bin/ps", "/bin/ps"].find((p) => existsSync(p)), "ps"))} "$@"\n`);
+  chmodSync(join(bin, "ps"), 0o755);
+  const out = govern(e, ["jobs", slug], { GOVERN_PROC: "ps", PATH: `${bin}:${process.env.PATH}` }).out;
+  assert.match(out, /-quick ok/);
+  assert.doesNotMatch(out, /lost/);
+});
+
+test("a job whose pid is not yet recorded is starting, not lost; one that never got a pid reads lost once the grace is over", () => {
+  const { e, slug } = lane();
+  const job = (id: string, start: string) => write(join(jobsDir(e, slug), id, "job.json"), JSON.stringify({ id, slug, name: "x", argv: ["true"], cwd: e.root, start, bg: true }));
+  job("20260101T000000Z-new", new Date().toISOString());
+  job("20260101T000001Z-old", new Date(Date.now() - 60_000).toISOString());
+  const out = govern(e, ["jobs", slug]).out;
+  assert.match(out, /-new running/);
+  assert.match(out, /-old lost/);
 });
