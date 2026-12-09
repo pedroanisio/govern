@@ -72,6 +72,16 @@ test("transport schemas reject invalid nested fields and preserve unrelated harn
     assert.ok(out.invalid);
     assert.equal(out.spendUnknown, true);
   }
+  // A Codex tool item is open: Codex 0.173's web_search carries action and results, and a later key must not fail the task either.
+  const searched = parseEvents([
+    { type: "item.completed", item: { type: "web_search", id: "ws_1", query: "q", action: { type: "search", query: "q" }, results: [{ url: "https://x" }] } },
+    { type: "item.completed", item: { type: "command_execution", id: "c_1", status: "completed", added_later: { any: 1 } } },
+    { type: "item.completed", item: { type: "agent_message", text: "found it" } },
+    { type: "turn.completed", usage: { input_tokens: 1, output_tokens: 1 } },
+  ].map((x) => JSON.stringify(x)).join("\n"));
+  assert.equal(searched.invalid, undefined);
+  assert.equal(searched.message, "found it");
+  assert.equal(parseEvents(JSON.stringify({ type: "item.completed", item: { type: "web_search", id: 7 } })).invalid !== undefined, true, "a known tool field of the wrong type still fails");
   const ignored = parseEvents('{"type":"new.harness.event","payload":{"unknown":true}}\n{"type":"turn.completed","usage":{"input_tokens":0,"output_tokens":0}}');
   assert.deepEqual(ignored.errors, []);
   assert.equal(ignored.spendUnknown, undefined);

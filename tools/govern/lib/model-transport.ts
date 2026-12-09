@@ -1,4 +1,5 @@
-// Transport shapes. Codex events and govern's own conversation events are closed: an unknown key fails them. Claude
+// Transport shapes. Codex events (except its tool items, which are open) and govern's own conversation events are closed: an
+// unknown key fails them. Claude
 // Code's (and Grok's) result, message and stream events are open: every field govern reads is checked as strictly as
 // before, and a key govern does not know is dropped, with one line on stderr the first time it is seen. Claude Code adds
 // run metadata in most releases, and before 0.3.10 each addition failed every Claude turn on every squad until govern
@@ -101,9 +102,11 @@ export function transportResult(raw: unknown, engine: "claude" | "grok", policy:
   return o;
 }
 const agentItem = obj({ type: literal("agent_message"), text }, { id: nonempty });
-const toolItem = obj({ type: text, id: nonempty }, {
+/** A Codex tool item (a command, an MCP call, a web search, a file change). Open: govern reads no tool field beyond type, id and
+ *  status, and a Codex release that adds one must not fail the task (0.173 added action and results to web_search). */
+const toolItem = openObj({ type: text, id: nonempty }, {
   status: text, command: text, aggregated_output: text, exit_code: nullable(number),
-  server: text, tool: text, arguments: opaque, result: opaque, error: opaque, query: text, changes: opaque,
+  server: text, tool: text, arguments: opaque, result: opaque, error: opaque, query: text, changes: opaque, action: opaque, results: opaque,
 });
 const content: Shape<Content> = (raw, p) => {
   const t = eventType(raw, p);

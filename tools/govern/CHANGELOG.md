@@ -16,6 +16,7 @@ All notable changes to govern are documented here, following Keep a Changelog.
 - A job that ended in a few milliseconds could read `lost`, and that went into the ledger: govern read the job's exit file, then asked whether its process still ran, and a job that wrote its exit in between (likely where the process table is read with `ps`, as on macOS) had neither. The exit file is read again before a job is called lost. A job read in the moment between its record and its pid also reads as starting, not lost. (#6)
 - `govern drive` told an agent's retry only that "the reply failed its content check": the retry now carries what the check said, so the next attempt can correct it. (#25)
 - A reply whose content check could not run (the check undefined, its program missing, e.g. a Node binary removed by an upgrade, or its checker throwing) was treated as a reply that failed it: `govern drive` threw it away and paid for another run into the same environment. The verification now records `ran: false` for a check that never judged the reply, and drive stops the stage for the operator with the cause instead of retrying. (#28, and the effect of #27)
+- A Codex run that searched the web failed its task: Codex 0.173 added `action` and `results` to `web_search` items, and govern refused any key it did not name on a tool item. Codex tool items are now open like Claude's events (an unknown key is dropped with one line on stderr); govern reads none of their fields beyond type, id and status. (#5)
 
 ## [0.3.25] - 2026-12-06
 
