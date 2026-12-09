@@ -249,3 +249,12 @@ test("a lane command may pass a case field as {data.FIELD}; one that starts with
   assert.match(bad.out + bad.err, /starts with "-": refused/);
   assert.ok(readdirSync(e.root).length > 0);
 });
+
+test("a list field passes to a lane command as {data.FIELD} in its JSON text, one argument", () => {
+  const e = makeEnv("canary-list");
+  write(join(processes(e), "lista.json"), JSON.stringify({ version: 1, name: "lista", fields: { groups: { type: "array", items: { type: "string" } } }, stages: [{ name: "a", next: [] }], gates: [] }));
+  assert.equal(govern(e, ["new", "l1", "--process", "lista", "--title", "l"]).code, 0);
+  assert.equal(govern(e, ["data", "l1", "--set", JSON.stringify({ groups: ["api", "web ui"] })]).code, 0);
+  assert.equal(govern(e, ["cmd", "l1", "eco", "--", process.execPath, "-e", "console.log('n=' + (process.argv.length - 1) + ' arg=' + process.argv[1])", "{data.groups}"]).code, 0);
+  assert.match(govern(e, ["run", "l1", "eco"]).out, /n=1 arg=\["api","web ui"\]/);
+});

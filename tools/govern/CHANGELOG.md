@@ -15,6 +15,7 @@ All notable changes to govern are documented here, following Keep a Changelog.
 - A workspace prices its own models: a table of `prices.json`'s shape, named by the config's `"prices"` or `GOVERN_PRICES`, is merged over the bundled one, and checked where it is read. A call is priced by the longest model prefix that matches, not the first. Before, only `claude-opus-5` had a price, and a Codex run was charged its whole reservation. (#16)
 - A process's `setup` command may carry its own timeout, `{"argv": [...], "timeout": S}`, which a new lane's command then has, as `govern cmd --timeout` would set it. Before, a setup command always got the default 30 minutes. (#19)
 - A dispatched task's result records the model command it ran (`command`: `codex exec …`, `claude -p …` or `grok …` with every argument, the prompt not included), and `govern task show` prints it, so the exact call can be read and run again by hand. (#21)
+- A route condition can test whether a list field is `empty` (missing or `[]`), so `{"not": {"field": F, "op": "empty"}}` routes a case whose list has an item; before, an `array` field had only `exists`, true for `[]` too. A lane command's `{data.FIELD}` passes a list as its JSON text (one argument) instead of refusing it. (#13)
 
 ### Changed
 

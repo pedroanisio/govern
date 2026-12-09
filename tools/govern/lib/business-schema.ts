@@ -38,14 +38,14 @@ export const FIELD = obj(
 export type Condition =
   | {
       field: string;
-      op: "eq" | "ne" | "gt" | "gte" | "lt" | "lte" | "in" | "exists" | "contains";
+      op: "eq" | "ne" | "gt" | "gte" | "lt" | "lte" | "in" | "exists" | "contains" | "empty";
       value?: Scalar | Scalar[];
     }
   | { all: Condition[] }
   | { any: Condition[] }
   | { not: Condition };
 /** A routing condition as data: {all: [...]}, {any: [...]}, {not: c}, or a {field, op, value} comparison where
- *  "exists" takes no value, every other op needs one, and only "in" takes an array. */
+ *  "exists" and "empty" take no value, every other op needs one, and only "in" takes an array. */
 export const CONDITION: Shape<Condition> = (v, p) => {
   if (v && typeof v === "object" && Object.hasOwn(v, "all"))
     return obj({ all: arr(CONDITION, { nonEmpty: true }) })(v, p);
@@ -53,11 +53,11 @@ export const CONDITION: Shape<Condition> = (v, p) => {
     return obj({ any: arr(CONDITION, { nonEmpty: true }) })(v, p);
   if (v && typeof v === "object" && Object.hasOwn(v, "not")) return obj({ not: CONDITION })(v, p);
   const c = obj(
-    { field: name, op: literal("eq", "ne", "gt", "gte", "lt", "lte", "in", "exists", "contains") },
+    { field: name, op: literal("eq", "ne", "gt", "gte", "lt", "lte", "in", "exists", "contains", "empty") },
     { value: (x: unknown, at: string) => (Array.isArray(x) ? arr(scalar, { nonEmpty: true })(x, at) : scalar(x, at)) }
   )(v, p);
-  if (c.op === "exists" && c.value !== undefined) reject(p, "exists takes no value");
-  if (c.op !== "exists" && c.value === undefined) reject(p, "comparison requires value");
+  if ((c.op === "exists" || c.op === "empty") && c.value !== undefined) reject(p, `${c.op} takes no value`);
+  if (c.op !== "exists" && c.op !== "empty" && c.value === undefined) reject(p, "comparison requires value");
   if (c.op === "in" ? !Array.isArray(c.value) : Array.isArray(c.value)) reject(p, "only in takes an array value");
   return c;
 };
@@ -290,9 +290,10 @@ export function validateBusinessProcess(p: BusinessProcess): void {
       (!["number", "integer"].includes(f.type) || typeof c.value !== "number")
     )
       reject(at, "ordered comparisons require a numeric field and value");
-    if (f.type === "array" && c.op !== "exists" && c.op !== "contains")
-      reject(at, "array conditions support exists and contains");
+    if (f.type === "array" && c.op !== "exists" && c.op !== "contains" && c.op !== "empty")
+      reject(at, "array conditions support exists, contains and empty");
     if (c.op === "contains" && f.type !== "array") reject(at, "contains requires an array field");
+    if (c.op === "empty" && f.type !== "array") reject(at, "empty requires an array field");
     for (const v of c.value === undefined ? [] : Array.isArray(c.value) ? c.value : [c.value]) {
       if (
         (c.op === "contains" ? f.items!.type : f.type) === "integer"

@@ -13,8 +13,9 @@ import { fieldValue, type Scalar, type Value, type Condition, type Vote } from "
 export const isGraph = (pr: Process) => pr.stages.some((s) => s.next !== undefined);
 /** The lane's active stages: none once finished, the workflow's active set for a graph lane, else just `p.stage`. */
 export const activeStages = (p: Project): string[] => (p.finished ? [] : (p.workflow?.active ?? [p.stage]));
-/** Evaluate a data condition against case data: all/any/not combine recursively; `exists` tests presence, and every
- *  other operator is false when the field is missing. */
+/** Evaluate a data condition against case data: all/any/not combine recursively; `exists` tests presence; `empty` is true
+ *  for a list with no items, missing or [] (so {not: empty} means "has at least one"); every other operator is false when
+ *  the field is missing. */
 export function matches(c: Condition, data: Record<string, Value>): boolean {
   if ("all" in c) return c.all.every((x) => matches(x, data));
   if ("any" in c) return c.any.some((x) => matches(x, data));
@@ -22,6 +23,7 @@ export function matches(c: Condition, data: Record<string, Value>): boolean {
   const present = Object.hasOwn(data, c.field),
     v = data[c.field];
   if (c.op === "exists") return present;
+  if (c.op === "empty") return !present || (Array.isArray(v) && v.length === 0);
   if (!present) return false; // missing data never selects an inequality route
   switch (c.op) {
     case "eq":

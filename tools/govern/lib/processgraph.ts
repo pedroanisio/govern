@@ -29,6 +29,7 @@ export function conditionLabel(c: Condition): string {
   if ("not" in c) return `not (${conditionLabel(c.not)})`;
   const ops = { eq: "=", ne: "≠", gt: ">", gte: "≥", lt: "<", lte: "≤", in: "in", contains: "contains", exists: "exists" } as const;
   if (c.op === "exists") return `${c.field} exists`;
+  if (c.op === "empty") return `${c.field} is empty`;
   return `${c.field} ${ops[c.op]} ${Array.isArray(c.value) ? `[${c.value.join(", ")}]` : String(c.value)}`;
 }
 

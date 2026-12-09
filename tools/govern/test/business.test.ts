@@ -592,3 +592,16 @@ test("an agent stage's project folder renders like its body (default: the lane's
     });
   assert.equal(parseProcess("/processes/build.json", JSON.stringify(def())).stages[0]!.agent!.project, undefined);
 });
+
+test("empty: a list with no items, missing or [], so {not: empty} routes only a list that has one; it needs a list field and no value", () => {
+  assert.equal(matches({ field: "findings", op: "empty" }, {}), true);
+  assert.equal(matches({ field: "findings", op: "empty" }, { findings: [] }), true);
+  assert.equal(matches({ field: "findings", op: "empty" }, { findings: ["a"] }), false);
+  assert.equal(matches({ not: { field: "findings", op: "empty" } }, {}), false, "no list is not a list with items");
+  assert.equal(matches({ not: { field: "findings", op: "empty" } }, { findings: ["a"] }), true);
+  const proc = (when: unknown) => JSON.stringify({ version: 1, name: "p", fields: { findings: { type: "array", items: { type: "string" } }, n: { type: "integer" } },
+    stages: [{ name: "a", next: [{ to: ["b"], when }, { to: ["c"] }] }, { name: "b", next: [] }, { name: "c", next: [] }], gates: [] });
+  assert.doesNotThrow(() => parseProcess("p.json", proc({ field: "findings", op: "empty" })));
+  assert.throws(() => parseProcess("p.json", proc({ field: "n", op: "empty" })), /empty requires an array field/);
+  assert.throws(() => parseProcess("p.json", proc({ field: "findings", op: "empty", value: 0 })), /empty takes no value/);
+});

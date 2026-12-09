@@ -33,8 +33,9 @@ A condition names a declared `field`, an `op`, and a `value`:
 | `in` | a nonempty list of scalars | string, number, integer, boolean | the field equals one of the listed values |
 | `exists` | none | any, including `array` | the field is present |
 | `contains` | one scalar | `array` only | the collection includes an item equal to the value |
+| `empty` | none | `array` only | the collection has no item: it is missing or `[]` |
 
-Combine conditions with `{"all": [...]}`, `{"any": [...]}`, and `{"not": ...}`. Only `in` takes a list, and `exists` must omit `value`. Values must match the declared field type; for `contains` they must match the collection's `items` type. An `array` field accepts only `exists` and `contains`. Equality is exact: strings are case-sensitive and `1` does not equal `"1"`. Conditions are parsed data, never JavaScript or shell expressions. Missing data only satisfies conditions through explicit `exists`/`not` logic; it does not match `ne`.
+Combine conditions with `{"all": [...]}`, `{"any": [...]}`, and `{"not": ...}`. Only `in` takes a list, and `exists` and `empty` must omit `value`. Values must match the declared field type; for `contains` they must match the collection's `items` type. An `array` field accepts only `exists`, `contains` and `empty`; `{"not": {"field": F, "op": "empty"}}` routes a case whose list has at least one item (a missing list counts as empty, so it does not). Equality is exact: strings are case-sensitive and `1` does not equal `"1"`. Conditions are parsed data, never JavaScript or shell expressions. Missing data only satisfies conditions through explicit `exists`/`not` logic; it does not match `ne`.
 
 Conditional matches win over the single optional fallback route. Multiple matching conditional routes, or no match without a fallback, refuse advancement without changing lane state.
 
@@ -325,7 +326,7 @@ A service stage that runs `govern canary check` should declare `poll` (seconds):
 the stage asks again after that long without using an attempt or the breaker. A poll has no limit of its own: the stage
 waits until the command exits otherwise. To bound a wait (for a person to merge a pull request, say), give the stage a
 `timer` whose `escalate.to` takes the case elsewhere ([LIFECYCLE.md](LIFECYCLE.md)). A lane command may pass a case field as
-`{data.FIELD}` (refused when the field is unset or its value starts with `-`):
+`{data.FIELD}` (refused when the field is unset or its value starts with `-`; a list is passed as its JSON text, one argument):
 
 ```json
 "setup": [{ "commands": { "canario": ["govern", "canary", "check", "{data.processo}"] } }],
