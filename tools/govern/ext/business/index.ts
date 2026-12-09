@@ -113,7 +113,7 @@ function cmdTick(a:Args):void {
         const s=processOf(current).stages.find(s=>s.name===stage)!,r=current.runtime?.[stage];
         if(s.call||s.foreach)lifecycle.syncChild(current,stage);
         if(!(r?.eventId||r?.childSynced||r?.batch?.synced||(r?.retryAt&&Date.parse(r.retryAt)<=Date.now())))continue;
-        const args=parseArgs([slug,'--stage',stage,'--note','Declared workflow event, child completion or scheduled retry verified'],{value:['stage','note']},'advance');args._.unshift('advance');core.advance!(args);
+        const args=parseArgs([slug,'--stage',stage,'--note','Declared workflow event, child completion or scheduled retry verified'],{value:['stage','note','quote'],bool:['skip-stage']},'advance');args._.unshift('advance');core.advance!(args);
       }
     });}catch(e){if(!(e instanceof GovernError))throw e;failed=true;out(`${slug}: blocked: ${e.message}`);}
     if(failed&&!flag(a,'loop'))process.exitCode=1;

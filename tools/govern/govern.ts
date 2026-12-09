@@ -19,7 +19,7 @@ import { GovernError, EXIT_STATE, fail, usage, parseArgs, opt, flag, many, flagN
 import { stagesOf, load, save, create, stageOf, brief, appendLedger, resolveFile, ledgerFile, projectDir, checkSlug, checkOf, pendingCheckChanges, importUnaccepted, importQuarantined, quarantineDetail, blockedBy, laneState, driftWarning, laneSlugs, ledgerSlugs, laneRows, stateFile, argvOf, commandLine, frozenMessage, type Project, type Command } from "./lib/project.ts";
 import { importBundle } from "./lib/importlane.ts";
 import * as conversation from "./lib/conversation.ts";
-import { processes, getProcess, processOf, listLine, show, manualOf, draftProcess, drafts, getDraft, dropDraft, adoptDraft } from "./lib/process.ts";
+import { processes, getProcess, processOf, listLine, show, manualOf, draftProcess, drafts, getDraft, dropDraft, adoptDraft, type StageDef } from "./lib/process.ts";
 import { repo, findRepo, projectsDir, packagesDir, initWorkspace, stateDir, decideConfig } from "./lib/workspace.ts";
 import { emptyRecord, PROTO } from "./lib/shape.ts";
 import * as jobs from "./lib/jobs.ts";
@@ -40,7 +40,7 @@ import { registry, getProfile, listText, showText, failing, writes, readCheck, c
 import { asksForChanges, WRITE_RULE } from "./lib/writeask.ts";
 import { checkProfile } from "./lib/capcheck.ts";
 import { tune, chooseRunner } from "./lib/tune.ts";
-import { verifyQuote, GROK_MARKERS } from "./lib/approval.ts";
+import { verifyQuote, GROK_MARKERS, type Source } from "./lib/approval.ts";
 import { buildBundle, defaultBundleName } from "./lib/bundle.ts";
 import { parseAddress } from "./lib/peer-id.ts";
 import { EXTENSIONS, EXTENSION_FLAGS } from "./lib/ext-registry.ts";
@@ -106,6 +106,7 @@ function passSkipped(p: Project, to: string): void {
   for (const s of list.slice(Math.max(from, 0), target)) {
     const def=processOf(p).stages.find(x=>x.name===s)!;
     if(def.event||def.call||def.foreach||def.onError||def.timer)fail(`${p.slug}: lifecycle stage ${s} must be completed with govern advance, not skipped`);
+    if (runsOf(def)) fail(`${p.slug}: cannot skip stage ${s}: it runs ${runsOf(def)}, which govern drive runs; to pass it without running it, the owner decides: govern advance ${p.slug} --skip-stage --quote "…"`);
     validateRequired(p, s);
     requireHumanComplete(p, s);
     const chk = checkOf(p, s);
@@ -388,6 +389,26 @@ function cmdCheck(a: Args): void {
 
 /** Move the lane to its next stage: not while blocked, only with a passing check (or evidence when none and none is
  *  required), never past an open gate. The ledger entry records which of the two passed it, and the note. */
+/** What a stage runs when govern drive drives it: an agent or a command. Advancing it any other way passes it without running it. */
+const runsOf = (def: StageDef) => (def.agent ? "an agent" : def.service ? "a command" : undefined);
+/** Set by govern drive on the advance it runs after the stage's agent replied or its command finished: the run is the evidence. */
+const DRIVE_RAN = "GOVERN_DRIVE_RAN";
+/** On a stage that runs an agent or a command and has no check, a note is no evidence that it ran: only govern drive (which ran
+ *  it) advances it, or a person who decides to skip it, with --skip-stage and their own words. Returns the skip to record, or
+ *  false when the stage is not skipped. */
+function skipsRun(p: Project, def: StageDef, a: Args): false | { quote: string; source: Source } {
+  const runs = runsOf(def);
+  if (flag(a, "skip-stage")) {
+    if (!runs) usage(`--skip-stage: stage ${p.stage} runs no agent or command, so there is nothing to skip: give the evidence with --note "…"`);
+    const quote = opt(a, "quote");
+    if (!quote) usage(`--skip-stage needs the owner's words: govern advance ${p.slug} --skip-stage --quote "…"`);
+    return { quote, source: verifyQuote(quote) };
+  }
+  if (runs && !process.env[DRIVE_RAN]) fail(`${p.slug}: stage ${p.stage} runs ${runs}, and govern drive runs it: a note does not run it. ` +
+    `To pass the stage without running it, the owner decides: govern advance ${p.slug} --skip-stage --quote "<the owner's words>"`);
+  return false;
+}
+
 function cmdAdvance(a: Args): void {
   const p = load(a._[1]);
   const selected = opt(a, "stage");
@@ -405,6 +426,7 @@ function cmdAdvance(a: Args): void {
   const destinations = nextStages(p);
   const note = opt(a, "note");
   const chk = checkOf(p);
+  if (chk && flag(a, "skip-stage")) usage(`--skip-stage: stage ${p.stage} has a check, and passes on it alone`);
   if (chk) {
     if (importUnaccepted(p, readJsonl(ledgerFile(p.slug)), p.stage)) fail(`${p.slug}: stage ${p.stage}'s check "${chk}" was imported and the owner has not accepted it: govern check ${p.slug} ${p.stage} --accept --quote "…"`);
     lifecycle.beginAttempt(p);
@@ -413,11 +435,12 @@ function cmdAdvance(a: Args): void {
     if (!r.ok) {lifecycle.checkFailed(p, `${chk}: ${r.why}`);fail(`${p.slug}: check ${chk} failed (${r.why})\n${r.text}`,stageDef.onError?1:EXIT_STATE);}
     lifecycle.checkSucceeded(p);
   } else if (requiresCheck(p, p.stage)) fail(`${p.slug}: stage ${p.stage} requires a check and has none: a note cannot pass it (${setCheckHint(p, p.stage)})`);
-  else if (!note) fail(`${p.slug}: stage ${p.stage} has no check: give the evidence with --note "…"`);
+  const skip = !chk && skipsRun(p, stageDef, a);
+  if (!chk && !skip && !note) fail(`${p.slug}: stage ${p.stage} has no check: give the evidence with --note "…"`);
   const gate = processOf(p).gates.find((g) => g.stage === p.stage && !gateApproved(p, g));
   if (gate) fail(`${p.slug}: needs the owner's ${gate.name} approval (govern approve ${p.slug} ${gate.name} --quote "…")`);
   const from = p.stage;
-  const passed = { authority: chk ? "check" : "note", ...(chk ? { check: chk } : {}), ...(note ? { note } : {}) };
+  const passed = { authority: chk ? "check" : skip ? "skip" : "note", ...(chk ? { check: chk } : {}), ...(note ? { note } : {}), ...(skip || {}) };
   if (note) p.notes.push({ at: nowIso(), stage: from, text: note });
   completeStage(p, destinations);
   save(p);
@@ -1182,8 +1205,9 @@ export const COMMANDS: readonly Cmd[] = [
       ["<slug> <stage> --accept --quote \"<the owner's words>\"", "the owner accepts that stage's flagged check changes"],
       ["<slug> --accept-import --quote \"<the owner's words>\"", "the owner accepts an imported lane: lifts the quarantine jobs.start holds it under (every command refused until\nthen) and counts as accepting every stage's flagged check changes too; refused on a lane with nothing to accept"]],
     run: cmdCheck },
-  { name: "advance", section: 1, flags: { value: ["note", "stage"] },
-    lines: [["<slug> [--stage STAGE] [--note \"<evidence>\"]", "next stage: needs the check to pass (or --note when none and none is required) and the gate"]], run: cmdAdvance },
+  { name: "advance", section: 1, flags: { value: ["note", "stage", "quote"], bool: ["skip-stage"] },
+    lines: [["<slug> [--stage STAGE] [--note \"<evidence>\"]", "next stage: needs the check to pass (or --note when none and none is required) and the gate;\na note does not pass a stage that runs an agent or a command: it passes after its run"],
+      ["<slug> [--stage STAGE] --skip-stage --quote \"<the owner's words>\" [--note T]", "pass a stage that runs an agent or a command without running it, on the owner's decision (recorded as a skip)"]], run: cmdAdvance },
   { name: "dep", section: 1, flags: { value: ["after", "rm"] },
     lines: [["<slug> [--after <lane>[:<stage>]] [--rm <lane>]", "this lane waits on another (all of it, or past a stage)"]], run: cmdDep },
   { name: "hook", section: 1, footer: false, noSub: "govern hook stop|session-start|session-end",

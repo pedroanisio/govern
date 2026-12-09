@@ -858,3 +858,21 @@ test("a breaker is checked when the process loads", () => {
   refused({ window: 3 }, /failures/);
   assert.doesNotThrow(() => parseProcess("support.json", JSON.stringify({ ...routedDef({ to: "excecao" }), breaker: { failures: 3, window: 10 } })));
 });
+
+test("advance --note does not pass a stage that runs an agent: only drive, which ran it, or the owner's --skip-stage does", () => {
+  const e = setup();
+  const r = govern(e, ["advance", "t1", "--note", "looks done"]);
+  assert.equal(r.code, 4);
+  assert.match(r.err, /stage analisar runs an agent, and govern drive runs it: a note does not run it.*--skip-stage --quote/s);
+  assert.equal(stateOf(e).stage, "analisar");
+  assert.match(govern(e, ["advance", "t1", "--skip-stage"]).err, /--skip-stage needs the owner's words/);
+  const s = govern(e, ["advance", "t1", "--skip-stage", "--quote", "skip the analysis", "--note", "analysed by hand"]);
+  assert.equal(s.code, 0, s.err);
+  assert.equal(stateOf(e).stage, "validar");
+  const adv = jsonl(join(e.projects, "t1", "govern", "ledger.jsonl")).find((x) => x.kind === "advance");
+  assert.equal(adv.authority, "skip");
+  assert.equal(adv.quote, "skip the analysis");
+  assert.deepEqual(adv.source, { kind: "terminal", user: userInfo().username });
+  assert.match(govern(e, ["advance", "t1", "--skip-stage", "--quote", "x"]).err, /stage validar runs no agent or command/);
+});
+

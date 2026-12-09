@@ -36,12 +36,18 @@ function setup(candidate: unknown = def(2, { body: "Decide the dispute; check th
   write(candidateFile(e), JSON.stringify(candidate));
   return e;
 }
+/** Advance `slug` by hand, as a person closing a past case: with a note, or, on a stage that runs an agent or a command (which
+ *  a note does not pass), as the owner's skip. */
+const byHand = (e: Env, slug: string, n: string) => {
+  const r = govern(e, ["advance", slug, "--note", n]);
+  return /runs (an agent|a command), and govern drive runs it/.test(r.err) ? govern(e, ["advance", slug, "--skip-stage", "--quote", n, "--note", n]) : r;
+};
 const start = (e: Env, ...more: string[]) => govern(e, ["canary", "start", "contestacao", "--file", candidateFile(e), ...more]);
 /** Open case `slug`, set its fields, and take it to its end (decidir, then fim). */
 function finished(e: Env, slug: string, data: Record<string, unknown>): void {
   assert.equal(govern(e, ["new", slug, "--process", "contestacao", "--title", slug]).code, 0);
   assert.equal(govern(e, ["data", slug, "--set", JSON.stringify({ decisao: "credito", ...data })]).code, 0);
-  for (const n of ["decided", "closed"]) { const r = govern(e, ["advance", slug, "--note", n]); assert.equal(r.code, 0, r.out + r.err); }
+  for (const n of ["decided", "closed"]) { const r = byHand(e, slug, n); assert.equal(r.code, 0, r.out + r.err); }
 }
 /** `n` lane names that fall in `arm` of the running canary. */
 function namesIn(e: Env, arm: "candidate" | "base", n: number, prefix = "c"): string[] {

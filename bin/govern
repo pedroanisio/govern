@@ -163,7 +163,7 @@
 #     --engine E              work, done: claude, codex or grok (default: claude inside a Claude Code session, grok inside a
 #                             grok session, else codex)
 #     --open                  work: launch a fresh interactive claude, codex or grok session for this lane
-#     --quote Q               approve, delegate, allow, process adopt, process migrate, check, freeze, unfreeze, export: the decision owner's own words (in
+#     --quote Q               approve, delegate, allow, process adopt, process migrate, check, advance, freeze, unfreeze, export: the decision owner's own words (in
 #                             a Claude session, from a message the person typed; a Codex or Grok session is refused); allow: it must contain N
 #     --continued-as TEXT     freeze: a free-text pointer to where the work continued (e.g. workspace-b:ops/new-slug); on
 #                             an already-frozen lane this is the only thing a further freeze call records
@@ -192,6 +192,8 @@
 #                             as a decision); approve: the decision evidence under an active standing delegation, in place of --quote; task retry: what was fixed before sending again (required, recorded on both messages);
 #                             task close: a note recorded with the close; task reclaim: what was checked
 #                             before releasing an abandoned claim
+#     --skip-stage            advance: pass a stage that runs an agent or a command without running it, on the owner's
+#                             decision (with --quote); the ledger records the advance as a skip
 #     --after X               dep: LANE[:STAGE], the lane this one waits on (all of it, or past STAGE)
 #     --bg                    run, slice: run detached and print the job id; wait with `govern wait`
 #     --on R                  run: run the command on a declared resource (locked unless it says lock: false)
@@ -294,6 +296,8 @@
 #     · GOVERN_QUEUE_GROK_MODEL (grok's default) · GOVERN_GROK_MAX_TURNS (25; grok has no dollar cap)
 #     · GOVERN_QUEUE_TIMEOUT_SEC (900, one dispatched run); a message's --timeout replaces it for that run; holderless claims fail after twice the run's limit, at least 3600 s.
 #     Conversation workers: GOVERN_CONVERSATION_RUN (set by the runtime; model-origin approvals are refused).
+#     Drive: GOVERN_DRIVE_RAN (set by govern drive on the advance it runs after a stage's agent or command ran; without it a
+#     note does not pass such a stage).
 #     Test and diagnostic: GOVERN_NOW (the allowances clock) · GOVERN_PROC=ps (read the process table with ps)
 #     · NODE_TEST_CONTEXT (set by a parent node --test; plans/lane-portability/check.ts removes it from its child runs).
 #     Coverage: ST_VAR (npm run coverage writes V8 profiles and coverage.json under $ST_VAR/out/govern/coverage;

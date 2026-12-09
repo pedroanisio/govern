@@ -27,6 +27,12 @@ const processes = (e: Env) => join(e.root, "PALS-Notes/processes");
 const ledgerOf = (e: Env, slug: string) => jsonl(join(e.projects, slug, "govern", "ledger.jsonl"));
 const stateOf = (e: Env, slug: string) => JSON.parse(readFileSync(join(e.projects, slug, "govern.json"), "utf8"));
 
+/** Advance `slug` by hand, as a person closing a past case: with a note, or, on a stage that runs an agent or a command (which
+ *  a note does not pass), as the owner's skip. */
+const byHand = (e: Env, slug: string, n: string) => {
+  const r = govern(e, ["advance", slug, "--note", n]);
+  return /runs (an agent|a command), and govern drive runs it/.test(r.err) ? govern(e, ["advance", slug, "--skip-stage", "--quote", n, "--note", n]) : r;
+};
 function setup(o: Parameters<typeof def>[0] = {}): Env {
   const e = makeEnv("replay");
   write(join(processes(e), "contestacao.json"), JSON.stringify(def(o)));
@@ -36,7 +42,7 @@ function setup(o: Parameters<typeof def>[0] = {}): Env {
 function original(e: Env, slug: string, data: Record<string, unknown>): void {
   assert.equal(govern(e, ["new", slug, "--process", "contestacao", "--title", slug]).code, 0);
   assert.equal(govern(e, ["data", slug, "--set", JSON.stringify(data)]).code, 0);
-  for (const n of ["decided", "registered", "closed"]) { const r = govern(e, ["advance", slug, "--note", n]); assert.equal(r.code, 0, r.out + r.err); }
+  for (const n of ["decided", "registered", "closed"]) { const r = byHand(e, slug, n); assert.equal(r.code, 0, r.out + r.err); }
 }
 function inWorkspace<T>(e: Env, f: () => T): T {
   const old = process.env.GOVERN_REPO;
@@ -165,7 +171,7 @@ test("a person's task stops a replay; a writing agent too", () => {
 });
 function original2(e: Env): void {
   assert.equal(govern(e, ["new", "o1", "--process", "contestacao"]).code, 0);
-  for (const n of ["decided", "closed"]) assert.equal(govern(e, ["advance", "o1", "--note", n]).code, 0);
+  for (const n of ["decided", "closed"]) assert.equal(byHand(e, "o1", n).code, 0);
 }
 
 test("as a service stage, replay start writes its run to $GOVERN_OUTPUTS and starts one run per idempotency key", () => {

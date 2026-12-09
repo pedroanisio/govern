@@ -180,7 +180,7 @@ function finish(slug: string, stage: string, data: Record<string, Value>, note: 
     const chk = governRun(["check", slug, ...on]);
     if (chk.code !== 0) return { retry: `the stage check failed: ${tail(chk.out)}` };
   }
-  const adv = governRun(["advance", slug, ...on, "--note", note]);
+  const adv = governRun(["advance", slug, ...on, "--note", note], { GOVERN_DRIVE_RAN: "1" });
   return adv.code === 0 ? { advanced: true } : { fail: `advance refused: ${adv.out}` };
 }
 
