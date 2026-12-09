@@ -20,8 +20,13 @@ export interface StageDef { name: string; exit?: string; check?: string; require
 /** `owner`: who decides the gate (default "owner"); `govern approve --by` must name them. */
 export interface GateDef { name: string; stage?: string; needs?: string[]; message?: string; owner?: string; policy?: Policy; options?: GateOption[] }
 /** What a new lane of the process starts with: commands and named files, each group optionally only when a file already
- *  exists in the lane's folder (`ifFile`). A command's argv may use {repo}, {dir}, {python}, {paths.NAME} and {data.FIELD}. */
-export interface SetupGroup { ifFile?: string; commands?: Record<string, string[]>; files?: Record<string, string> }
+ *  exists in the lane's folder (`ifFile`). A command is an argv, or {argv, timeout} for one that needs longer than the
+ *  default (seconds, as `govern cmd --timeout`). Its argv may use {repo}, {dir}, {python}, {paths.NAME} and {data.FIELD}. */
+export interface SetupGroup { ifFile?: string; commands?: Record<string, string[] | SetupCommand>; files?: Record<string, string> }
+export interface SetupCommand { argv: string[]; timeout?: number }
+const SETUP_COMMAND: Shape<string[] | SetupCommand> = (v, at) =>
+  Array.isArray(v) ? arr(str)(v, at) : typeof v === "object" && v !== null ? obj({ argv: arr(str, { nonEmpty: true }) }, { timeout: posInt })(v, at)
+    : reject(at, `must be an argv array or {argv, timeout?} (got ${JSON.stringify(v)})`);
 /** A recipe job (`govern slice`): machines of `resource` started under one tag, a `split` that names the pieces, a
  *  `piece` run once per piece on the machine that claims it, then `join` and `verify`. Every step is an argv list.
  *  Placeholders beyond govern's own ({repo} {dir} {python} {paths.NAME}): {pieces} (the job's pieces folder), {out}
@@ -112,7 +117,7 @@ const PUBLISH = obj({ gates: arr(name), commands: arr(name, { nonEmpty: true }) 
 });
 const PROCESS = obj({ version: literal(1), name, stages: arr(STAGE, { nonEmpty: true }) },
   { publish: PUBLISH, revision:posInt, calendars:CALENDARS, description: str, kinds: arr(name, { nonEmpty: true }), exitFrom: literal("workflow"), gates: arr(GATE), manual: str, prompts: str,
-    fields: record(FIELD), people: PEOPLE, breaker: obj({ failures: posInt, window: posInt }, { cooldown: posInt }), outcomes: obj({}, { correct: name, customerImpact: name }), setup: arr(obj({}, { ifFile: str, commands: record(arr(str)), files: record(str) })), recipes: RECIPES });
+    fields: record(FIELD), people: PEOPLE, breaker: obj({ failures: posInt, window: posInt }, { cooldown: posInt }), outcomes: obj({}, { correct: name, customerImpact: name }), setup: arr(obj({}, { ifFile: str, commands: record(SETUP_COMMAND), files: record(str) })), recipes: RECIPES });
 
 /** Names unique within a list: the second one is refused at its path. */
 function unique(items: { name: string }[], what: string, at: string): void {

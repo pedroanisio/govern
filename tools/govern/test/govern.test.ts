@@ -734,3 +734,13 @@ test("a reader that stops early (| head) is not an error", () => {
   assert.equal(r.stderr, "");
   assert.match(r.stdout, /^# film\/shorts/);
 });
+
+test("a setup command may carry its own timeout ({argv, timeout}): the new lane's command has it, and a bad one is refused", () => {
+  const e = makeEnv();
+  const proc = (commands: unknown) => write(join(e.root, "PALS-Notes", "processes", "long.json"), JSON.stringify({ version: 1, name: "long", stages: [{ name: "build" }], setup: [{ commands }] }));
+  proc({ quick: ["true"], build: { argv: ["make", "all"], timeout: 7200 } });
+  assert.equal(govern(e, ["new", "l1", "--process", "long", "--title", "L"]).code, 0);
+  assert.deepEqual(state(e, "l1").commands, { quick: ["true"], build: { argv: ["make", "all"], timeout: 7200 } });
+  proc({ build: { argv: ["make"], timeout: -1 } });
+  assert.match(govern(e, ["new", "l2", "--process", "long", "--title", "L"]).err, /setup\[0\]\.commands\.build\.timeout/);
+});

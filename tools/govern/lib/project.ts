@@ -219,11 +219,11 @@ export function create(given: string, o: { kind?: string; process?: string; titl
   }
   const definition = snapshot ? snapshotProcess(snapshot) : getProcess(proc);
   const dir = projectDir(slug);
-  const commands = emptyRecord<string[]>();
+  const commands = emptyRecord<string[] | Command>();
   const files = emptyRecord<string>();
   for (const g of definition.setup ?? []) {
     if (g.ifFile !== undefined && !existsSync(join(dir, g.ifFile))) continue;
-    for (const [k, argv] of Object.entries(g.commands ?? {})) commands[k] = [...argv];
+    for (const [k, c] of Object.entries(g.commands ?? {})) commands[k] = Array.isArray(c) ? [...c] : { argv: [...c.argv], ...(c.timeout ? { timeout: c.timeout } : {}) };
     for (const [k, pat] of Object.entries(g.files ?? {})) files[k] = pat;
   }
   warnMissingPaths(commands);
@@ -243,9 +243,9 @@ export function create(given: string, o: { kind?: string; process?: string; titl
 }
 
 /** A new lane's commands that use a {paths.NAME} the config lacks: a warning on stderr naming each key (the lane is still made). */
-function warnMissingPaths(commands: Record<string, string[]>): void {
+function warnMissingPaths(commands: Record<string, string[] | Command>): void {
   const known = config().paths ?? {}, missing = new Set<string>();
-  for (const argv of Object.values(commands)) for (const a of argv) for (const m of a.matchAll(/\{paths\.([^{}]+)\}/g)) if (!Object.hasOwn(known, m[1]!)) missing.add(m[1]!);
+  for (const c of Object.values(commands)) for (const a of argvOf(c)) for (const m of a.matchAll(/\{paths\.([^{}]+)\}/g)) if (!Object.hasOwn(known, m[1]!)) missing.add(m[1]!);
   for (const n of missing) process.stderr.write(`warning: a command of this process uses {paths.${n}}, but ${configFile()} has no paths.${n} (it fails when run)\n`);
 }
 
