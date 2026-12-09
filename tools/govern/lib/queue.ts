@@ -136,7 +136,7 @@ export interface Message {
   remote?: { peer: string; id: string };
   relay?: { attempts: number; lastError: string; nextAt: string };
   /** failure: where a dispatched run went wrong, the runner itself ("runner") or the reply it gave ("reply": empty, not JSON, off schema). */
-  result?: { profile?: string; profileHash?: string; closedBy?: string; note?: string; agent: string; ok: boolean; usage?: Usage & { costUsd?: number }; turns?: number; seconds: number; reply?: string; error?: string; failure?: "runner" | "reply";
+  result?: { profile?: string; profileHash?: string; closedBy?: string; note?: string; agent: string; ok: boolean; /** the model command as run */ command?: string[]; usage?: Usage & { costUsd?: number }; turns?: number; seconds: number; reply?: string; error?: string; failure?: "runner" | "reply";
     /** The run's envelope was repaired by one call; `repair` is that call (usage, seconds, and the engine and model that made it). */
     repaired?: true; repair?: Repair };
 }
@@ -159,7 +159,7 @@ const MESSAGE: Shape<Message> = obj({
   retryOf: str, retryNote: str, retries: arr(obj({ id: str, note: str, at: str })), verification: VERIFICATION, check: arr(str), verify: arr(str), repaired: yes,
   claim: obj({ by: str, pid: posInt }, { start: str, at: str }), remote: obj({ peer: str, id: str }), relay: obj({ attempts: number, lastError: str, nextAt: str }),
   result: obj({ agent: str, ok: bool, seconds: number }, {
-    profile: str, profileHash: str, closedBy: str, note: str, usage: USAGE, turns: number, reply: str, error: str, failure: literal("runner", "reply"), repaired: yes, repair: REPAIR,
+    profile: str, profileHash: str, closedBy: str, note: str, command: arr(str), usage: USAGE, turns: number, reply: str, error: str, failure: literal("runner", "reply"), repaired: yes, repair: REPAIR,
   }),
 });
 
@@ -717,7 +717,8 @@ function childEnv(): NodeJS.ProcessEnv {
 
 /** spendUnknown: the run may have spent model money that no usage figure shows (a timeout, a missing or incomplete usage): it settles as reserved, never as 0. */
 export interface RunOut { text?: string; /** Claude asked for structured output and returned none: the prose it answered instead, kept for the envelope repair, never a reply. */ prose?: string;
-  usage?: Usage & { costUsd?: number }; turns?: number; error?: string; spendUnknown?: boolean }
+  usage?: Usage & { costUsd?: number }; turns?: number; error?: string; spendUnknown?: boolean;
+  /** The model command as run: binary and arguments (the prompt goes on stdin or in a file, never here). */ command?: string[] }
 
 export interface SealedOpts { model?: string; lastMessage: string; schema?: string; /** Claude only: the reserved model dollars, a hard cap on the run. */ maxBudgetUsd?: number; /** Codex only: the reasoning effort (default: GOVERN_QUEUE_CODEX_EFFORT, else medium). */ effort?: string }
 /** One headless session sealed to a profile: Claude gets only its tools, no settings sources and only its MCP config; Codex gets its
@@ -730,19 +731,21 @@ export interface SealedOpts { model?: string; lastMessage: string; schema?: stri
 export function runSealed(reg: Registry, prof: Profile, cwd: string, p: string, timeoutSec: number, o: SealedOpts): RunOut {
   if (prof.engine === "claude") {
     const args = claudeArgs(reg, prof, o.model ?? prof.model ?? process.env.GOVERN_QUEUE_CLAUDE_MODEL ?? "sonnet", o.maxBudgetUsd, o.schema ? readFileSync(o.schema, "utf8") : undefined);
-    const r = spawnSync(process.env.GOVERN_CLAUDE_BIN ?? "claude", args, { cwd, input: p, encoding: "utf8", killSignal: MODEL_TIMEOUT_SIGNAL, timeout: timeoutSec * 1000, maxBuffer: 64 << 20, env: childEnv() });
-    const res = claudeResult(r.stdout, r.status, r.stderr, r.error, o.schema !== undefined);
+    const bin = process.env.GOVERN_CLAUDE_BIN ?? "claude";
+    const r = spawnSync(bin, args, { cwd, input: p, encoding: "utf8", killSignal: MODEL_TIMEOUT_SIGNAL, timeout: timeoutSec * 1000, maxBuffer: 64 << 20, env: childEnv() });
+    const res = { ...claudeResult(r.stdout, r.status, r.stderr, r.error, o.schema !== undefined), command: [bin, ...args] };
     return res.error ? { ...res, error: `claude: ${res.error}` } : res;
   }
   if (prof.engine === "grok") return runGrok(reg, prof, cwd, p, timeoutSec, o);
   const spec = codexSpec(reg, prof);
   const model = o.model ?? prof.model;
   const args = execArgs({ cwd, lastMessage: o.lastMessage, effort: o.effort ?? process.env.GOVERN_QUEUE_CODEX_EFFORT ?? "medium", sandbox: spec.sandbox, config: spec.config, addDirs: spec.addDirs, ...(o.schema ? { schema: o.schema } : {}), ...(model ? { model } : {}) });
-  const r = spawnSync(process.env.GOVERN_CODEX_BIN ?? "codex", args, { input: p, encoding: "utf8", killSignal: MODEL_TIMEOUT_SIGNAL, timeout: timeoutSec * 1000, maxBuffer: 64 << 20, env: codexEnv(prepareCodexHome()) });
+  const bin = process.env.GOVERN_CODEX_BIN ?? "codex";
+  const r = spawnSync(bin, args, { input: p, encoding: "utf8", killSignal: MODEL_TIMEOUT_SIGNAL, timeout: timeoutSec * 1000, maxBuffer: 64 << 20, env: codexEnv(prepareCodexHome()) });
   try { syncBackCodexAuth(); } catch { /* the login stays where codex left it */ }
   const ev = parseEvents(r.stdout ?? "");
   const text = existsSync(o.lastMessage) ? readFileSync(o.lastMessage, "utf8") : ev.message;
-  return { text, ...(ev.spendUnknown ? (r.pid > 0 ? { spendUnknown: true } : {}) : { usage: ev.usage }), turns: ev.turns, error: ev.invalid ?? (r.error ? r.error.message : r.status !== 0 ? `codex exit ${r.status}: ${clip(ev.errors[0] ?? r.stderr ?? "", 300)}` : undefined) };
+  return { text, command: [bin, ...args], ...(ev.spendUnknown ? (r.pid > 0 ? { spendUnknown: true } : {}) : { usage: ev.usage }), turns: ev.turns, error: ev.invalid ?? (r.error ? r.error.message : r.status !== 0 ? `codex exit ${r.status}: ${clip(ev.errors[0] ?? r.stderr ?? "", 300)}` : undefined) };
 }
 
 /** The environment half of a codex seal: CODEX_HOME is govern's own (lib/codexhome.ts: the login and a minimal config, nothing else), so the
@@ -797,9 +800,10 @@ function runGrok(reg: Registry, prof: Profile, cwd: string, p: string, timeoutSe
     // Read probes: no schema 6/6, schema 4/6, strict schema 3/6; task variants both 6/6.
     // --json-schema can skip tools. The prompt schema and parseReply remain the verification layer.
     const args = ["--prompt-file", promptFile, "--output-format", "streaming-messages-json", ...(model ? ["--model", model] : []), ...grokArgs(reg, prof), "--max-turns", grokMaxTurns(), "--cwd", cwd];
-    const r = spawnSync(process.env.GOVERN_GROK_BIN ?? "grok", args, { cwd, encoding: "utf8", killSignal: MODEL_TIMEOUT_SIGNAL, timeout: timeoutSec * 1000, maxBuffer: 64 << 20, env: grokEnv(home, ghome) });
+    const bin = process.env.GOVERN_GROK_BIN ?? "grok";
+    const r = spawnSync(bin, args, { cwd, encoding: "utf8", killSignal: MODEL_TIMEOUT_SIGNAL, timeout: timeoutSec * 1000, maxBuffer: 64 << 20, env: grokEnv(home, ghome) });
     try { syncBackAuth(); } catch { /* the login stays where grok left it */ }
-    const res = grokResult(r.stdout, r.status, r.stderr, r.error, timeoutSec);
+    const res = { ...grokResult(r.stdout, r.status, r.stderr, r.error, timeoutSec), command: [bin, ...args] };
     return res.error ? { ...res, error: `grok: ${res.error}` } : res;
   } finally { rmSync(base, { recursive: true, force: true }); }
 }
@@ -1199,7 +1203,7 @@ function runClaimed(m: Message, pass: Pass, o: DispatchOpts): string[] {
   allowances.settle(taskId, sumActual(usdOf(r, sealed?.model), rr ? usdOf(rr, sealed?.engine === "claude" ? REPAIR_CLAUDE_MODEL : undefined) : undefined));
   const seconds = Math.round((Date.now() - t0) / 1000);
   const ok = !("error" in reply);
-  m.result = { agent: m.to, ok, ...(sealed ? { profile: sealed.name, profileHash: profileHash(reg, sealed) } : {}), usage: r.usage, turns: r.turns, seconds, ...(ok ? {} : { error: (reply as any).error, failure: r.error ? "runner" as const : "reply" as const }), ...(repaired ? { repaired: true as const } : {}), ...(repair ? { repair } : {}) };
+  m.result = { agent: m.to, ok, ...(sealed ? { profile: sealed.name, profileHash: profileHash(reg, sealed) } : {}), ...(r.command ? { command: r.command } : {}), usage: r.usage, turns: r.turns, seconds, ...(ok ? {} : { error: (reply as any).error, failure: r.error ? "runner" as const : "reply" as const }), ...(repaired ? { repaired: true as const } : {}), ...(repair ? { repair } : {}) };
   // The check runs before the reply is filed, so it never reaches its reader without the mark.
   const chosen = resolveNamed(m.check ?? [], sealed?.checks, cfg.checks?.named ?? {});
   const verification = ok ? verify(declared(m.kind, (reply as any).kind, sealed?.check, fromConfig, [...chosen.found, ...(m.verify ? [verifyDeclared(m.verify)] : [])]),

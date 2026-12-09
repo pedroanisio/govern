@@ -151,6 +151,11 @@ test("a Codex run is repaired on the same engine at low effort, read-only", () =
   assert.equal(task(e, "done").result.repair.engine, "codex");
   // codex wrote its last message (and the repair's) under claimed/: both copies go once the run is read
   assert.deepEqual(files(e, "claimed"), [], "nothing is left in claimed/ after the task is done");
+  // the command as run is recorded with the result, and task show prints it
+  const done = task(e, "done");
+  assert.equal(done.result.command[0], e.env.GOVERN_CODEX_BIN ?? "codex");
+  assert.ok(done.result.command.includes("exec") && done.result.command.includes("-s"), JSON.stringify(done.result.command));
+  assert.match(govern(e, ["task", "show", done.id]).out, /\ncommand: \S*codex\S* exec .*-s workspace-write/);
 });
 
 test("the repair of a write profile drops its edit capability", () => {
