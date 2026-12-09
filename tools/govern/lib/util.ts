@@ -190,6 +190,17 @@ export const procOf = (pid: number): ProcStat | undefined => (procSource() === "
 /** A zombie (exited, not yet reaped) or dead process no longer runs anything. */
 export const exited = (s: ProcStat) => s.state === "Z" || s.state === "X";
 
+/** What a loop exits with when the Node binary it started with is gone: a failure, so a supervisor (Restart=on-failure)
+ *  starts it again, on the Node that is installed now. */
+export const EXIT_NODE_GONE = 70;
+/** For a loop that runs for days: when the Node binary this process started with no longer exists (an upgrade that moved
+ *  or removed it: Homebrew, nvm, fnm), every govern it starts, every reply check and every job would fail until a restart.
+ *  Say so once and exit, rather than fail each step. */
+export function exitIfNodeGone(who: string, exists: (p: string) => boolean = existsSync): void {
+  if (exists(process.execPath)) return;
+  process.stderr.write(`${who}: the Node binary this loop started with is gone (${process.execPath}; upgraded or removed?): exiting so it is started again on the Node installed now\n`);
+  process.exit(EXIT_NODE_GONE);
+}
 /** Single-quote for sh. */
 export const shq = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
 

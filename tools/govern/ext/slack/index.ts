@@ -6,7 +6,7 @@ import { runSocket } from "./socket.ts";
 import { serverOf } from "./server.ts";
 import { notify, type NotifyReport } from "./notify.ts";
 import { slackConfig, configFile } from "../../lib/workspace.ts";
-import { fail, usage, opt, flag, many } from "../../lib/util.ts";
+import { fail, usage, opt, flag, many, exitIfNodeGone } from "../../lib/util.ts";
 import type { Args } from "../../lib/util.ts";
 import { out, type Cmd } from "../../lib/cli.ts";
 import type { ExtDoc } from "../../lib/ext-registry.ts";
@@ -134,6 +134,7 @@ async function cmdNotify(a: Args): Promise<void> {
   };
   if (!flag(a, "loop")) { if (!(await once())) process.exitCode = 1; return; }
   for (;;) {
+    exitIfNodeGone("slack notify");
     try { await once(); } catch (e) { process.stderr.write(`slack notify: ${(e as Error).message}\n`); }
     await new Promise((r) => setTimeout(r, interval * 1000));
   }
@@ -171,6 +172,7 @@ async function cmdListen(a: Args): Promise<void> {
   };
   if (!flag(a, "loop")) { await once(); return; }
   for (;;) {
+    exitIfNodeGone("slack listen");
     try { await once(); } catch (e) { process.stderr.write(`slack listen: ${(e as Error).message}\n`); }
     await new Promise(r => setTimeout(r, interval * 1000));
   }

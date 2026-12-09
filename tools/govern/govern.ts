@@ -15,7 +15,7 @@ import { readFileSync, globSync, mkdirSync, appendFileSync } from "node:fs";
 import { join, dirname, resolve, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID, createHash } from "node:crypto";
-import { GovernError, EXIT_STATE, fail, usage, parseArgs, opt, flag, many, flagNames, secondsOpt, nowIso, readJsonl, kTok, clip, shq, type Args, type FlagSpec } from "./lib/util.ts";
+import { GovernError, EXIT_STATE, fail, usage, parseArgs, opt, flag, many, flagNames, secondsOpt, nowIso, readJsonl, kTok, clip, shq, exitIfNodeGone, type Args, type FlagSpec } from "./lib/util.ts";
 import { stagesOf, load, save, create, stageOf, brief, appendLedger, resolveFile, ledgerFile, projectDir, checkSlug, checkOf, pendingCheckChanges, importUnaccepted, importQuarantined, quarantineDetail, blockedBy, laneState, driftWarning, laneSlugs, ledgerSlugs, laneRows, stateFile, argvOf, commandLine, frozenMessage, type Project, type Command } from "./lib/project.ts";
 import { importBundle } from "./lib/importlane.ts";
 import * as conversation from "./lib/conversation.ts";
@@ -976,6 +976,7 @@ async function cmdTask(a: Args): Promise<void> {
       try { relay = (await extensions.loadExtension("peer")).relay?.(); } catch (e) { out(`[peer] extension unavailable: ${(e as Error).message}`); }
     }
     const tick = async () => {
+      exitIfNodeGone("task dispatch");
       try {
         await once();
         if (relay) for (const line of await relay(max)) out(line);

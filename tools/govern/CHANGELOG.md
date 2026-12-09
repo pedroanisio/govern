@@ -33,6 +33,7 @@ All notable changes to govern are documented here, following Keep a Changelog.
 - An agent's reply that was not valid JSON was retried with only "the reply body is not a JSON object": the reason now carries the parser's own message, so the next attempt knows what to fix. (#32)
 - Every Codex run left a copy of its reply (`<id>.reply.txt`, and `<id>.repair.txt` after a repair call) in `queue/claimed/` after its task was done, so the folder grew and looked like stuck work. The copies are removed once the run's text is read (a failed reply is still kept whole beside the failed message), and a stale one is removed before a run so it is never read as that run's reply. (#7)
 - A URL in the config's `paths` (a git origin such as `https://…` or `git@host:repo`) was resolved as a path under the workspace, so a command got a folder that does not exist and failed late. The config now refuses it where it is read, naming the key. (#8)
+- After a Node upgrade that removed the binary a long-running loop started with (Homebrew, nvm, fnm), every step of `task dispatch --loop`, `drive --loop` and `slack notify|listen --loop` failed until it was restarted by hand, reply checks included. Each loop now checks at the start of a pass and exits 70 saying why, so its service (`Restart=on-failure`) starts it again on the Node installed now. (#27)
 
 ## [0.3.25] - 2026-12-06
 

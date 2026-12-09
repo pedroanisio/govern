@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeEnv, govern } from "./helpers.ts";
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
+import { makeEnv, govern, HERE } from "./helpers.ts";
 import { EXIT_USAGE, EXIT_STATE, GovernError, fail, usage } from "../lib/util.ts";
 import { jsonValue } from "../lib/cli.ts";
 
@@ -36,4 +38,13 @@ test("a refusal by the workspace's state exits 4: an unknown lane, an unknown pr
 test("a flag's JSON value that does not parse is a usage error", () => {
   assert.throws(() => jsonValue("{not json"), (e) => e instanceof GovernError && e.code === EXIT_USAGE);
   assert.deepEqual(jsonValue('{"a":1}'), { a: 1 });
+});
+
+test("a loop whose Node binary is gone exits 70 and says why, so its supervisor starts it on the Node installed now", () => {
+  const util = join(HERE, "..", "lib", "util.ts");
+  const code = `import(${JSON.stringify(util)}).then((u) => { u.exitIfNodeGone("drive", () => true); console.log("still here"); u.exitIfNodeGone("drive", () => false); console.log("not reached"); })`;
+  const r = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", "-e", code], { encoding: "utf8" });
+  assert.equal(r.status, 70, r.stderr);
+  assert.equal(r.stdout.trim(), "still here");
+  assert.match(r.stderr, /drive: the Node binary this loop started with is gone \(.*\): exiting so it is started again/);
 });

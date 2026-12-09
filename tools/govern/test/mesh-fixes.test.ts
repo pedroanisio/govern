@@ -69,12 +69,12 @@ function loop(meshStep: object, dispatch = () => {}) {
   const logs: string[] = [], pending: (() => Promise<void>)[] = []; let discovered = 0;
   const fakePeer = { discover: async () => { discovered++; return []; }, remotes: () => [], push: async () => [] };
   const relay = new Function("mesh", "peer", "MESH_SYNC_MS", stripTypeScriptTypes(relayFn.replace("export function relay()", "function relay()")) + "; return relay;")(meshStep, fakePeer, 0)();
-  const start = new Function("relay", "once", "out", "setTimeout", "tune", "reaping", stripTypeScriptTypes(`
+  const start = new Function("relay", "once", "out", "setTimeout", "tune", "reaping", "exitIfNodeGone", stripTypeScriptTypes(`
     let lastTune = 0, lastReap = 0;
     const reapEvery = undefined, max = undefined, secs = 1;
     ${tick}
   `) + "return tick;");
-  const run = start(relay, dispatch, (s: string) => logs.push(s), (f: () => Promise<void>) => pending.push(f), () => "ok", {});
+  const run = start(relay, dispatch, (s: string) => logs.push(s), (f: () => Promise<void>) => pending.push(f), () => "ok", {}, () => {});
   return { run: run as () => Promise<void>, logs, pending, discoveries: () => discovered };
 }
 

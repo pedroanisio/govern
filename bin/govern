@@ -269,7 +269,8 @@
 #     0 ok · 1 a failed check (install-skill --check, a lane status or desk could not read, a failed exit check)
 #     · 2 usage error (unknown command or flag, a missing argument, a malformed flag value) · 3 a Codex reply failed
 #     verification · 4 refused by the workspace's state (no such lane, a gate or check holds, a bad govern.json or
-#     config, a disabled extension) · a job's exit code for run/wait · 124 wait timed out
+#     config, a disabled extension) · a job's exit code for run/wait · 124 wait timed out · 70 a --loop (task dispatch,
+#     drive, slack notify, slack listen) whose Node binary is gone after an upgrade: started again, it runs on the new one
 # ENVIRONMENT
 #     Workspace: GOVERN_REPO (the workspace; else the nearest .govern/ or govern.config.json above the cwd, and below
 #     GOVERN_CEILING when set: that folder and those above it are not searched).

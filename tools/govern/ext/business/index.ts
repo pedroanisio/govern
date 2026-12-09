@@ -9,7 +9,7 @@ import { activeStages, requireActive, setData, authenticatedPerson, humanAction 
 import { scalar, value } from "../../lib/business-schema.ts";
 import { check, record } from "../../lib/shape.ts";
 import { verifyQuote } from "../../lib/approval.ts";
-import { GovernError, fail, usage, parseArgs, opt, flag, many, secondsOpt, nowIso } from "../../lib/util.ts";
+import { GovernError, fail, usage, parseArgs, opt, flag, many, secondsOpt, nowIso, exitIfNodeGone } from "../../lib/util.ts";
 import { drive, closeBreaker, retryFailed } from "./drive.ts";
 import type { Args } from "../../lib/util.ts";
 import { load, save, appendLedger, laneSlugs, checkSlug } from "../../lib/project.ts";
@@ -158,6 +158,7 @@ async function cmdDrive(a: Args): Promise<void> {
   const once = () => { const r = drive(lanes.length ? { lanes } : {}); out(r.lines.join('\n') || '(no agent or service stage is active)'); return r.failed.length === 0; };
   if (!flag(a, 'loop')) { if (!once()) process.exitCode = 1; return; }
   for (;;) {
+    exitIfNodeGone('drive');
     try { once(); } catch (e) { process.stderr.write(`drive: ${(e as Error).message}\n`); }
     await new Promise((r) => setTimeout(r, interval * 1000));
   }
