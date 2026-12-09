@@ -167,6 +167,24 @@ export function procTable(): Map<number, ProcStat> {
   }
   return out;
 }
+/** Every process's parent, kernel name (ucomm) and command line, from ps, for walking a caller's ancestors where there is no
+ *  /proc to read them from. Undefined when ps cannot be run or refuses (inside a sandbox): unlike psTable it does not fail,
+ *  so each caller decides what an unreadable table means. The name and the command line are each the rest of their line,
+ *  so a name or an argument with spaces is read whole. */
+export function psProcesses(): Map<number, { ppid: number; comm: string; command: string }> | undefined {
+  const ps = (cols: string) => spawnSync("ps", ["-A", "-o", cols], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+  const names = ps("pid=,ppid=,ucomm="), commands = ps("pid=,command=");
+  if (names.error || names.status !== 0) return undefined;
+  const command = new Map<number, string>();
+  if (!commands.error && commands.status === 0)
+    for (const line of commands.stdout.split("\n")) { const m = /^\s*(\d+)\s+(.*?)\s*$/.exec(line); if (m) command.set(Number(m[1]), m[2]!); }
+  const out = new Map<number, { ppid: number; comm: string; command: string }>();
+  for (const line of names.stdout.split("\n")) {
+    const m = /^\s*(\d+)\s+(\d+)\s+(.*?)\s*$/.exec(line);
+    if (m) out.set(Number(m[1]), { ppid: Number(m[2]), comm: m[3]!, command: command.get(Number(m[1])) ?? "" });
+  }
+  return out.size ? out : undefined;
+}
 /** One process, from the same source as procTable(); undefined when the pid does not exist. */
 export const procOf = (pid: number): ProcStat | undefined => (procSource() === "ps" ? psTable([pid]).get(pid) : procStat(pid));
 /** A zombie (exited, not yet reaped) or dead process no longer runs anything. */

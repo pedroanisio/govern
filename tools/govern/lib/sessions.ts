@@ -5,7 +5,7 @@ import { LEGACY_PROFILES } from "./caps.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { config, findRepo } from "./workspace.ts";
-import { fail, usage, procStat, hasProc, exited } from "./util.ts";
+import { fail, usage, procStat, hasProc, exited, procSource, psProcesses } from "./util.ts";
 
 /** procStart: the session process's start time as Claude Code recorded it (field 22 of /proc/<pid>/stat). */
 export interface Session { pid: number; name: string; sessionId?: string; cwd?: string; kind?: string; status?: string; procStart?: string }
@@ -42,13 +42,22 @@ export function parsePpid(stat: string): number | undefined {
   const n = Number(rest[1]);
   return stat.includes(")") && Number.isInteger(n) ? n : undefined;
 }
-/** start, its parent, its grandparent… up to init. */
-export function pidChain(start = process.pid, stat = (p: number) => readFileSync(`/proc/${p}/stat`, "utf8")): number[] {
+/** start, its parent, its grandparent… up to init. From /proc where it exists, else from one ps listing (macOS, the BSDs);
+ *  [start] alone when neither can be read. */
+export function pidChain(start = process.pid, stat?: (p: number) => string): number[] {
+  if (!stat && procSource() === "ps") return chainOf(start, psProcesses());
+  stat ??= (p: number) => readFileSync(`/proc/${p}/stat`, "utf8");
   const chain: number[] = [];
   for (let p: number | undefined = start; p && p > 0 && !chain.includes(p) && chain.length < 64;) {
     chain.push(p);
     try { p = parsePpid(stat(p)); } catch { break; }
   }
+  return chain;
+}
+/** start and its ancestors as a ps listing (psProcesses) names their parents; [start] when there is no listing. */
+export function chainOf(start: number, table: Map<number, { ppid: number }> | undefined): number[] {
+  const chain: number[] = [];
+  for (let p: number | undefined = start; p && p > 0 && !chain.includes(p) && chain.length < 64; p = table?.get(p)?.ppid) chain.push(p);
   return chain;
 }
 

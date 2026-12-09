@@ -9,6 +9,10 @@ All notable changes to govern are documented here, following Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed
+
+- On macOS an approval from an agent's shell could be recorded as typed at a terminal: govern read the caller's parent processes from `/proc` only, so where there is none it saw no parent at all, and an agent that unset its own session variables passed as the person. The parent chain is now read with `ps` where there is no `/proc`, so a Claude session is found through the registry, a Grok parent by its name and a conversation model runtime by its host script; and where the chain cannot be read at all (ps refused, as in a sandbox), the approval is refused instead of taken as the OS user's. Naming the caller from the parent chain (`--as` left out) now works on macOS too. (#18)
+
 ## [0.3.25] - 2026-12-06
 
 ### Added

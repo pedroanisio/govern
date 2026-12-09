@@ -6,8 +6,8 @@ import { obj, str, literal, reject } from "./shape.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
-import { fail } from "./util.ts";
-import { callingSession, pidChain } from "./sessions.ts";
+import { fail, procSource, psProcesses } from "./util.ts";
+import { callingSession, chainOf, pidChain } from "./sessions.ts";
 
 /** Where an approval's words came from, as govern.json and the ledger record it. */
 export type Source =
@@ -103,33 +103,68 @@ function readLines(file: string): unknown[] {
   return text.split("\n").filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
 }
 
-/** A grok process among the ancestors of `chain` (an agent can `env -u` the variables of its own shell, but not those of its parents):
- *  a process named grok, or one whose environ carries a Grok marker. Only names are read from /proc, never values. */
-export function grokAncestor(chain: number[] = pidChain(), read: (pid: number, file: "comm" | "environ") => string | undefined = procText): string | undefined {
-  for (const pid of chain) {
-    if (read(pid, "comm")?.trim() === "grok") return `a parent process (pid ${pid}) is grok`;
-    const m = (read(pid, "environ") ?? "").split("\0").map((kv) => kv.split("=")[0] ?? "").find((k) => GROK_MARKERS.includes(k));
-    if (m) return `a parent process (pid ${pid}) has ${m} in its environment`;
-  }
-  return undefined;
-}
+/** What can be read of a process up the caller's chain: its name (comm), its environment (NUL-separated, /proc only) and its
+ *  command line (ps only). Each is undefined where the system does not show it. */
+export interface ProcReader { comm(pid: number): string | undefined; environ(pid: number): string | undefined; command(pid: number): string | undefined }
+/** The caller's process chain and a reader for it. `readable` is false when no parent of the caller could be read (ps missing
+ *  or refused, as inside the Codex sandbox on macOS): then nothing tells a person's terminal from an agent's shell. */
+export interface Ancestry { chain: number[]; read: ProcReader; readable: boolean }
+
 function procText(pid: number, file: "comm" | "environ"): string | undefined {
   try { return readFileSync(`/proc/${pid}/${file}`, "utf8"); } catch { return undefined; }
 }
+const procReader: ProcReader = { comm: (pid) => procText(pid, "comm"), environ: (pid) => procText(pid, "environ"), command: () => undefined };
+/** The caller's ancestry from /proc where it exists, else from one ps listing. ps shows no other process's environment, so on
+ *  macOS a parent is known by its name and command line only. */
+export function ancestry(): Ancestry {
+  if (procSource() === "proc") { const chain = pidChain(); return { chain, read: procReader, readable: chain.length > 1 }; }
+  const table = psProcesses(), chain = chainOf(process.pid, table);
+  return {
+    chain, readable: chain.length > 1,
+    read: { comm: (pid) => table?.get(pid)?.comm, environ: () => undefined, command: (pid) => table?.get(pid)?.command },
+  };
+}
+
+/** The script a conversation model runtime hosts its model in (ext/conversation): a parent running it is that runtime, which is
+ *  how a runtime is told where no parent's environment can be read. */
+const RUNTIME_HOST = /(^|[\s/])conversation-host\.ts(\s|$)/;
+const markersOf = (read: ProcReader, pid: number) => (read.environ(pid) ?? "").split("\0").map((kv) => kv.split("=")[0] ?? "");
+/** The first parent in `chain` that `is` names, with what gave it away. An agent can `env -u` the variables of its own shell, but
+ *  not those of its parents, nor their names. Only variable names are read from an environment, never values. */
+function ancestor(a: Ancestry, is: (name: string, markers: string[], command: string) => string | undefined): string | undefined {
+  for (const pid of a.chain) {
+    const why = is(a.read.comm(pid)?.trim() ?? "", markersOf(a.read, pid), a.read.command(pid) ?? "");
+    if (why) return `a parent process (pid ${pid}) ${why}`;
+  }
+  return undefined;
+}
+const named = (re: RegExp, markers: readonly string[]) => (name: string, env: string[]) => {
+  const m = env.find((k) => markers.includes(k));
+  return re.test(name) ? `is ${name}` : m ? `has ${m} in its environment` : undefined;
+};
+/** A grok process among the ancestors: a process named grok, or one whose environ carries a Grok marker. */
+export const grokAncestor = (a: Ancestry = ancestry()) => ancestor(a, named(/^grok$/, GROK_MARKERS));
+/** A conversation model runtime among the ancestors: GOVERN_CONVERSATION_RUN in a parent's environment, or the runtime's host
+ *  script on a parent's command line. */
+export const runtimeAncestor = (a: Ancestry = ancestry()) => ancestor(a, (_n, env, command) =>
+  env.includes("GOVERN_CONVERSATION_RUN") ? "has GOVERN_CONVERSATION_RUN in its environment" : RUNTIME_HOST.test(command) ? "is a conversation model runtime" : undefined);
 
 /** Where the approval is being given, and whether it can be checked: a Claude session (its id), a terminal, or a refusal.
- *  Codex first: a Codex run started from a Claude session has that session in its parent chain. */
-export function origin(o: { env?: NodeJS.ProcessEnv; dir?: string; chain?: () => number[] } = {}): { kind: "terminal" } | { kind: "session"; sessionId: string } {
+ *  Codex first: a Codex run started from a Claude session has that session in its parent chain. A terminal is what is left
+ *  when no agent is found, so it is only accepted where the caller's parents could be read. */
+export function origin(o: { env?: NodeJS.ProcessEnv; dir?: string; chain?: () => number[]; ancestry?: Ancestry } = {}): { kind: "terminal" } | { kind: "session"; sessionId: string } {
   const env = o.env ?? process.env;
-  if (env.GOVERN_CONVERSATION_RUN || (o.chain?.() ?? pidChain()).some(pid => (procText(pid, 'environ') ?? '').split('\0').some(kv => kv.startsWith('GOVERN_CONVERSATION_RUN='))))
-    fail("an approval from a conversation model runtime cannot be verified: the human must approve from their own terminal or a verified Claude session", 1);
-  const grok = GROK_MARKERS.find((k) => env[k]) ? `${GROK_MARKERS.find((k) => env[k])} is set` : grokAncestor(o.chain?.());
+  const a = o.ancestry ?? (o.chain ? { chain: o.chain(), read: procReader, readable: true } : ancestry());
+  const runtime = env.GOVERN_CONVERSATION_RUN ? "GOVERN_CONVERSATION_RUN is set" : runtimeAncestor(a);
+  if (runtime)
+    fail(`an approval from a conversation model runtime cannot be verified (${runtime}): the human must approve from their own terminal or a verified Claude session`, 1);
+  const grok = GROK_MARKERS.find((k) => env[k]) ? `${GROK_MARKERS.find((k) => env[k])} is set` : grokAncestor(a);
   if (grok) fail(`an approval from a Grok session cannot be verified (${grok}, and govern does not read grok's session store as a record of the person's words): ` +
     "ask the person to approve from their own terminal or a Claude session", 1);
   const codex = CODEX_MARKERS.find((k) => env[k]);
   if (codex) fail(`an approval from a Codex session cannot be verified (${codex} is set, and Codex has no transcript format govern can rely on): ` +
     "ask the person to approve from their own terminal or a Claude session", 1);
-  const reg = callingSession({ dir: o.dir, chain: o.chain });
+  const reg = callingSession({ dir: o.dir, chain: () => a.chain });
   if (reg || CLAUDE_MARKERS.some((k) => env[k])) {
     // The variable is this process's own session; a registry entry can be stale (after /clear or a resume).
     const id = env.CLAUDE_CODE_SESSION_ID || reg?.sessionId;
@@ -137,6 +172,8 @@ export function origin(o: { env?: NodeJS.ProcessEnv; dir?: string; chain?: () =>
     if (!/^[0-9A-Za-z][0-9A-Za-z_-]*$/.test(id)) return fail(`"${id}" is not a session id`, 1);
     return { kind: "session", sessionId: id };
   }
+  if (!a.readable) fail("cannot read this process's parents (no /proc, and ps is missing or refused, as inside an agent's sandbox), so govern " +
+    "cannot tell a person's terminal from an agent's shell: ask the person to approve from their own terminal", 1);
   return { kind: "terminal" };
 }
 

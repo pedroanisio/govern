@@ -5,7 +5,8 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { userInfo } from "node:os";
 import { makeEnv, govern, jsonl, write, asSession, typed, present, childEnv, HERE } from "./helpers.ts";
-import { normalize, typedText, findTyped } from "../lib/approval.ts";
+import { normalize, typedText, findTyped, origin, ancestry, type Ancestry } from "../lib/approval.ts";
+import { pidChain } from "../lib/sessions.ts";
 import { parseProcess } from "../lib/process.ts";
 
 const SID = "11111111-2222-3333-4444-555555555555";
@@ -278,4 +279,46 @@ test("accepting a check change from a Codex shell is refused", () => {
   const r = govern(e, ["check", "lib", "test", "--accept", "--quote", "fine"], { CODEX_THREAD_ID: "t" });
   assert.equal(r.code, 1);
   assert.match(r.err, /Codex session cannot be verified/);
+});
+
+// ---------------------------------------------------------------- who is at the keyboard, from the process chain
+
+/** A made-up chain: the caller (pid 10), then each parent with a name, an environment and a command line. */
+function chain(parents: { comm?: string; env?: string[]; command?: string }[], readable = true): Ancestry {
+  const procs = new Map([[10, {}], ...parents.map((p, i) => [11 + i, p] as const)]) as Map<number, { comm?: string; env?: string[]; command?: string }>;
+  return {
+    chain: [...procs.keys()], readable,
+    read: { comm: (p) => procs.get(p)?.comm, environ: (p) => procs.get(p)?.env?.map((k) => `${k}=x`).join("\0"), command: (p) => procs.get(p)?.command },
+  };
+}
+const noSessions = () => { const e = makeEnv(); mkdirSync(join(e.root, "sessions"), { recursive: true }); return join(e.root, "sessions"); };
+const from = (a: Ancestry) => origin({ env: {}, dir: noSessions(), ancestry: a });
+
+test("a person's shell, with readable parents and no agent among them, is a terminal", () => {
+  assert.deepEqual(from(chain([{ comm: "zsh" }, { comm: "sshd" }, { comm: "init" }])), { kind: "terminal" });
+});
+
+test("a grok parent is found by its name where only ps is read (no environment to read)", () => {
+  assert.throws(() => from(chain([{ comm: "bash" }, { comm: "grok" }, { comm: "zsh" }])), /Grok session cannot be verified \(a parent process \(pid 12\) is grok/);
+});
+
+test("a conversation model runtime is found by its environment on /proc and by its host script where only ps is read", () => {
+  assert.throws(() => from(chain([{ comm: "claude" }, { comm: "node", env: ["GOVERN_CONVERSATION_RUN"] }])), /conversation model runtime/);
+  assert.throws(() => from(chain([{ comm: "claude" }, { comm: "node", command: "/usr/local/bin/node --disable-warning=ExperimentalWarning /opt/govern/ext/conversation/conversation-host.ts" }])), /cannot be verified \(a parent process \(pid 12\) is a conversation model runtime\)/);
+});
+
+test("where no parent can be read (no /proc, ps refused in a sandbox), an approval is refused, never taken as a terminal's", () => {
+  assert.throws(() => from(chain([], false)), /cannot read this process's parents/);
+});
+
+test("the process chain is read through ps where there is no /proc (GOVERN_PROC=ps stands in for macOS)", () => {
+  const was = process.env.GOVERN_PROC;
+  process.env.GOVERN_PROC = "ps";
+  try {
+    const a = ancestry();
+    assert.ok(a.readable && a.chain[0] === process.pid && a.chain[1] === process.ppid, JSON.stringify(a.chain));
+    assert.deepEqual(pidChain(), a.chain);
+    assert.equal(a.read.environ(process.pid), undefined);
+    assert.match(a.read.command(process.pid) ?? "", /node/);
+  } finally { if (was === undefined) delete process.env.GOVERN_PROC; else process.env.GOVERN_PROC = was; }
 });
