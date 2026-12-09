@@ -147,7 +147,7 @@ Documentation:
 
 ## Keeping the queue clear without the owner
 
-Dispatcher setup is standard on each host: `govern task install-service` writes a user systemd unit and prints its enable command. For a system unit, `govern task install-service --system` previews the unit with the current `User=`; add `--write` as root to write `/etc/systemd/system/govern-dispatch.service`. A non-root write request prints the refusal and unit without escalating. Both units quote Environment values, including PATH and GOVERN_REPO with spaces.
+Dispatcher setup is standard on each host: `govern task install-service` writes a user systemd unit and prints its enable command (on macOS, a launchd user agent and its `launchctl bootstrap` command; its output goes to the queue's `dispatcher.log`). For a system unit, `govern task install-service --system` previews the unit with the current `User=`; add `--write` as root to write `/etc/systemd/system/govern-dispatch.service`. A non-root write request prints the refusal and unit without escalating. Both units quote Environment values, including PATH and GOVERN_REPO with spaces.
 
 Every dispatch tick expires local mail older than `mailTtlHours` (positive integer, default 72) when its recipient has no runner/profile, live registered agent or alias, live session, or configured mailbox. `mailboxes` is a string array in `govern.config.json` (or `.govern/config.json`); `owner` is always retained. Remote mail is left to the relay. Expiration records govern as the handler, moves the message to `failed/`, and sends a NOTICE only to a known sender. The command center shows who settled each message and why.
 

@@ -2,6 +2,7 @@
 import { recordDelegation, listDelegations } from "./lib/delegation.ts";
 import { installSystemUnit } from "./lib/dispatch-service.ts";
 import { unitGovern, workingDirectory } from "./lib/systemd.ts";
+import { agentPlist, agentFile, loadHint } from "./lib/launchd.ts";
 import * as lifecycle from './lib/lifecycle.ts';
 import { enterRuntime } from './lib/lifecycle-runtime.ts';
 import { withLaneLock } from './lib/lane-lock.ts';
@@ -997,6 +998,13 @@ async function cmdTask(a: Args): Promise<void> {
     const bin = unitGovern(resolve(HERE, "..", "..", "bin", "govern"));
     const text = serviceUnit(bin, String(secondsOpt(a, "interval") ?? 30), secondsOpt(a, "reap-every"), system, parallelOpt(a));
     if (system) return out(installSystemUnit(text, flag(a, "write")));
+    if (process.platform === "darwin") {
+      // macOS has no systemd: a launchd user agent does what the user unit does.
+      const plist = agentFile(DISPATCH_LABEL);
+      mkdirSync(dirname(plist), { recursive: true });
+      writeFileSync(plist, dispatchAgent(bin, String(secondsOpt(a, "interval") ?? 30), secondsOpt(a, "reap-every"), parallelOpt(a)));
+      return out(`wrote ${plist}\n${loadHint(plist, DISPATCH_LABEL)}`);
+    }
     const unit = join(homedir(), ".config", "systemd", "user", "govern-dispatch.service");
     mkdirSync(dirname(unit), { recursive: true });
     writeFileSync(unit, text);
@@ -1094,6 +1102,19 @@ export function serviceUnit(bin: string, interval: string, reapEvery: number | u
     ...env.map(([k, v]) => `Environment=${unitWord(`${k}=${v}`)}`), "Restart=on-failure", "RestartSec=30", "",
     "[Install]", `WantedBy=${system ? "multi-user.target" : "default.target"}`, "",
   ].join("\n");
+}
+
+/** The launchd label of the dispatcher's user agent (macOS). */
+export const DISPATCH_LABEL = "dev.govern.dispatch";
+/** The dispatcher as a launchd user agent (macOS): the same command, workspace and variables as serviceUnit, its output
+ *  in the queue's dispatcher.log. */
+export function dispatchAgent(bin: string, interval: string, reapEvery: number | undefined, parallel = 1): string {
+  const env: [string, string][] = [["PATH", process.env.PATH ?? ""], ["GOVERN_REPO", repo()], ["GOVERN_QUEUE", queue.QUEUE()]];
+  for (const k of ["GOVERN_STATE", "GOVERN_PROJECTS"]) if (process.env[k]) env.push([k, process.env[k]!]);
+  return agentPlist({
+    label: DISPATCH_LABEL, workingDirectory: repo(), env, log: join(queue.QUEUE(), "dispatcher.log"),
+    argv: [bin, "task", "dispatch", "--loop", "--interval", interval, ...(reapEvery ? ["--reap-every", String(reapEvery)] : []), ...(parallel > 1 ? ["--parallel", String(parallel)] : [])],
+  });
 }
 
 // ── The command table ────────────────────────────────────────────────────────────────────────────────────────────────

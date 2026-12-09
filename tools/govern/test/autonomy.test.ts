@@ -219,3 +219,20 @@ test("a newly claimed old message does not inherit its open-file age", () => {
   queue.reclaimDead(since + 1000);
   assert.equal(queue.find(m.id)!.state, "claimed");
 });
+
+test("on macOS the dispatcher is a launchd user agent: the same command and variables, restarted on failure, values escaped", () => {
+  const e = setup(); process.env.GOVERN_REPO = e.root + " a&b"; process.env.GOVERN_QUEUE = join(e.root, "queue");
+  process.env.PATH = "/opt/homebrew/bin:/usr/bin";
+  const plist = cli.dispatchAgent("/opt/Program Files/govern", "30", 60, 2);
+  assert.match(plist, /<key>Label<\/key><string>dev\.govern\.dispatch<\/string>/);
+  const args = [...plist.split("<key>ProgramArguments</key>")[1]!.split("</array>")[0]!.matchAll(/<string>(.*?)<\/string>/g)].map((m) => m[1]);
+  assert.deepEqual(args, ["/opt/Program Files/govern", "task", "dispatch", "--loop", "--interval", "30", "--reap-every", "60", "--parallel", "2"]);
+  assert.ok(plist.includes(`<key>WorkingDirectory</key><string>${e.root} a&amp;b</string>`));
+  assert.ok(plist.includes(`<key>GOVERN_REPO</key><string>${e.root} a&amp;b</string>`));
+  assert.ok(plist.includes("<key>PATH</key><string>/opt/homebrew/bin:/usr/bin</string>"));
+  assert.match(plist, /<key>KeepAlive<\/key>\s*<dict>\s*<key>SuccessfulExit<\/key><false\/>/, "a failed exit (70: Node gone) is started again; a stop is not");
+  assert.ok(plist.includes(`<key>StandardErrorPath</key><string>${join(e.root, "queue", "dispatcher.log")}</string>`));
+  assert.equal((plist.match(/<dict>/g) ?? []).length, (plist.match(/<\/dict>/g) ?? []).length);
+  process.env.PATH = "/bin\u0001";
+  assert.throws(() => cli.dispatchAgent("/bin/true", "30", undefined), /control character/);
+});

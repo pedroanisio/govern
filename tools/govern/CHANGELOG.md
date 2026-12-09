@@ -16,6 +16,7 @@ All notable changes to govern are documented here, following Keep a Changelog.
 - A process's `setup` command may carry its own timeout, `{"argv": [...], "timeout": S}`, which a new lane's command then has, as `govern cmd --timeout` would set it. Before, a setup command always got the default 30 minutes. (#19)
 - A dispatched task's result records the model command it ran (`command`: `codex exec …`, `claude -p …` or `grok …` with every argument, the prompt not included), and `govern task show` prints it, so the exact call can be read and run again by hand. (#21)
 - A route condition can test whether a list field is `empty` (missing or `[]`), so `{"not": {"field": F, "op": "empty"}}` routes a case whose list has an item; before, an `array` field had only `exists`, true for `[]` too. A lane command's `{data.FIELD}` passes a list as its JSON text (one argument) instead of refusing it. (#13)
+- On macOS `govern task install-service` writes a launchd user agent (`~/Library/LaunchAgents/dev.govern.dispatch.plist`: the same command, workspace and variables as the systemd unit, started again after a failure, output in the queue's `dispatcher.log`) and prints the `launchctl` command that loads it. Before, it wrote a systemd unit there too. `slack install` and `govern drive --loop` have no macOS service yet. (#17, the dispatcher)
 
 ### Changed
 

@@ -137,7 +137,8 @@
 #     (tools/govern/BOX.md). `onboard` serves the same probes as a next-next-finish setup page: each group a step that,
 #     on entry, applies every fix the box can make itself and then asks only for the operator's part (a login, a token);
 #     it accepts loopback host names only and prints its address with a fresh token in the fragment.
-#     Standard host setup includes task install-service and its printed enable command. --system previews a system
+#     Standard host setup includes task install-service and its printed enable command (on macOS it writes a launchd user
+#     agent, ~/Library/LaunchAgents/dev.govern.dispatch.plist, and prints its launchctl command). --system previews a system
 #     unit with current User=; --system --write requires root, otherwise prints the refusal and unit, never escalates.
 # OPTIONS
 #     Each entry names the commands that take the flag; `govern help COMMAND` shows one command's lines.
