@@ -9,6 +9,10 @@ All notable changes to govern are documented here, following Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+
+- `govern drive --lane <slug> --retry <stage> --quote "…"` sends a stage that `govern drive` left to the operator again, from attempt 1, as Slack's **Retry stage** button did and only it could. It records a `drive-retry` in the lane's ledger with the person's words; `--round N` names the stage's entry when it is not the failed run's own. (#20)
+
 ### Fixed
 
 - On macOS an approval from an agent's shell could be recorded as typed at a terminal: govern read the caller's parent processes from `/proc` only, so where there is none it saw no parent at all, and an agent that unset its own session variables passed as the person. The parent chain is now read with `ps` where there is no `/proc`, so a Claude session is found through the registry, a Grok parent by its name and a conversation model runtime by its host script; and where the chain cannot be read at all (ps refused, as in a sandbox), the approval is refused instead of taken as the OS user's. Naming the caller from the parent chain (`--as` left out) now works on macOS too. (#18)

@@ -50,7 +50,7 @@ export const EXTENSIONS: readonly ExtInfo[] = [
     docs: [{ title: "typed case data, conditional routes, parallel joins, human tasks, quorum approval policies", path: "BUSINESS.md" },
       { title: "timers, business calendars, events, recovery, subprocesses, process revisions", path: "LIFECYCLE.md" }],
     files: ["ext/business/index.ts", "ext/business/event-server.ts", "ext/business/drive.ts", "ext/business/canary.ts", "ext/business/replay.ts"],
-    flags: ["ack", "action", "advance", "as", "by", "cases", "close-breaker", "correct", "correlation", "customer-impact", "data", "fields", "file", "fraction", "generation", "id", "interval", "json", "lane", "loop", "min", "note", "port", "quote", "set", "since", "stage", "to", "tolerance"] },
+    flags: ["ack", "action", "advance", "as", "by", "cases", "close-breaker", "correct", "correlation", "customer-impact", "data", "fields", "file", "fraction", "generation", "id", "interval", "json", "lane", "loop", "min", "note", "port", "quote", "retry", "round", "set", "since", "stage", "to", "tolerance"] },
   { name: "slack", description: "Slack: decisions people make with buttons in Slack, verified by Slack's signature",
     commands: ["slack"],
     docs: [{ title: "Slack: decisions from Slack buttons, signature checks, people mapping", path: "SLACK.md" }],

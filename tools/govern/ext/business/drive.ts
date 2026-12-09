@@ -101,15 +101,18 @@ export function closeBreaker(processName: string, quote: string): Source {
   });
 }
 
-/** Let `govern drive` try a stage it left to the operator again: the failed run of `slug`'s `stage` for entry `round` is
- *  forgotten, so the next drive sends the stage's task afresh (attempt 1). Fails when that run is not the failed one. */
-export function retryFailed(slug: string, stage: string, round: number): void {
+/** Let `govern drive` try a stage it left to the operator again: the failed run of `slug`'s `stage` for entry `round` (by
+ *  default the failed run's own) is forgotten, so the next drive sends the stage's task afresh (attempt 1). Fails when that
+ *  run is not the failed one. Returns the entry retried. */
+export function retryFailed(slug: string, stage: string, round?: number): number {
   mkdirSync(dir(), { recursive: true, mode: 0o700 });
-  withLaneLock(join(dir(), "lock"), () => {
+  return withLaneLock(join(dir(), "lock"), () => {
     const runs = readRuns(), key = `${slug}:${stage}`, run = runs[key];
-    if (!run || run.state !== "failed" || run.round !== round) fail(`${slug} ${stage} is not a stage govern drive left to the operator (entry ${round})`);
+    if (!run || run.state !== "failed" || (round !== undefined && run.round !== round))
+      fail(`${slug} ${stage} is not a stage govern drive left to the operator${round !== undefined ? ` (entry ${round})` : ""}`);
     delete runs[key];
     writeRuns(runs);
+    return run.round;
   });
 }
 

@@ -899,3 +899,21 @@ test("a reply that failed its check is retried with what the check said; one who
   assert.equal(tasksOf(f).length, 1, "no second run is sent into the same environment");
 });
 
+test("drive --retry sends a stage left to the operator again, on a person's own words, and the ledger says who", () => {
+  const e = setup(definition(agent({ attempts: 1 })));
+  drive(e);
+  answer(e, "BLOCKED", "cannot reach Jira");
+  assert.equal(drive(e).code, 1);
+  assert.match(govern(e, ["drive", "--lane", "t1", "--retry", "analisar"]).err, /a person decides to pay for the stage again/);
+  assert.match(govern(e, ["drive", "--lane", "t1", "--retry", "validar", "--quote", "go again"]).err, /t1 validar is not a stage govern drive left to the operator/);
+  const r = govern(e, ["drive", "--lane", "t1", "--retry", "analisar", "--quote", "Jira is back, go again"]);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /t1 analisar: the next govern drive sends the stage again/);
+  const entry = jsonl(join(e.projects, "t1", "govern", "ledger.jsonl")).find((x) => x.kind === "drive-retry");
+  assert.equal(entry.stage, "analisar");
+  assert.equal(entry.round, 0, "the failed run's own entry");
+  assert.equal(entry.quote, "Jira is back, go again");
+  assert.deepEqual(entry.source, { kind: "terminal", user: userInfo().username });
+  assert.match(drive(e).out, /t1 analisar: sent/);
+  assert.equal(tasksOf(e).length, 2);
+});

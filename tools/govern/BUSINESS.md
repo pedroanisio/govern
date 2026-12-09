@@ -222,7 +222,10 @@ the queue's dispatcher runs the agents' tasks.
 - The outputs are applied as case data, the stage's check runs, and the stage advances. A blocked or unverified reply, a
   refused output, a failed command or a failed check is retried, the reason added to the next task, up to `attempts`
   (default 1). Then the stage is left to the operator: `govern drive` exits 1 and names it, and `govern slack notify`
-  posts it.
+  posts it. Once the cause is fixed, a person sends the stage again from attempt 1 with `govern drive --lane <slug> --retry
+  <stage> --quote "<their own words>"` (or Slack's **Retry stage** button); the ledger records a `drive-retry` with their words. For an unverified reply the reason is what the check said. A reply whose check could not run at all (not
+  defined, not startable, or its checker threw) was not judged: it is not retried, since another paid run would meet the
+  same environment, and the stage goes to the operator at once with the cause.
 - `onExhausted: { "to": STAGE, "field": FIELD }` on an agent or service sends the case to `STAGE` instead, as an
   exception route (the lifecycle's `exception-route`: workflow state, human tasks, approvals and votes reset), with the
   reason in the string field `FIELD` when named. The lane is not left to the operator and `govern drive` does not exit 1
