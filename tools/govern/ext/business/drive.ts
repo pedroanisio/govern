@@ -142,7 +142,7 @@ export function render(text: string, p: Project, stage: string): string {
 export function outputsOf(body: string, outputs: readonly string[]): Record<string, Value> {
   if (!outputs.length) return {};
   let v: unknown;
-  try { v = JSON.parse(body); } catch { return fail("the reply body is not a JSON object"); }
+  try { v = JSON.parse(body); } catch (e) { return fail(`the reply body is not a JSON object: ${(e as Error).message}`); }
   if (typeof v !== "object" || v === null || Array.isArray(v)) fail("the reply body is not a JSON object");
   for (const k of Object.keys(v as object)) if (!outputs.includes(k)) fail(`${k} is not an output of this stage (outputs: ${outputs.join(", ")})`);
   return v as Record<string, Value>;

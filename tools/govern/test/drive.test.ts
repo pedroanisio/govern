@@ -115,7 +115,7 @@ test("an invalid reply is retried with its reason, then left to the operator aft
   assert.match(first.out, /t1 analisar: retried \(attempt 2 of 2\): the reply body is not a JSON object/);
   const tasks = tasksOf(e);
   assert.equal(tasks.length, 2);
-  assert.match(tasks.find((t) => t.state === "open")!.m.body, /previous attempt failed: the reply body is not a JSON object/);
+  assert.match(tasks.find((t) => t.state === "open")!.m.body, /previous attempt failed: the reply body is not a JSON object: .*not valid JSON/, "with the parser's own words");
   answer(e, "HANDOFF", JSON.stringify({ outrosCards: "yes" }));
   const second = drive(e);
   assert.equal(second.code, 1);
