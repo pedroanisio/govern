@@ -16,7 +16,10 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const BUILTIN = resolve(HERE, "..", "processes");
 
 /** `requires: "check"`: only a passing check moves a lane past the stage, never a note, never a skip. */
-export interface StageDef { name: string; exit?: string; check?: string; requires?: "check"; next?: Route[]; join?: Join; human?: Human; requiredFields?: string[]; timer?:Timer; event?:EventWait; onError?:ErrorPolicy; call?:Call; foreach?:ForEach; agent?: AgentDef; service?: ServiceDef }
+export interface StageDef { name: string; exit?: string; check?: string; requires?: "check"; next?: Route[];
+  /** "first-match": the first route in declaration order whose `when` holds (a route without `when` always holds) is taken.
+   *  Without it, more than one matching conditional route is refused as ambiguous. */
+  routes?: "first-match"; join?: Join; human?: Human; requiredFields?: string[]; timer?:Timer; event?:EventWait; onError?:ErrorPolicy; call?:Call; foreach?:ForEach; agent?: AgentDef; service?: ServiceDef }
 /** `owner`: who decides the gate (default "owner"); `govern approve --by` must name them. */
 export interface GateDef { name: string; stage?: string; needs?: string[]; message?: string; owner?: string; policy?: Policy; options?: GateOption[] }
 /** What a new lane of the process starts with: commands and named files, each group optionally only when a file already
@@ -78,7 +81,7 @@ export interface Process {
 /** The workspace's processes folder, read after the built-ins by processes(); undefined when there is none. */
 export const extraDir = (): string | undefined => processesDir();
 
-const STAGE = obj({ name }, { exit: str, check: name, requires: literal("check"), next: arr(ROUTE), join: JOIN, human: HUMAN, requiredFields: arr(name), timer:TIMER, event:EVENT_WAIT, onError:ERROR_POLICY, call:CALL, foreach:FOREACH, agent: AGENT, service: SERVICE });
+const STAGE = obj({ name }, { exit: str, check: name, requires: literal("check"), next: arr(ROUTE), routes: literal("first-match"), join: JOIN, human: HUMAN, requiredFields: arr(name), timer:TIMER, event:EVENT_WAIT, onError:ERROR_POLICY, call:CALL, foreach:FOREACH, agent: AGENT, service: SERVICE });
 const GATE = obj({ name }, { stage: name, needs: arr(name), message: str, owner: name, policy: POLICY, options: arr(GATE_OPTION, { nonEmpty: true }) });
 /** The recipe placeholders each step may use: a name here in a step that cannot have it is refused, not left as text. */
 const SLICE_VARS = ["pieces", "out", "tag", "piece", "id"];
@@ -289,7 +292,7 @@ export function show(p: Process): string {
   p.stages.forEach((s, i) => {
     const bits = [s.exit ? `exit: ${s.exit}` : p.exitFrom === "workflow" ? "exit: from the workflow document" : "", s.check ? `check: command "${s.check}"` : "",
       s.requires ? "requires a check" : "",
-      s.next !== undefined ? `next: ${s.next.length ? s.next.map(r => `${r.to.join(' + ')}${r.when ? ` when ${JSON.stringify(r.when)}` : ' (fallback)'}`).join('; ') : '(terminal)'}` : '',
+      s.next !== undefined ? `next${s.routes ? ' (first match, in order)' : ''}: ${s.next.length ? s.next.map(r => `${r.to.join(' + ')}${r.when ? ` when ${JSON.stringify(r.when)}` : ' (fallback)'}`).join('; ') : '(terminal)'}` : '',
       s.join ? `join ${s.join.mode}: ${s.join.stages.join(', ')}` : '',
       s.human ? `human: ${s.human.assignee ?? `role ${s.human.role}`}` : '',
       s.requiredFields?.length ? `required fields: ${s.requiredFields.join(', ')}` : '',

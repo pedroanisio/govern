@@ -230,6 +230,7 @@ interface BusinessProcess {
   stages: {
     name: string;
     next?: Route[];
+    routes?: "first-match";
     join?: Join;
     human?: Human;
     agent?: AgentDef;
@@ -358,6 +359,11 @@ export function validateBusinessProcess(p: BusinessProcess): void {
       }
     }
     if ((s.next ?? []).filter((r) => !r.when).length > 1) reject(at + ".next", "at most one fallback route");
+    if (s.routes !== undefined) {
+      if (!s.next?.length) reject(at + ".routes", "routes: first-match orders a stage's next routes; this stage has none");
+      // in order, a route without when matches every case: one before the last would hide every route after it
+      if (s.next!.slice(0, -1).some((r) => !r.when)) reject(at + ".next", "with routes: first-match, the fallback route (no when) must be the last");
+    }
     for (const f of s.requiredFields ?? []) hasField(f, at + ".requiredFields");
     if (s.human) {
       if (!!s.human.assignee === !!s.human.role) reject(at + ".human", "declare exactly one assignee or role");
