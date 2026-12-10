@@ -145,8 +145,10 @@ const PS_LINE = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.+?)\s*$/;
 function psTable(pids?: number[]): Map<number, ProcStat> {
   const sel = pids ? ["-p", pids.join(",")] : ["-A"];
   const r = spawnSync("ps", [...sel, "-o", "pid=,ppid=,pgid=,stat=,lstart="], { encoding: "utf8", env: { ...process.env, LC_ALL: "C", TZ: "UTC" } });
-  // ps -p exits 1 when none of the pids exists; any other failure is ps not working, which nothing here may guess past
-  if (r.error || (r.status !== 0 && !(pids && r.status === 1 && !r.stdout.trim()))) fail(`cannot read the process table: ps ${r.error?.message ?? `exited ${r.status}: ${r.stderr.trim()}`}`);
+  // ps -p exits 1, silently, when none of the pids exists; any other failure (a message on stderr: ps refused inside a
+  // sandbox) is ps not working, which nothing here may guess past: a refusal read as "no such process" makes every lock
+  // holder look dead
+  if (r.error || (r.status !== 0 && !(pids && r.status === 1 && !r.stdout.trim() && !r.stderr.trim()))) fail(`cannot read the process table: ps ${r.error?.message ?? `exited ${r.status}: ${r.stderr.trim()}`}`);
   const out = new Map<number, ProcStat>();
   for (const line of r.stdout.split("\n")) {
     const [, pid, ppid, pgid, state, start] = PS_LINE.exec(line) ?? [];
@@ -187,6 +189,19 @@ export function psProcesses(): Map<number, { ppid: number; comm: string; command
 }
 /** One process, from the same source as procTable(); undefined when the pid does not exist. */
 export const procOf = (pid: number): ProcStat | undefined => (procSource() === "ps" ? psTable([pid]).get(pid) : procStat(pid));
+/** The process `pid` as the process table shows it ({start}), or undefined when it does not run (a zombie included).
+ *  Where the table cannot be read (ps refused, as inside an agent's sandbox on macOS) only whether the pid exists is
+ *  known, by signal 0, and the start is missing: a caller then judges the process by its pid alone (a lock holder is
+ *  never taken for dead, a job reads as running until its exit file says otherwise). */
+export function seen(pid: number): { start?: string } | undefined {
+  try {
+    const s = procOf(pid);
+    return s && !exited(s) ? { start: s.start } : undefined;
+  } catch (e) {
+    if (!(e instanceof GovernError)) throw e;
+    try { process.kill(pid, 0); return {}; } catch (k) { return (k as NodeJS.ErrnoException).code === "EPERM" ? {} : undefined; }
+  }
+}
 /** A zombie (exited, not yet reaped) or dead process no longer runs anything. */
 export const exited = (s: ProcStat) => s.state === "Z" || s.state === "X";
 

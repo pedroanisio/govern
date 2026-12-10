@@ -8,7 +8,7 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync, unlinkSync, statSync, renameSync, rmSync, existsSync, linkSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join, basename, dirname } from "node:path";
-import { procOf, exited, sleepSync, nowIso } from "./util.ts";
+import { seen as running, sleepSync, nowIso } from "./util.ts";
 
 /** Who asks for or holds a slot: `id` is unique across lanes, `label` is what people read, pid and start name the process. */
 export interface Who { id: string; label: string; pid: number; start?: string }
@@ -18,15 +18,16 @@ const STALE_MUTEX_MS = 10_000;
 const MUTEX_WAIT_MS = 30_000;
 const file = (id: string) => `${Buffer.from(id).toString("base64url")}.json`;
 
-/** The identity of the process `pid` now ({start}), or undefined when it does not run. */
+/** The identity of the process `pid` now ({start}), or undefined when it does not run or its start cannot be read. */
 export function identity(pid: number): { start: string } | undefined {
-  const s = procOf(pid);
-  return s && !exited(s) ? { start: s.start } : undefined;
+  const start = running(pid)?.start;
+  return start !== undefined ? { start } : undefined;
 }
-/** Whether the process the entry names still runs (and is that process, when it recorded a start time). */
+/** Whether the process the entry names still runs (and is that process, when it recorded a start time and the start
+ *  can be read). */
 export function live(e: { pid: number; start?: string }): boolean {
-  const s = procOf(e.pid);
-  return !!s && !exited(s) && (e.start === undefined || s.start === e.start);
+  const s = running(e.pid);
+  return !!s && (e.start === undefined || s.start === undefined || s.start === e.start);
 }
 
 /** The text of the guard file, or undefined when there is none; "" for one that cannot be read as a file (an older
@@ -40,7 +41,7 @@ const displacedGuards = (m: string): string[] => readdirSync(dirname(m)).filter(
 /** Reserve recovery before checking and renaming `m`; remove only `seen`, restoring or preserving any other token. */
 export function breakStale(m: string, seen: string): boolean {
   const gone = `${m}.stale-${randomBytes(6).toString("hex")}`;
-  const reservation = `${gone}.owner`, me = procOf(process.pid);
+  const reservation = `${gone}.owner`, me = identity(process.pid);
   writeFileSync(reservation, JSON.stringify({ pid: process.pid, ...(me ? { start: me.start } : {}), nonce: randomBytes(8).toString("hex") }), { flag: "wx" });
   try {
     if (readMutex(m) !== seen) return false;
@@ -81,7 +82,7 @@ function staleGuard(m: string, raw: string): boolean {
 export function withMutex<T>(dir: string, f: () => T): T {
   mkdirSync(dir, { recursive: true });
   const m = join(dir, "mutex");
-  const me = procOf(process.pid), nonce = randomBytes(8).toString("hex");
+  const me = identity(process.pid), nonce = randomBytes(8).toString("hex");
   const tmp = `${m}.own-${nonce}`;
   const token = JSON.stringify({ pid: process.pid, ...(me ? { start: me.start } : {}), nonce }) + "\n";
   writeFileSync(tmp, token);

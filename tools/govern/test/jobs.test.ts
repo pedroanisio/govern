@@ -648,3 +648,22 @@ test("a job whose pid is not yet recorded is starting, not lost; one that never 
   assert.match(out, /-new running/);
   assert.match(out, /-old lost/);
 });
+
+test("where ps is refused (an agent's sandbox on macOS), a command still runs, and a stage's check still passes advance", () => {
+  const { e, slug } = lane();
+  const bin = join(e.root, "refused-bin");
+  write(join(bin, "ps"), "#!/bin/sh\necho 'ps: Operation not permitted' >&2\nexit 1\n");
+  chmodSync(join(bin, "ps"), 0o755);
+  const refused = { GOVERN_PROC: "ps", PATH: `${bin}:${process.env.PATH}` };
+  // dev's test stage passes on its check, the lane's command "test"
+  assert.equal(govern(e, ["cmd", slug, "test", "--", "true"]).code, 0);
+  for (const n of ["planned", "built"]) assert.equal(govern(e, ["advance", slug, "--note", n], refused).code, 0);
+  const run = govern(e, ["run", slug, "test"], refused);
+  assert.equal(run.code, 0, run.out + run.err);
+  assert.match(run.out, /ok \(exit 0\)/);
+  // the job's pid is recorded without a start time (none can be read), and it reads by its exit
+  assert.match(govern(e, ["jobs", slug], refused).out, /-test ok/);
+  const adv = govern(e, ["advance", slug], refused);
+  assert.equal(adv.code, 0, adv.out + adv.err);
+  assert.match(adv.out, /test → review \(check test ok\)/);
+});

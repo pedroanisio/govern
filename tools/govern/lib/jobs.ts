@@ -2,7 +2,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, appendFileSync, readFileSync, readdirSync, openSync, closeSync, statSync, readSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { fail, readJson, readJsonl, writeJson, stamp, nowIso, sleepSync, shq, changedSince, clip, procOf, procTable, procSource, exited, type ProcStat } from "./util.ts";
+import { fail, readJson, readJsonl, writeJson, stamp, nowIso, sleepSync, shq, changedSince, clip, seen, procTable, procSource, exited, type ProcStat } from "./util.ts";
 import { fileURLToPath } from "node:url";
 import { type Project, projectDir, governDir, appendLedger, argvOf, ledgerFile, frozenMessage, importQuarantined } from "./project.ts";
 import { repo, expandPlaceholders, pathNamed } from "./workspace.ts";
@@ -140,13 +140,13 @@ export function start(p: Project, name: string, extra: string[], bg: boolean, on
   const job: Job = { id, slug: p.slug, name, argv, cwd, start: nowIso(), bg, ...(bg ? {} : { timeout: limit }), ...(cap !== undefined ? { cap } : {}),
     ...(res ? { resource: res.name, price: res.price } : {}), ...(overrode ? { overrode } : {}), ...(lock ? { lock } : {}), ...(slice ? { slice, grace: sliceGraceMs(slice.machines) } : {}) };
   writeJson(f, job);
-  const me = procOf(process.pid);
+  const me = seen(process.pid);
   let ticket: number | undefined;
   if (lock) {
     // In line before anything runs, as this govern (a foreground job's wait is here), then handed to the job's sh.
-    ticket = locks.enqueue(lock.dir, { id: lock.id, label: lock.label, pid: process.pid, ...(me ? { start: me.start } : {}) });
+    ticket = locks.enqueue(lock.dir, { id: lock.id, label: lock.label, pid: process.pid, ...(me?.start !== undefined ? { start: me.start } : {}) });
     if (!bg) {
-      writeJson(f, { ...job, pid: process.pid, ...(me ? { procStart: me.start } : {}) });
+      writeJson(f, { ...job, pid: process.pid, ...(me?.start !== undefined ? { procStart: me.start } : {}) });
       while (!locks.tryAcquire(lock.dir, lock.id, lock.max)) sleepSync(POLL_MS);
     }
   }
@@ -171,13 +171,13 @@ export function start(p: Project, name: string, extra: string[], bg: boolean, on
   const child = spawn("sh", ["-c", script], { cwd, detached: bg, stdio: "ignore", env: { ...process.env, GOVERN_JOB_ID: id, GOVERN_JOB_DIR: dir } });
   if (!child.pid) { if (reservation) allowances.release(reservation); fail(`${p.slug}: could not start sh for command "${name}"`); }
   // Read before the event loop runs again: the child cannot have been reaped yet, so it is still in the process table.
-  const ps = procOf(child.pid!);
+  const ps = seen(child.pid!);
   // detached means setsid(): a background child leads a new session and process group whose id is its pid.
-  Object.assign(job, { pid: child.pid, ...(bg ? { pgid: child.pid } : {}), ...(ps ? { procStart: ps.start } : {}) });
+  Object.assign(job, { pid: child.pid, ...(bg ? { pgid: child.pid } : {}), ...(ps?.start !== undefined ? { procStart: ps.start } : {}) });
   writeJson(f, job);
   child.unref();
-  if (lock) locks.adopt(lock.dir, lock.id, { pid: child.pid!, ...(ps ? { start: ps.start } : {}) });
-  if (reservation && bg) allowances.adopt(reservation, { pid: child.pid!, ...(ps ? { start: ps.start } : {}) });
+  if (lock) locks.adopt(lock.dir, lock.id, { pid: child.pid!, ...(ps?.start !== undefined ? { start: ps.start } : {}) });
+  if (reservation && bg) allowances.adopt(reservation, { pid: child.pid!, ...(ps?.start !== undefined ? { start: ps.start } : {}) });
   if (bg) {
     appendLedger(p.slug, { kind: "job", id, name, bg: true, status: "started", ...(res ? { resource: res.name } : {}) });
     const queued = lock ? queuedOf(job) : undefined;
@@ -310,9 +310,9 @@ export function find(slug: string, ref: string | undefined): string {
  *  foreground job's govern never reaps it while it waits, so "the pid exists" would keep a dead job running. */
 function owner(job: Job): "live" | "gone" | "other" | "unverified" {
   if (!job.pid) return "gone";
-  const s = procOf(job.pid);
-  if (!s || exited(s)) return "gone";
-  if (!job.procStart) return "unverified";
+  const s = seen(job.pid);
+  if (!s) return "gone";
+  if (!job.procStart || s.start === undefined) return "unverified";
   return s.start === job.procStart ? "live" : "other";
 }
 /** How long a job with no pid recorded yet reads as starting (state): the pid is written within milliseconds of job.json. */

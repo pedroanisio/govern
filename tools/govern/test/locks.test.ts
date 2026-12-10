@@ -4,7 +4,8 @@ import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { tempDir } from "./helpers.ts";
-import { identity, readMutex, breakStale, releaseMutex, withMutex } from "../lib/locks.ts";
+import { identity, live, readMutex, breakStale, releaseMutex, withMutex } from "../lib/locks.ts";
+import { procOf } from "../lib/util.ts";
 
 const dead = JSON.stringify({ pid: 2 ** 22 + 1, start: "1", nonce: "dead" });
 const owner = (nonce: string) => {
@@ -115,4 +116,29 @@ test("mutex: abandoned recovery reservations and legacy directory guards do not 
   assert.equal(breakStale(m, ""), true);
   assert.equal(withMutex(dir, () => "acquired"), "acquired");
   assert.equal(readMutex(m), undefined);
+});
+
+test("where ps is refused (an agent's sandbox on macOS), a lock holder is judged by its pid: a live one is never broken", (t) => {
+  const bin = tempDir("ps-refused"), owned = owner("held");
+  fs.writeFileSync(join(bin, "ps"), "#!/bin/sh\necho 'ps: Operation not permitted' >&2\nexit 1\n", { mode: 0o755 });
+  const was = { path: process.env.PATH, proc: process.env.GOVERN_PROC };
+  process.env.PATH = `${bin}:${process.env.PATH}`; process.env.GOVERN_PROC = "ps";
+  try {
+    // a refusal is not "no such process": read as that, every holder would look dead
+    assert.throws(() => procOf(process.pid), /cannot read the process table: ps exited 1: ps: Operation not permitted/);
+    assert.equal(identity(process.pid), undefined, "no start time can be read");
+    assert.equal(live({ pid: process.pid, start: "Mon Jan  1 00:00:00 2024" }), true, "a live pid is live, whatever start it recorded");
+    assert.equal(live(JSON.parse(dead)), false, "a pid that does not exist is dead");
+    const dir = tempDir("mutex-refused"), m = join(dir, "mutex");
+    fs.writeFileSync(m, owned);
+    deadline(t);
+    assert.throws(() => withMutex(dir, () => assert.fail("a second holder entered")), /guard did not free up/);
+    assert.equal(readMutex(m), owned, "the live holder keeps its guard");
+    const free = tempDir("mutex-free");
+    fs.writeFileSync(join(free, "mutex"), dead);
+    assert.equal(withMutex(free, () => "entered"), "entered", "a dead holder's guard is still broken");
+  } finally {
+    process.env.PATH = was.path;
+    if (was.proc === undefined) delete process.env.GOVERN_PROC; else process.env.GOVERN_PROC = was.proc;
+  }
 });
