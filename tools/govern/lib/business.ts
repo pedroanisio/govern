@@ -195,12 +195,20 @@ export function setData(p: Project, patch: Record<string, Value>): void {
   }
 }
 /** The `next` route the current stage takes: the one whose `when` matches the case data, else the unconditional one.
- *  Undefined when the stage has no routes; fails when several match or none applies. */
+ *  With `routes: "first-match"` the first in declaration order whose `when` holds (no `when`: always). Undefined when the
+ *  stage has no routes; fails when none applies, and, without first-match, when several conditional routes match. */
 export function selectedRoute(p: Project) {
   const def = processOf(p).stages.find((s) => s.name === p.stage)!;
   const routes = def.next ?? [],
-    matching = routes.filter((r) => r.when && matches(r.when, p.data ?? {}));
-  if (matching.length > 1) fail(`${p.slug}: ambiguous routes from ${p.stage}`);
+    holds = (r: (typeof routes)[number]) => !!r.when && matches(r.when, p.data ?? {});
+  if (def.routes === "first-match") {
+    const r = routes.find((r) => !r.when || holds(r));
+    if (routes.length && !r) fail(`${p.slug}: no route matches from ${p.stage}`);
+    return r;
+  }
+  const matching = routes.filter(holds);
+  if (matching.length > 1)
+    fail(`${p.slug}: ambiguous routes from ${p.stage}: ${matching.length} conditions match (give the stage "routes": "first-match" to take the first in order)`);
   const r = matching[0] ?? routes.find((r) => !r.when);
   if (routes.length && !r) fail(`${p.slug}: no route matches from ${p.stage}`);
   return r;

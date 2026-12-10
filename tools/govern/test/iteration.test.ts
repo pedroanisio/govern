@@ -556,3 +556,37 @@ test("resetLoops needs rejectTo", () => {
   assert.throws(() => parse({ people: ["alice"], quorum: 1, resetLoops: true }), /resetLoops needs rejectTo/);
   assert.doesNotThrow(() => parse({ people: ["alice"], quorum: 1, rejectTo: "a", resetLoops: true }));
 });
+test("routes: first-match takes the first route whose condition holds, in order; without it two matches are ambiguous", () => {
+  const stages = (firstMatch: boolean) => [
+    {
+      name: "triage",
+      ...(firstMatch ? { routes: "first-match" } : {}),
+      next: [
+        { to: ["urgent"], when: { field: "severity", op: "gte", value: 3 } },
+        { to: ["normal"], when: { field: "severity", op: "gte", value: 1 } },
+        { to: ["ignore"] }
+      ]
+    },
+    { name: "urgent", next: [] }, { name: "normal", next: [] }, { name: "ignore", next: [] }
+  ];
+  const fields = { severity: { type: "integer", default: 0 } };
+  const e = setup(stages(false), fields);
+  ok(e, ["new", "p", "--process", "p"]);
+  ok(e, ["data", "p", "--set", '{"severity":4}']);
+  assert.match(govern(e, ["advance", "p", ...note]).err, /ambiguous routes from triage: 2 conditions match \(give the stage "routes": "first-match"/);
+  const f = setup(stages(true), fields);
+  for (const [slug, severity, to] of [["a", 4, "urgent"], ["b", 2, "normal"], ["c", 0, "ignore"]] as const) {
+    ok(f, ["new", slug, "--process", "p"]);
+    ok(f, ["data", slug, "--set", JSON.stringify({ severity })]);
+    advance(f, slug);
+    assert.equal(state(f, slug).stage, to, `severity ${severity}`);
+  }
+  assert.match(ok(f, ["process", "show", "p"]), /next \(first match, in order\): urgent when/);
+});
+test("routes: first-match needs routes, and its fallback must come last", () => {
+  const parse = (s: object) => parseProcess("/p.json", JSON.stringify({ version: 1, name: "p", fields: { x: { type: "integer" } }, stages: [s, { name: "b", next: [] }, { name: "c", next: [] }], gates: [] }));
+  assert.throws(() => parse({ name: "a", routes: "first-match", next: [{ to: ["b"] }, { to: ["c"], when: { field: "x", op: "eq", value: 1 } }] }), /fallback route \(no when\) must be the last/);
+  assert.throws(() => parse({ name: "a", routes: "first-match", next: [] }), /this stage has none/);
+  assert.throws(() => parse({ name: "a", routes: "first", next: [{ to: ["b"] }] }));
+  assert.doesNotThrow(() => parse({ name: "a", routes: "first-match", next: [{ to: ["c"], when: { field: "x", op: "eq", value: 1 } }, { to: ["b"] }] }));
+});

@@ -8,7 +8,7 @@ An example is in [examples/purchase.json](examples/purchase.json). Copy it into 
 
 ## Routing and parallel stages
 
-A graph process declares `next` on **every** stage. Each route has `to`, a list of destination stage names (nonempty except for conditional branch dispatch), and an optional `when`. `next: []` makes a stage terminal. One destination is a normal transition; multiple destinations start parallel stages. Declaration order does not determine graph execution.
+A graph process declares `next` on **every** stage. Each route has `to`, a list of destination stage names (nonempty except for conditional branch dispatch), and an optional `when`. `next: []` makes a stage terminal. One destination is a normal transition; multiple destinations start parallel stages. Declaration order does not determine graph execution: when more than one conditional route's `when` matches, the advance is refused as ambiguous, and the route without `when` (at most one) is taken only when none matches. A stage that wants the first match instead declares `"routes": "first-match"`: its routes are tried in order, the first whose `when` holds is taken, and the route without `when`, which always holds, must be the last.
 
 ```json
 {
