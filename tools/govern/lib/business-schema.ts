@@ -150,6 +150,9 @@ export interface Policy {
   excludeFields?: string[];
   expiresSeconds?: number;
   rejectTo?: string;
+  /** With rejectTo: a rejection starts the loops it sends the case back into afresh (their iteration counts and stall
+   *  marks cleared), so a case stopped at a loop's limit gets new rounds. Default false: rework keeps the counters. */
+  resetLoops?: boolean;
 }
 export const POLICY = obj(
   { quorum: posInt },
@@ -158,7 +161,8 @@ export const POLICY = obj(
     role: name,
     excludeFields: arr(name),
     expiresSeconds: posInt,
-    rejectTo: name
+    rejectTo: name,
+    resetLoops: bool
   }
 );
 export interface Workflow {
@@ -509,5 +513,6 @@ export function validateBusinessProcess(p: BusinessProcess): void {
       if (fields[f]!.type !== "string") reject(at + ".excludeFields", "identity fields must be strings");
     }
     if (q.rejectTo && !stages.has(q.rejectTo)) reject(at + ".rejectTo", "unknown rejection stage");
+    if (q.resetLoops !== undefined && !q.rejectTo) reject(at + ".resetLoops", "resetLoops needs rejectTo: only a rejection that reroutes the case enters a loop");
   });
 }

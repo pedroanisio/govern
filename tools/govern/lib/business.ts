@@ -492,6 +492,10 @@ export function policyVote(p: Project, g: GateDef, actor: string, decision: "app
   else delete p.approvals[g.name];
   return vote;
 }
+/** The latches of the loops a case enters when it is sent to `to`: each loop whose latch is `to` or whose body holds it. */
+function loopsEntered(p: Project, to: string): string[] {
+  return processOf(p).stages.filter((s) => s.next?.some((r) => r.loop && (s.name === to || r.loop.stages.includes(to)))).map((s) => s.name);
+}
 /** After a rejection on policy gate `g`, reroute the lane to the policy's `rejectTo` stage: reset workflow state and human
  *  tasks and clear other policy approvals. A no-op without `rejectTo`; fails while subprocesses are unfinished. */
 export function rejectRoute(p: Project, g: GateDef): void {
@@ -499,15 +503,23 @@ export function rejectRoute(p: Project, g: GateDef): void {
   if (!to) return; // a veto blocks until superseded by the same approver
   if (Object.values(p.runtime ?? {}).some((r) => (r.child && !load(r.child).finished) || (r.batch && !r.batch.synced)))
     fail("cannot reject-reroute a case with unfinished subprocesses");
-  if (p.workflow)
+  if (p.workflow) {
+    const { loops, loopMarks } = p.workflow;
+    // resetLoops: every loop the case is sent back into (its latch is `to`, or `to` is in its body) starts afresh.
+    if (g.policy?.resetLoops)
+      for (const latch of loopsEntered(p, to)) {
+        if (loops) delete loops[latch];
+        if (loopMarks) delete loopMarks[latch];
+      }
     p.workflow = {
       active: [to],
       completed: [],
       waiting: [],
       cancelled: [],
-      ...(p.workflow.loops ? { loops: p.workflow.loops } : {}),
-      ...(p.workflow.loopMarks ? { loopMarks: p.workflow.loopMarks } : {})
+      ...(loops && Object.keys(loops).length ? { loops } : {}),
+      ...(loopMarks && Object.keys(loopMarks).length ? { loopMarks } : {})
     };
+  }
   p.stage = to;
   delete p.finished;
   p.humanTasks = emptyRecord();

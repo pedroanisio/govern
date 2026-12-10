@@ -508,3 +508,51 @@ for (const [label, change, message] of [
     }
   });
 }
+test("a rejection keeps the loop counters by default; with resetLoops the loops it sends the case back into start afresh", () => {
+  const e = setup(
+    [
+      { name: "intake", next: [{ to: ["draft"] }] },
+      {
+        name: "draft",
+        next: [
+          { to: ["draft"], when: { field: "again", op: "eq", value: true }, loop: { maxIterations: 3, stages: ["draft"], stallOn: ["rev"] } },
+          { to: ["send"] }
+        ]
+      },
+      { name: "send", next: [] }
+    ],
+    { again: { type: "boolean", default: true }, rev: { type: "integer", default: 0 } }
+  );
+  ok(e, ["new", "p", "--process", "p"]);
+  advance(e);
+  for (const rev of [1, 2]) { ok(e, ["data", "p", "--set", JSON.stringify({ rev })]); advance(e); }
+  assert.equal(state(e).workflow.loops.draft, 2);
+  assert.match(govern(e, ["advance", "p", ...note]).err, /iteration limit/);
+  const old = process.env.GOVERN_REPO;
+  process.env.GOVERN_REPO = e.root;
+  try {
+    const gate = (resetLoops?: boolean) => ({ name: "review", policy: { people: ["alice"], quorum: 1, rejectTo: "draft", ...(resetLoops === undefined ? {} : { resetLoops }) } });
+    const kept = load("p");
+    rejectRoute(kept, gate());
+    assert.equal(kept.workflow!.loops!.draft, 2, "rework keeps the counters unless the gate says otherwise");
+    assert.ok(kept.workflow!.loopMarks!.draft);
+    const fresh = load("p");
+    rejectRoute(fresh, gate(true));
+    assert.equal(fresh.workflow!.loops, undefined, "the loop the rejection enters has no rounds counted");
+    assert.equal(fresh.workflow!.loopMarks, undefined);
+    assert.deepEqual(fresh.workflow!.active, ["draft"]);
+    // the intake stage is outside the loop: a rejection to it with resetLoops leaves the loop's counters alone
+    const outside = load("p");
+    rejectRoute(outside, { name: "review", policy: { people: ["alice"], quorum: 1, rejectTo: "intake", resetLoops: true } });
+    assert.equal(outside.workflow!.loops!.draft, 2);
+  } finally {
+    if (old === undefined) delete process.env.GOVERN_REPO;
+    else process.env.GOVERN_REPO = old;
+  }
+});
+test("resetLoops needs rejectTo", () => {
+  const stages = [{ name: "a", next: [] }];
+  const parse = (policy: object) => parseProcess("/p.json", JSON.stringify({ version: 1, name: "p", stages, gates: [{ name: "g", stage: "a", policy }], people: { alice: { user: "alice" } } }));
+  assert.throws(() => parse({ people: ["alice"], quorum: 1, resetLoops: true }), /resetLoops needs rejectTo/);
+  assert.doesNotThrow(() => parse({ people: ["alice"], quorum: 1, rejectTo: "a", resetLoops: true }));
+});

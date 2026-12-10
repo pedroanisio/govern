@@ -300,7 +300,7 @@ export function show(p: Process): string {
     L.push(`  ${i + 1} ${s.name.padEnd(14)} ${bits.join("  ")}`.trimEnd());
   });
   L.push(p.gates.length ? `gates: ${p.gates.map((g) => `${g.name}${g.stage ? ` (holds ${g.stage})` : ""}${g.needs?.length ? ` after ${g.needs.join(", ")}` : ""}`).join(" · ")}` : "gates: none");
-  for (const g of p.gates) if (g.policy) L.push(`  policy ${g.name}: ${g.policy.quorum} of ${g.policy.people?.join(', ') ?? `role ${g.policy.role}`}${g.policy.excludeFields?.length ? `; excludes ${g.policy.excludeFields.join(', ')}` : ''}${g.policy.expiresSeconds ? `; expires after ${g.policy.expiresSeconds}s` : ''}${g.policy.rejectTo ? `; reject to ${g.policy.rejectTo}` : ''}`);
+  for (const g of p.gates) if (g.policy) L.push(`  policy ${g.name}: ${g.policy.quorum} of ${g.policy.people?.join(', ') ?? `role ${g.policy.role}`}${g.policy.excludeFields?.length ? `; excludes ${g.policy.excludeFields.join(', ')}` : ''}${g.policy.expiresSeconds ? `; expires after ${g.policy.expiresSeconds}s` : ''}${g.policy.rejectTo ? `; reject to ${g.policy.rejectTo}${g.policy.resetLoops ? ' (loops start afresh)' : ''}` : ''}`);
   if (p.fields) L.push(`fields: ${Object.entries(p.fields).map(([k,f])=>`${k} (${f.type}${f.required ? ', required' : ''})`).join(', ')}`);
   return L.join("\n");
 }
