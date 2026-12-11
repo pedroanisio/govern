@@ -9,6 +9,8 @@ All notable changes to govern are documented here, following Keep a Changelog.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-11
+
 ### Fixed
 
 - `scripts/migrate-workspace.ts` gave every workspace process the language field with `"en"` by default, so a new lane of a process whose lanes are all `pt-BR` started in English. A process now gets the language its own manual tells `govern new` to give (`--lang X`, or `--data '{"lang":"X"}'` in a manual already updated), else the one most of its lanes have, else `en`. A workspace 0.4.0 already migrated is not changed again: set `"default"` under `fields.lang` in its process files by hand.
