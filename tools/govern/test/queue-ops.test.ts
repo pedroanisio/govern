@@ -552,8 +552,8 @@ test("a Claude run killed at its timeout records what its transcript had counted
   const e = withClaude(env());
   const transcript = join(e.root, "transcript.jsonl");
   write(transcript, claudeLine("msg_1", 3, 1000, 400, 50, 400) + claudeLine("msg_1", 3, 1000, 400, 50, 400) + claudeLine("msg_2", 2, 1400, 100, 70));
-  const id = send(e, ["--to", "claude", "--timeout", "1"]);
-  govern(e, ["task", "dispatch"], { FAKE_CLAUDE_RESULT: JSON.stringify(answer), FAKE_CLAUDE_SLEEP_MS: "2500", FAKE_CLAUDE_TRANSCRIPT: transcript });
+  const id = send(e, ["--to", "claude", "--timeout", "2"]);
+  govern(e, ["task", "dispatch"], { FAKE_CLAUDE_RESULT: JSON.stringify(answer), FAKE_CLAUDE_SLEEP_MS: "5000", FAKE_CLAUDE_TRANSCRIPT: transcript });
   const result = stored(e, "failed", id).result;
   const at = result.command.indexOf("--session-id");
   assert.match(result.command[at + 1], /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/, "a UUID Claude accepts");

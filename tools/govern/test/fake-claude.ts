@@ -9,20 +9,21 @@
 //                         counter file prefix FAKE_CLAUDE_COUNTER). The token NONCE in result or text becomes the contents of
 //                         ./probe.txt (the self-test's nonce); `write` creates that file in the cwd, as a tool call would.
 //   FAKE_CLAUDE_TRANSCRIPT  JSONL lines (assistant messages with usage) for the transcript Claude Code keeps of the session
-//                         named by --session-id, written to $GOVERN_CLAUDE_PROJECTS/<cwd>/<id>.jsonl before the answer
+//                         named by --session-id, written to $GOVERN_CLAUDE_PROJECTS/<cwd>/<id>.jsonl at start
 //   FAKE_CLAUDE_SLEEP_MS  wait this long before answering (to test the timeout)
 import { appendFileSync, readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
+// The transcript is written first, before stdin is read: a run killed at its timeout has one however slowly it started.
+const sid = process.argv.indexOf("--session-id");
+if (process.env.FAKE_CLAUDE_TRANSCRIPT && sid >= 0 && process.env.GOVERN_CLAUDE_PROJECTS) {
+  const dir = join(process.env.GOVERN_CLAUDE_PROJECTS, process.cwd().replace(/[^A-Za-z0-9]/g, "-"));
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, `${process.argv[sid + 1]}.jsonl`), readFileSync(process.env.FAKE_CLAUDE_TRANSCRIPT, "utf8"));
+}
 const chunks: Buffer[] = [];
 process.stdin.on("data", (c) => chunks.push(c as Buffer));
 process.stdin.on("end", () => {
-  const sid = process.argv.indexOf("--session-id");
-  if (process.env.FAKE_CLAUDE_TRANSCRIPT && sid >= 0 && process.env.GOVERN_CLAUDE_PROJECTS) {
-    const dir = join(process.env.GOVERN_CLAUDE_PROJECTS, process.cwd().replace(/[^A-Za-z0-9]/g, "-"));
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, `${process.argv[sid + 1]}.jsonl`), readFileSync(process.env.FAKE_CLAUDE_TRANSCRIPT, "utf8"));
-  }
   if (process.env.FAKE_CLAUDE_SLEEP_MS) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(process.env.FAKE_CLAUDE_SLEEP_MS));
   if (process.env.FAKE_CLAUDE_ARGV_OUT)
     appendFileSync(process.env.FAKE_CLAUDE_ARGV_OUT, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), nested: "CLAUDECODE" in process.env, stdin: Buffer.concat(chunks).toString("utf8").length, input: Buffer.concat(chunks).toString("utf8") }) + "\n");
