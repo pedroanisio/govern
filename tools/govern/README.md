@@ -114,7 +114,8 @@ Every document below is linked from here; `test/docindex.test.ts` fails when one
   govern calls each, its seal, what is not closed, and the probes each point rests on).
 - [CHANGELOG.md](CHANGELOG.md): every release.
 - [specs/](specs/0.5.0-channels.md): plans for releases not built yet. Each describes what is to be built, not govern
-  as it is, and is removed once its rules are in the documents above. Now: [0.5.0, channels](specs/0.5.0-channels.md).
+  as it is, and is removed once its rules are in the documents above. Now: [0.5.0, channels](specs/0.5.0-channels.md)
+  and [0.5.0, the admin key and configuration API](specs/0.5.0-admin.md).
 - [site/](site/README.md): the website generator and its content; [brand/](brand/BRAND.md): the mark and palette;
   [press/](press/README.md): the press release.
 
