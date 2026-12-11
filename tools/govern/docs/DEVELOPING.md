@@ -83,6 +83,7 @@ building. Installing a release is in the [README](../README.md#install).
 | A topic: a feature area, a protocol, a tutorial | `docs/NAME.md`, an upper-case name | people, and agents pointed at it by `govern help --topics` |
 | A built-in process's manual | `processes/<name>/MANUAL.md`, named by the process's `manual` | `govern manual <name>` |
 | What a folder holds | `README.md` in that folder | people browsing the tree |
+| How to work on the repository | [AGENTS.md](../../../AGENTS.md) at the repository root; `CLAUDE.md` imports it | coding agents changing govern |
 | What changed | [CHANGELOG.md](../CHANGELOG.md), Keep a Changelog | people; the release notes |
 | The website | `site/content/`, its own Markdown contract ([site/README.md](../site/README.md)) | the published site |
 
@@ -95,12 +96,14 @@ are: the changelog and the press release ([press/release.md](../press/release.md
 - The first line after the title names where the document belongs: `Part of [govern](../README.md).`, or
   `One of the [govern extensions](../README.md).` in an extension's folder.
 - Links are relative, to files that exist, and a `#anchor` names a heading of the target.
-- A document has no frontmatter and no notice that it may be wrong: what it says is kept true by the tests below, and
-  an agent follows it. `test/docindex.test.ts` fails on a "may be a hallucination" notice. Site pages and prompts
-  have frontmatter of their own, with their own keys.
+- A document carries no notice that it may be wrong: what it says is kept true by the tests below, and an agent
+  follows it. `test/docindex.test.ts` fails on a "may be a hallucination" notice anywhere in the repository.
 - Write the rule, not the history: "a stage with no check needs `--note`", not "since 0.3, a stage…".
 - `SKILL.md` stays at most 9,000 bytes: it is read at the start of every session. Detail goes to `REFERENCE.md`, whose
   section headings are stable and listed at its top.
+- `REFERENCE.md` puts each sentence of a long rule on its own line, indented to the item's text: Markdown renders it
+  as one paragraph, and an agent's search or ranged read returns one rule instead of a whole section. No line is over
+  1,000 characters.
 - A new topic document is linked from the README's documentation index. An extension's document is also named in its
   `ext/<name>/index.ts` `docs`, in [lib/ext-registry.ts](../lib/ext-registry.ts), and in the manpage's SEE ALSO. A core
   topic goes in `TOPICS` in [lib/helprules.ts](../lib/helprules.ts).
@@ -109,8 +112,8 @@ are: the changelog and the press release ([press/release.md](../press/release.md
 
 - `docindex.test.ts`: every document in `docs/`, at the tool root, each process manual and the Android README is linked
   from the README, and no Markdown file in the repository says it may be a hallucination.
-- `manual-core.test.ts`: `SKILL.md`'s size and headings, `REFERENCE.md`'s section list, and that no command or flag the
-  old manual named is lost.
+- `manual-core.test.ts`: `SKILL.md`'s size and headings, `REFERENCE.md`'s section list and line length, and that no
+  command or flag the old manual named is lost.
 - `docdrift.test.ts`, `manpage.test.ts`, `commands.test.ts`: numbers, runner lists, flags, environment variables and
   example commands in `SKILL.md`, `REFERENCE.md` and the manpage match the code.
 - `docsync-*.test.ts`: `docs/PEERS.md` and `docs/REMOTE.md` list exactly the HTTP routes the code serves, and

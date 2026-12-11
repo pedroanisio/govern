@@ -107,7 +107,7 @@ Every document below is linked from here; `test/docindex.test.ts` fails when one
 **Working on govern**
 
 - [docs/DEVELOPING.md](docs/DEVELOPING.md): type checks, tests, coverage, releasing, and how the documentation is laid
-  out and checked.
+  out and checked. [AGENTS.md](../../AGENTS.md) is its short form for a coding agent.
 - [CHANGELOG.md](CHANGELOG.md): every release.
 - [site/](site/README.md): the website generator and its content; [brand/](brand/BRAND.md): the mark and palette;
   [press/](press/README.md): the press release.

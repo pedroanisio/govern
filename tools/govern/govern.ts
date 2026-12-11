@@ -17,7 +17,7 @@ import { join, dirname, resolve, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID, createHash } from "node:crypto";
 import { GovernError, EXIT_STATE, fail, usage, parseArgs, opt, flag, many, flagNames, secondsOpt, nowIso, readJsonl, kTok, clip, shq, exitIfNodeGone, type Args, type FlagSpec } from "./lib/util.ts";
-import { stagesOf, load, save, create, stageOf, brief, appendLedger, setupOf, warnMissingPaths, resolveFile, ledgerFile, projectDir, checkSlug, checkOf, pendingCheckChanges, importUnaccepted, importQuarantined, quarantineDetail, blockedBy, laneState, driftWarning, laneSlugs, ledgerSlugs, laneRows, stateFile, argvOf, commandLine, frozenMessage, type Project, type Command } from "./lib/project.ts";
+import { stagesOf, load, save, create, stageOf, brief, briefData, appendLedger, setupOf, warnMissingPaths, resolveFile, ledgerFile, projectDir, checkSlug, checkOf, pendingCheckChanges, importUnaccepted, importQuarantined, quarantineDetail, blockedBy, laneState, driftWarning, laneSlugs, ledgerSlugs, laneRows, stateFile, argvOf, commandLine, frozenMessage, type Project, type Command } from "./lib/project.ts";
 import { importBundle } from "./lib/importlane.ts";
 import * as conversation from "./lib/conversation.ts";
 import { processes, getProcess, processOf, listLine, show, manualOf, draftProcess, drafts, getDraft, dropDraft, adoptDraft, type StageDef } from "./lib/process.ts";
@@ -25,14 +25,14 @@ import { repo, findRepo, projectsDir, packagesDir, initWorkspace, stateDir, deci
 import { emptyRecord, PROTO } from "./lib/shape.ts";
 import * as jobs from "./lib/jobs.ts";
 import { ask, readPrompt, promptFiles } from "./lib/codex.ts";
-import { report, currentCtx, CTX_WARN } from "./lib/usage.ts";
+import { usageReport, currentCtx, CTX_WARN } from "./lib/usage.ts";
 import { laneByCwd, recordLane } from "./lib/attribution.ts";
 import * as queue from "./lib/queue.ts";
 import { tag, verdict } from "./lib/replycheck.ts";
 import { desk } from "./lib/desk.ts";
 import { doctor, loadBox, parseOnly, report as doctorReport, BOX_SCHEMA, defaultBoxFile } from "./lib/doctor.ts";
 import { onboardServer, onboardAddress, newToken as onboardToken, defaultDeps } from "./lib/onboard.ts";
-import { status } from "./lib/status.ts";
+import { status, statusRows } from "./lib/status.ts";
 import { listLines, showLines, place } from "./lib/resources.ts";
 import * as reaping from "./lib/reap.ts";
 import * as slicing from "./lib/slice.ts";
@@ -160,8 +160,16 @@ function cmdWork(a: Args): void {
   out(brief(p));
 }
 
+/** Pretty JSON on stdout: what every --json prints. */
+const outJson = (v: unknown): void => out(JSON.stringify(v, null, 2));
+
 function cmdStatus(a: Args): void {
-  if (a._[1]) return out(brief(load(a._[1])));
+  if (a._[1]) return flag(a, "json") ? outJson(briefData(load(a._[1]))) : out(brief(load(a._[1])));
+  if (flag(a, "json")) {
+    const r = statusRows(); outJson(r.rows);
+    if (r.failed) unreadable(r.failed, r.rows.length);
+    return;
+  }
   const r = status(); out(r.text);
   if (r.failed) unreadable(r.failed, r.lanes);
 }
@@ -932,6 +940,7 @@ async function cmdTask(a: Args): Promise<void> {
   }
   if (sub === "list") {
     const rows = queue.all().filter((x) => (!opt(a, "to") || x.m.to === opt(a, "to")) && (!opt(a, "state") || x.state === opt(a, "state")) && (!opt(a, "project") || x.m.project === opt(a, "project")));
+    if (flag(a, "json")) return outJson(rows.map(({ state, m }) => { const { body: _, ...rest } = m; return { state, ...rest }; }));
     if (!rows.length) return out("(no messages)");
     rows.forEach((r) => out(rowLine(r)));
     return;
@@ -1188,8 +1197,9 @@ export const COMMANDS: readonly Cmd[] = [
     } },
   { name: "work", section: 0, flags: { value: ["engine"], bool: ["open"] },
     lines: [["<slug> <stage> [--engine claude|codex|grok] [--open]", "start a work segment, print the brief"]], run: cmdWork },
-  { name: "brief", section: 0, lines: [["<slug>", "the compact context (stage, exit condition, approvals, files, decisions)"]], run: (a) => out(brief(load(a._[1]))) },
-  { name: "status", section: 0, lines: [["[<slug>]", "one line per lane, or the brief of one"]], run: cmdStatus },
+  { name: "brief", section: 0, flags: { bool: ["json"] }, lines: [["<slug> [--json]", "the compact context (stage, exit condition, approvals, files, decisions); --json prints it as fields"]],
+    run: (a) => (flag(a, "json") ? outJson(briefData(load(a._[1]))) : out(brief(load(a._[1])))) },
+  { name: "status", section: 0, flags: { bool: ["json"] }, lines: [["[<slug>] [--json]", "one line per lane, or the brief of one; --json prints a JSON array of lanes (or the brief's fields)"]], run: cmdStatus },
   { name: "note", section: 0, lines: [["<slug> \"<decision>\"", "record a decision (state lives in files, not in the chat)"]],
     run: (a) => {
       const p = load(a._[1]);
@@ -1272,10 +1282,15 @@ export const COMMANDS: readonly Cmd[] = [
     lines: [["<slug> <recipe> [--machines N] [--estimate HOURS] [--bg]", "run a recipe declared in the lane's process as one job: start the machines under a tag, split the work into\npieces, one worker per machine runs them (failed pieces retried), then join and verify; the machines are\nalways brought down. Reserves machines x HOURS on the resource's allowance first; refused above maxMachines"]], run: cmdSlice },
   { name: "wait", section: 2, flags: { value: ["timeout"] },
     lines: [["<slug> [<job>|last] [--timeout 540]", "block until it ends; exit code = the job's (124 = still running)"]], run: cmdWait },
-  { name: "jobs", section: 2, lines: [["<slug>", "the lane's latest jobs: status, exit code, seconds, resource (or queued on it)"]],
+  { name: "jobs", section: 2, flags: { bool: ["json"] }, lines: [["<slug> [--json]", "the lane's latest jobs: status, exit code, seconds, resource (or queued on it); --json prints them as a JSON array"]],
     run: (a) => {
       const p = load(a._[1]);
-      for (const id of jobs.list(p.slug).slice(-15)) {
+      const ids = jobs.list(p.slug).slice(-15);
+      if (flag(a, "json")) return outJson(ids.map((id) => {
+        const s = jobs.state(p.slug, id), q = s.status === "running" ? jobs.queuedOf(s) : undefined;
+        return { id, status: s.status, exit: s.exit ?? null, seconds: s.seconds ?? null, resource: s.resource ?? null, queuedOn: q?.resource ?? null };
+      }));
+      for (const id of ids) {
         const s = jobs.state(p.slug, id), q = s.status === "running" ? jobs.queuedOf(s) : undefined;
         out(`${id} ${s.status}${s.exit != null ? ` exit ${s.exit}` : ""}${s.seconds != null ? ` ${s.seconds}s` : ""}${q ? ` (queued on ${q.resource})` : s.resource ? ` (on ${s.resource})` : ""}`);
       }
@@ -1346,9 +1361,12 @@ export const COMMANDS: readonly Cmd[] = [
   { name: "ask", section: 3, flags: { multi: ["file", "var", "image"], value: ["effort", "model"] },
     lines: [["<slug> <step> [--file F]… [--var K=V]… [--image PNG]… [--effort low|medium|high] [--model M]", "one codex step, its reply verified"]], run: cmdAsk },
 
-  { name: "usage", section: 4, footer: false, flags: { value: ["since"] },
-    lines: [["[<slug>…] [--since YYYY-MM-DD]", "tokens and tool calls per lane and segment, against the chat baseline"]],
-    run: (a) => { const since = opt(a, "since"); out(report(a._.length > 1 ? a._.slice(1).map(checkSlug) : undefined, since ? Date.parse(since) : undefined)); } },
+  { name: "usage", section: 4, footer: false, flags: { value: ["since"], bool: ["json"] },
+    lines: [["[<slug>…] [--since YYYY-MM-DD] [--json]", "tokens and tool calls per lane and segment, against the chat baseline; --json prints the same rows as numbers"]],
+    run: (a) => {
+      const since = opt(a, "since"), r = usageReport(a._.length > 1 ? a._.slice(1).map(checkSlug) : undefined, since ? Date.parse(since) : undefined);
+      if (flag(a, "json")) outJson(r.data); else out(r.text);
+    } },
   { name: "ctx", section: 4, footer: false, lines: [["", "this Claude Code session's context size now"]],
     run: () => { const x = currentCtx(); out(x ? `context now ${kTok(x.ctx)} per call (limit ${kTok(CTX_WARN)})${x.ctx > CTX_WARN ? ` ⚠ over: ${CTX_ADVICE}` : ""}` : "not in a Claude Code session (no CLAUDE_CODE_SESSION_ID) or no transcript yet"); } },
 
@@ -1397,7 +1415,7 @@ export const COMMANDS: readonly Cmd[] = [
         lines: [["--to auto|codex|claude|grok|owner|<session> --project P --task T --kind TASK --summary S (--body B | --body-file F)\n" +
           "[--file REPO-RELATIVE-PATH]… [--reply-to ID] [--write | --profile P | --read-only] [--lane SLUG] [--from NAME] [--estimate-usd N] [--timeout S]\n" +
           "[--check NAME]… [--verify -- ARGV…]", "--check NAME: a content check on the reply besides the kind's (profile capabilities file `checks`, queue config.json `checks.named`, or built in: file-refs, commit-refs, claims-cited);\nan unknown NAME is refused (exit 2); all must pass for [checked]; claims-cited needs --file LEDGER.json ({\"claims\":[{\"id\":…}]}) and requires every id in the reply;\n--verify -- ARGV…: after the reply is filed and the checks pass govern runs ARGV (no shell, 600 s) in the project folder; [checked: verify (exit 0)] only on exit 0, else [unverified] with the exit code and the last 12 lines (queue/replychecks/);\nHANDOFF replies are checked by default: every commit they name must exist in the project's git repository;\nGOVERN_QUEUE_REPAIR=0 turns off the one envelope-repair call a run whose reply does not parse gets (read-only, cheapest model, 120 s);\n--to must be a runner, a profile, owner, a LIVE session name or NAME@PEER;\nremote recipients require a live peer; the receiving host decides write access, profile, lane, estimate, timeout, files and checks;\n--from must be a local name without @; only receive() files a remote sender;\n--profile P (govern caps) seals the run to P's capabilities; --read-only sends a message that asks for file changes to a profile that cannot write (it is refused otherwise: use --write or a write profile); --lane names the lane whose gate authorises a spend, publish or push profile;\n--estimate-usd N: what the run is expected to cost, reserved against a matching allowance (govern allow);\n--timeout S: the run's limit in seconds, used instead of GOVERN_QUEUE_TIMEOUT_SEC and refused above maxTimeoutSec (queue config.json, default 7200)"]], run: cmdTask },
-      list: { flags: { value: ["to", "state", "project"] }, lines: [["[--to X] [--state open|claimed|done|failed] [--project P]", "the queue's messages; a dispatcher reply ends with [checked], [unverified] or [shape only] (content check, declared per profile, in queue config.json checks, built in for REVIEW and HANDOFF, or chosen by the sender with --check / --verify), then [repaired] when its envelope needed the one repair call; a task shows [check: NAME]"]], run: cmdTask },
+      list: { flags: { value: ["to", "state", "project"], bool: ["json"] }, lines: [["[--to X] [--state open|claimed|done|failed] [--project P] [--json]", "the queue's messages (--json: a JSON array of them with their state, without bodies: govern task show reads one); a dispatcher reply ends with [checked], [unverified] or [shape only] (content check, declared per profile, in queue config.json checks, built in for REVIEW and HANDOFF, or chosen by the sender with --check / --verify), then [repaired] when its envelope needed the one repair call; a task shows [check: NAME]"]], run: cmdTask },
       show: { lines: [["<id>", "a message and its thread, limit, retries, claim holder, the model command it ran and result; a dispatcher reply also shows its check (checked, UNVERIFIED with the reason, or shape only); a task shows its check: and verify: and \"envelope repaired by one <engine> call\" when it was"]], run: cmdTask },
       triage: { flags: { value: ["project", "to"], bool: ["all", "json"] },
         lines: [["[--all] [--project P] [--to X] [--json]", "every message in failed/, newest first: id, recipient, project/task, age, the cause (dispatcher error, parse failure, dead claim, expired, held) and its reason,\ntokens and cost where recorded, and the kept reply text if there is one; --all adds replies marked unverified in done/; --json prints an array"]], run: cmdTask },
@@ -1445,9 +1463,9 @@ export const COMMANDS: readonly Cmd[] = [
       out(name ? showText(reg, qdir, getProfile(name, reg)) : listText(reg, qdir, ws ? queue.shadowing() : []));
     } },
 
-  { name: "desk", section: 7, lines: [["", "every lane, your inbox, the queue, today's tokens, the units in `watch` (no model runs; an enabled extension adds its own lines)"]], run: async () => {
+  { name: "desk", section: 7, flags: { bool: ["json"] }, lines: [["[--json]", "every lane, your inbox, the queue, today's tokens, the units in `watch` (no model runs; an enabled extension adds its own lines);\n--json prints the same sections as fields"]], run: async (a) => {
     const d = desk(await extensions.deskLines());
-    out(d.text);
+    if (flag(a, "json")) outJson(d.data); else out(d.text);
     if (d.failed) unreadable(d.failed, d.lanes);
   } },
   { name: "doctor", section: 7, footer: false, flags: { bool: ["json"], value: ["manifest", "only"] },

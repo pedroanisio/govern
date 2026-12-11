@@ -36,6 +36,11 @@ test("REFERENCE.md lists its section headings at the top, and every heading is l
   assert.deepEqual(["Overview and other hosts", ...headings], listed);
 });
 
+test("REFERENCE.md keeps one sentence to a line, so a search or a ranged read returns one rule, not a whole section", () => {
+  const long = read("REFERENCE.md").split("\n").map((l, i) => ({ n: i + 1, len: l.length })).filter((l) => l.len > 1000);
+  assert.deepEqual(long, [], "a line over 1000 characters: break it after each sentence, indenting the new lines to the item's text");
+});
+
 /** The command names ("govern run", "govern task send") and flag names ("--bg") the old manual mentions that `union` does not. */
 function missingNames(union: string): string[] {
   const commands = [...new Set(skillMentions(OLD).flatMap((m) => [`govern ${m.cmd}`, ...(m.sub ? [`govern ${m.cmd} ${m.sub}`] : [])]))];

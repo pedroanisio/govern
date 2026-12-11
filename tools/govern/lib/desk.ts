@@ -62,18 +62,48 @@ export function tokensOn(slugs: string[], day: string): Map<string, { calls: num
 /** What became of the replies the dispatcher filed on `day`, from the queue's ledger: checked, shape only (no check declared, or an older entry
  *  with no mark), unverified, and how many of those had their envelope repaired. A run that failed filed no reply and is not counted. */
 export function repliesToday(day: string): string {
+  const n = repliesTodayCounts(day);
+  return `replies today: ${n.checked} checked · ${n.shapeOnly} shape only · ${n.unverified} unverified · ${n.repaired} repaired`;
+}
+/** The counts behind repliesToday. */
+export function repliesTodayCounts(day: string): { checked: number; shapeOnly: number; unverified: number; repaired: number } {
   const n = { checked: 0, "shape only": 0, unverified: 0, repaired: 0 };
   for (const e of readJsonl(join(queue.QUEUE(), "ledger.jsonl"))) {
     if (!String(e.t).startsWith(day) || e.kind === "relay" || e.ok !== true) continue;
     n[e.verification === "checked" ? "checked" : e.verification === "unverified" ? "unverified" : "shape only"]++;
     if (e.repaired === true) n.repaired++;
   }
-  return `replies today: ${n.checked} checked · ${n["shape only"]} shape only · ${n.unverified} unverified · ${n.repaired} repaired`;
+  return { checked: n.checked, shapeOnly: n["shape only"], unverified: n.unverified, repaired: n.repaired };
+}
+
+/** What `govern desk --json` prints: the desk's sections as fields, filled from the same values as its text. Sections
+ *  that other modules write as text (unattributed sessions, slices, instances, services, allowances, extensions) stay
+ *  lists of lines. */
+export interface DeskData {
+  lanes: ({ slug: string; kind: string; stage: string; stageNumber: number; stages: string[]; nextGate: string | null; allApproved: boolean | null;
+    working: { engine: string; since: string } | null; active?: string[]; state: string | null; lastNote: { at: string; text: string } | null; drift: string | null }
+    | { slug: string; error: string })[];
+  alerts: { lane: string; id: string; message: string }[];
+  inbox: { id: string; kind: string; from: string; project: string; summary: string; verification: string | null }[];
+  undelivered: { to: string; count: number }[];
+  tuning: string; manualTokens: number;
+  queue: { runners: { name: string; waiting: number; running: number; limit: number }[]; failed: number; configError: string | null;
+    dispatcher: ReturnType<typeof dispatcherInfo> | null; repliesToday: ReturnType<typeof repliesTodayCounts>; unverifiedReplies: number;
+    stuckClaims: { id: string; holder: string; by: string | null }[]; checksAsked: { id: string; checks: string[] }[] };
+  profiles: { name: string; queued: number; check: string }[];
+  tokensToday: { lane: string; calls: number; input: number; output: number; usd: number; partlyUnsegmented: boolean }[];
+  chatError: string | null;
+  unattributed: string[];
+  machinesToday: { lane: string | null; time: string; money: string | null }[];
+  slices: string[]; instances: string[]; allowances: string[]; services: string[]; extensions: string[];
 }
 
 /** The desk's text, with how many of its `lanes` could not be read (each shown as a ✖ row; the caller exits 1). */
-export function desk(extensionLines: readonly string[] = []): { text: string; failed: number; lanes: number } {
+export function desk(extensionLines: readonly string[] = []): { text: string; failed: number; lanes: number; data: DeskData } {
   const L: string[] = [];
+  const data: DeskData = { lanes: [], alerts: [], inbox: [], undelivered: [], tuning: "", manualTokens: 0,
+    queue: { runners: [], failed: 0, configError: null, dispatcher: null, repliesToday: { checked: 0, shapeOnly: 0, unverified: 0, repaired: 0 }, unverifiedReplies: 0, stuckClaims: [], checksAsked: [] },
+    profiles: [], tokensToday: [], chatError: null, unattributed: [], machinesToday: [], slices: [], instances: [], allowances: [], services: [], extensions: [...extensionLines] };
   const slugs = laneSlugs();
   const day = today();
   // ---- lanes
@@ -88,35 +118,48 @@ export function desk(extensionLines: readonly string[] = []): { text: string; fa
     const list = stagesOf(p);
     const state = laneState(p);
     const drift = driftWarning(p, led);
+    const next = gates.find((x) => !gateApproved(p, x));
+    data.lanes.push({ slug: s, kind: p.kind, stage: p.stage, stageNumber: list.indexOf(p.stage) + 1, stages: list,
+      nextGate: next?.name ?? null, allApproved: gates.length ? !next : null, working: seg ? { engine: seg.engine, since: seg.t } : null,
+      ...(p.workflow && !p.finished ? { active: p.workflow.active } : {}), state: state || null,
+      lastNote: note ? { at: note.at, text: note.text } : null, drift: drift ?? null });
     return `  ${s.padEnd(40)} ${p.kind.padEnd(5)} ${`${list.indexOf(p.stage) + 1}/${list.length} ${p.stage}`.padEnd(16)} ${gate.padEnd(13)} ${open.padEnd(14)} ${p.workflow && !p.finished ? `active ${p.workflow.active.join(", ")} · ` : ""}${state ? `${state} · ` : ""}${note ? `${ago(note.at)}: ${clip(note.text, 60)}` : ""}`.trimEnd() + (drift ? `\n      ${drift}` : "");
-  }, "  ");
+  }, "  ", (slug, error) => { data.lanes.push({ slug, error }); return `  ${slug} ✖ ${error}`; });
   L.push(...rows);
-  const alerts=slugs.flatMap(s=>{try{return (load(s).alerts??[]).filter(a=>!a.acknowledgedAt).map(a=>`  ${s} ${a.id}: ${clip(a.message,100)}`);}catch{return [];}});
+  const alerts=slugs.flatMap(s=>{try{return (load(s).alerts??[]).filter(a=>!a.acknowledgedAt).map(a=>{data.alerts.push({lane:s,id:a.id,message:a.message});return `  ${s} ${a.id}: ${clip(a.message,100)}`;});}catch{return [];}});
   if(alerts.length)L.push('',`TIMER ALERTS (${alerts.length})`,...alerts);
   // ---- owner inbox
   const msgs = queue.all();
   const caller = resolveCaller(), mine = caller ? queue.mailFor(caller, msgs) : () => false;
   const inbox = msgs.filter((x) => x.state === "open" && (x.m.to === "owner" || mine(x.m)));
   L.push("", `YOUR INBOX (${inbox.length})${inbox.length ? "  · read: govern task show <id>" : ""}`);
+  data.inbox = inbox.map(({ m }) => ({ id: m.id, kind: m.kind, from: m.from, project: m.project, summary: m.summary, verification: m.verification ? tag(m.verification) : null }));
   for (const { m } of inbox.slice(-10)) L.push(`  ${m.id} ${m.kind.padEnd(8)} from ${m.from} [${m.project}] ${clip(m.summary, 80)}${m.verification ? ` ${tag(m.verification)}` : ""}`);
   let lost: { to: string; count: number }[] = [];
   try { lost = queue.undelivered(); } catch { /* a bad config is reported below */ }
+  data.undelivered = lost;
   if (lost.length) L.push("", `UNDELIVERED (${lost.reduce((n, x) => n + x.count, 0)})  · open, and no inbox will show them: govern task forward <id> --to NAME`, `  ${lost.map((x) => `${x.to} ×${x.count}`).join(" · ")}`);
   // ---- queue
   const count = (state: string, to?: string) => msgs.filter((x) => x.state === state && (!to || x.m.to === to)).length;
   const bad = msgs.filter((x) => x.m.verification?.state === "unverified" && x.state !== "done").length;
-  L.push("", `${tuningState()} · manual ≈ ${coreManualTokens()} tokens`);
+  data.tuning = tuningState(); data.manualTokens = coreManualTokens();
+  L.push("", `${data.tuning} · manual ≈ ${data.manualTokens} tokens`);
   let runners: readonly string[] = queue.BUILTIN_RUNNERS;
-  try { runners = queue.plainRunners(); } catch (e) { L.push(`queue: config error — ${e instanceof Error ? e.message : String(e)}`); }
+  try { runners = queue.plainRunners(); } catch (e) { data.queue.configError = e instanceof Error ? e.message : String(e); L.push(`queue: config error — ${data.queue.configError}`); }
   const claims = msgs.filter((x) => x.state === "claimed").map(({ m }) => ({ m, holder: queue.claimState(m) }));
   const limitOf = (r: string): number => { try { return queue.runnerLimit(r); } catch { return 1; } }; // a bad config is already reported above
-  const perRunner = runners.map((r) => `${r}: ${count("open", r)} waiting, running ${claims.filter((x) => x.m.to === r && x.holder === "live").length}/${limitOf(r)}`);
-  L.push("", `QUEUE  ${perRunner.join(" · ")} · failed: ${count("failed")} (govern task triage) · ${dispatcherState()} · ${repliesToday(day)}`);
+  data.queue.runners = runners.map((r) => ({ name: r, waiting: count("open", r), running: claims.filter((x) => x.m.to === r && x.holder === "live").length, limit: limitOf(r) }));
+  const perRunner = data.queue.runners.map((r) => `${r.name}: ${r.waiting} waiting, running ${r.running}/${r.limit}`);
+  data.queue.failed = count("failed"); data.queue.dispatcher = dispatcherInfo() ?? null; data.queue.repliesToday = repliesTodayCounts(day);
+  L.push("", `QUEUE  ${perRunner.join(" · ")} · failed: ${data.queue.failed} (govern task triage) · ${dispatcherState()} · ${repliesToday(day)}`);
   for (const { m, holder } of claims) if (holder === "live" && queue.grokBound(m)) L.push(`  ${m.id}: running · ${queue.grokBound(m)}`);
+  data.queue.stuckClaims = claims.filter((x) => x.holder !== "live").map(({ m, holder }) => ({ id: m.id, holder, by: holder === "dead" ? m.claim!.by : null }));
+  data.queue.unverifiedReplies = bad;
   for (const { m, holder } of claims) if (holder !== "live")
     L.push(`  ${m.id}: ${holder} holder${holder === "dead" ? ` (${m.claim!.by})` : ""} · inspect: govern task show ${m.id}${holder === "unknown" ? ` · recover: govern task reclaim ${m.id} --note "<why>"` : " · recovered on next dispatch"}`);
   if (bad) L.push(`unverified replies: ${bad}  · their content is kept but no check passed: govern task show <id>`);
   const asked = msgs.filter((x) => (x.state === "open" || x.state === "claimed") && (x.m.check || x.m.verify));
+  data.queue.checksAsked = asked.map(({ m }) => ({ id: m.id, checks: [...(m.check ?? []), ...(m.verify ? ["verify"] : [])] }));
   if (asked.length) L.push(`checks asked of replies (--check, --verify): ${asked.map(({ m }) => `${m.id}: ${[...(m.check ?? []), ...(m.verify ? ["verify"] : [])].join("+")}`).join(" · ")}`);
   // ---- profiles with work queued or a check on record
   const reg = registry();
@@ -125,6 +168,7 @@ export function desk(extensionLines: readonly string[] = []): { text: string; fa
     const st = checkState(readCheck(queue.QUEUE(), p.name), profileHash(reg, p));
     return { p, n, st };
   }).filter((x) => x.n || x.st !== "none");
+  data.profiles = byProfile.map(({ p, n, st }) => ({ name: p.name, queued: n, check: st }));
   if (byProfile.length) L.push("", `PROFILES  ${byProfile.map(({ p, n, st }) => `${p.name}: ${n} queued${st === "none" ? "" : `, check ${st}`}`).join(" · ")}`);
   // ---- tokens today (queue runs, codex asks, and chat sessions attributed to a lane)
   const byLane = tokensOn(slugs, day);
@@ -139,29 +183,37 @@ export function desk(extensionLines: readonly string[] = []): { text: string; fa
       byLane.set(lane, x);
       if (c.partly) partly.add(lane);
     }
-  } catch (e) { chatNote = `  chat sessions unreadable: ${(e as Error).message}`; }
+  } catch (e) { data.chatError = (e as Error).message; chatNote = `  chat sessions unreadable: ${data.chatError}`; }
   L.push("", "TOKENS TODAY (queue runs, codex asks and chat sessions attributed to a lane by segment, GOVERN_LANE or folder; a run is a queue run or a model call)");
   if (!byLane.size) L.push("  (none)");
+  data.tokensToday = [...byLane].sort((a, b) => b[1].input - a[1].input).map(([lane, x]) => ({ lane, ...x, partlyUnsegmented: partly.has(lane) }));
   for (const [lane, x] of [...byLane].sort((a, b) => b[1].input - a[1].input))
     L.push(`  ${lane.padEnd(40)} ${String(x.calls).padStart(3)} runs ${kTok(x.input).padStart(7)} in ${kTok(x.output).padStart(6)} out${x.usd ? `  $${x.usd.toFixed(2)}` : ""}${partly.has(lane) ? "  (partly unsegmented)" : ""}`);
   if (chatNote) L.push(chatNote);
   // ---- sessions that belong to no lane, and lanes with work and no session
-  L.push("", ...unattributedLines(stray, attributed));
+  data.unattributed = unattributedLines(stray, attributed);
+  L.push("", ...data.unattributed);
   // ---- machines today (jobs run on resources: seconds, and money where the price is by time)
   L.push("", "MACHINES TODAY (jobs on resources and locally; seconds held, money where time-priced)");
   const rows2 = slugs.flatMap((s) => {
     const m = machineSummary(machineEntries(ledgerFile(s)).filter((e) => String(e["t"]).startsWith(day)));
+    if (m) data.machinesToday.push({ lane: s, time: m.time, money: m.money ?? null });
     return m ? [`  ${s.padEnd(40)} ${m.time}${m.money ? `  ${m.money}` : ""}`] : [];
   });
   // machines started by `govern up` with no lane are booked in the state ledger
   const bare = machineSummary(machineEntries(join(stateDir(), "ledger.jsonl")).filter((e) => String(e["t"]).startsWith(day)));
+  if (bare) data.machinesToday.push({ lane: null, time: bare.time, money: bare.money ?? null });
   if (bare) rows2.push(`  ${"(no lane)".padEnd(40)} ${bare.time}${bare.money ? `  ${bare.money}` : ""}`);
   L.push(...(rows2.length ? rows2 : ["  (none)"]));
-  try { L.push(...sliceLines(slugs)); } catch (e) { L.push(`  slices unreadable: ${(e as Error).message}`); }
-  try { L.push(...deskLines()); } catch (e) { L.push(`  instance scan unreadable: ${(e as Error).message}`); }
+  try { data.slices = sliceLines(slugs); } catch (e) { data.slices = [`  slices unreadable: ${(e as Error).message}`]; }
+  L.push(...data.slices);
+  try { data.instances = deskLines(); } catch (e) { data.instances = [`  instance scan unreadable: ${(e as Error).message}`]; }
+  L.push(...data.instances);
   const allow = allowances.shown();
+  data.allowances = allow;
   if (allow.length) L.push("", "ALLOWANCES (used, reserved, left; raise one with govern allow)", ...allow.map((l) => `  ${l}`));
-  L.push(...serviceLines());
+  data.services = serviceLines();
+  L.push(...data.services);
   L.push(...extensionLines);
-  return { text: L.join("\n"), failed, lanes: slugs.length };
+  return { text: L.join("\n"), failed, lanes: slugs.length, data };
 }

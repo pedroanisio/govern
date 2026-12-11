@@ -59,15 +59,15 @@ test("a flag another command takes is refused where it is not declared", () => {
 });
 
 test("a command that reads no flags says so", () => {
-  const r = govern(e, ["brief", "lane", "--verbose"]);
+  const r = govern(e, ["kill", "lane", "--verbose"]);
   assert.equal(r.code, 2);
-  assert.match(r.err, /brief: unknown flag --verbose \(valid: --help\)/);
+  assert.match(r.err, /kill: unknown flag --verbose \(valid: --help\)/);
 });
 
 test("a subcommand declares its own flags", () => {
   const r = govern(e, ["task", "list", "--write"]);
   assert.equal(r.code, 2);
-  assert.match(r.err, /task list: unknown flag --write \(valid: --to, --state, --project, --help\)/);
+  assert.match(r.err, /task list: unknown flag --write \(valid: --to, --state, --project, --json, --help\)/);
   const s = govern(e, ["task", "send", "--to", "codex", "--project", "p", "--task", "t", "--summary", "s", "--as", "me"]);
   assert.equal(s.code, 2);
   assert.match(s.err, /task send: unknown flag --as/);

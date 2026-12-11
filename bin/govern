@@ -238,8 +238,11 @@
 #     --profile P             task send, task retry: seal the run to profile P's capabilities (govern caps); not with --write
 #     --estimate-usd N        task send: what the run is expected to cost, reserved against a matching allowance
 #     --state S               task list: only messages in state open, claimed, done or failed
-#     --json                  version, task triage, doctor: print the version, the triage rows as an array, or the doctor's
-#                             {"schema", "ok", "findings"} as JSON
+#     --json                  version, brief, status, jobs, usage, task list, task triage, desk, doctor: print JSON instead
+#                             of text, from the same values: version {"name", "version"}; brief, usage and desk an object of
+#                             fields; status the lanes, jobs the latest 15 jobs, task list the messages without bodies,
+#                             task triage the failed rows, each an array; doctor {"schema", "ok", "findings"}. A status listing with unreadable
+#                             lanes still exits 1 after printing them as {"slug", "error"}
 #     --as NAME               import, clone, task inbox, task close, task reclaim, task forward, task reply: import: the new lane's slug (default: the
 #                             source's own); clone: the new lane's slug (required); task: who you are; default GOVERN_AS, else this session
 #     --all                   task triage, task inbox, caps: task triage: also replies marked unverified in done/; task inbox: messages in every state, not only open ones;
