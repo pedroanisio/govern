@@ -9,8 +9,8 @@ process. Why it exists is in [docs/PURPOSE.md](docs/PURPOSE.md); how it is built
 - **State.** A lane's state lives in its `govern.json`, under the workspace's projects folder: stage, decisions,
   approvals, commands and files. A session starts from `govern brief` instead of re-reading history.
 - **Processes.** A lane follows a process: a JSON file naming the stages, each stage's exit condition and the command
-  that checks it, and the owner's gates. The built-in processes are in [processes/](processes/): video, ops, dev and
-  infographic. A workspace can add its own or override these. `govern bpmn <process|lane>` draws one.
+  that checks it, and the owner's gates. The built-in processes are in [processes/](processes/): dev and ops. A workspace
+  adds its own or overrides these; [examples/processes](examples/processes/README.md) has more to install. `govern bpmn <process|lane>` draws one.
 - **Moving a lane.** `govern advance` moves a lane on only when the stage's check passes, no gate holds the stage, and
   no lane it depends on is behind.
 - **Gates.** A gate opens only on the owner's recorded words (`govern approve … --quote`), or on the decision of a

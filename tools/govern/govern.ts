@@ -820,8 +820,14 @@ function cmdPublish(a: Args): void {
   const missing = step.gates.filter((g) => !gateApproved(p, pr.gates.find((x) => x.name === g)));
   if (missing.length) fail(`${p.slug}: no owner approval recorded for: ${missing.join(", ")} (govern approve ${p.slug} <gate> --quote "…")`);
   const values: Record<string, string> = { slug: p.slug, repo: repo(), dir: projectDir(p.slug) };
+  /** A case field as text, as a command's {data.FIELD} is: a list as its JSON text; an unset field or an object fails. */
+  const caseText = (f: string): string => {
+    const v = p.data?.[f];
+    if (v === undefined || v === null || (typeof v === "object" && !Array.isArray(v))) return fail(`${p.slug}: {data.${f}}: the case has no ${f}${v === undefined || v === null ? "" : " that is text, a number, a yes/no or a list"}`);
+    return Array.isArray(v) ? JSON.stringify(v) : String(v);
+  };
   const render = (template: string): string => template.replace(/\{([^{}]+)\}/g, (_, key: string) =>
-    values[key] ?? (key.startsWith("paths.") ? pathNamed(key.slice(6)) : fail(`${p.slug}: unresolved publish placeholder {${key}}`)));
+    values[key] ?? (key.startsWith("paths.") ? pathNamed(key.slice(6)) : key.startsWith("data.") ? caseText(key.slice(5)) : fail(`${p.slug}: unresolved publish placeholder {${key}}`)));
   // Resolve every named file before rendering templates, independent of declaration order.
   for (const [name, spec] of Object.entries(step.files ?? {})) {
     const file = resolveFile(p, name);

@@ -21,6 +21,19 @@ test('a custom process declares publishing without core code', () => {
   assert.match(r.out, /upload .*report.txt as report.txt for annual/);
   assert.doesNotMatch(r.out, /youtube|smm|final/);
 });
+test('publish text may name case fields: {data.FIELD} is the field as text, and a field the case lacks fails', () => {
+  const e = makeEnv();
+  const grant = { version: 1, name: 'grant', stages: [{ name: 'draft' }], gates: [{ name: 'pi' }],
+    fields: { funder: { type: 'string', enum: ['nsf', 'erc'], default: 'nsf' }, panels: { type: 'array', items: { type: 'string' } } },
+    publish: { gates: ['pi'], commands: ['{slug}: file it on the {data.funder} portal for {data.panels}', 'note: {data.track}'] } };
+  write(join(e.root, 'PALS-Notes/processes/grant.json'), JSON.stringify(grant));
+  assert.equal(govern(e, ['new', 'r01', '--process', 'grant', '--data', '{"funder":"erc","panels":["PE6","PE7"]}']).code, 0);
+  assert.equal(govern(e, ['approve', 'r01', 'pi', '--quote', 'file it']).code, 0);
+  const r = govern(e, ['publish', 'r01']);
+  assert.equal(r.code, 4);
+  assert.match(r.out, /r01: file it on the erc portal for \["PE6","PE7"\]/);
+  assert.match(r.err, /r01: \{data\.track\}: the case has no track/);
+});
 test('publish schema rejects bad gate references, unknown keys and placeholders', () => {
   for (const publish of [
     { gates: ['missing'], commands: ['upload'] },

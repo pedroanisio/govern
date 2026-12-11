@@ -53,7 +53,7 @@ export function statusRows(): { rows: LaneRow[]; failed: number } {
 /** The workspace lane status shared by CLI and channel views. */
 export function status(): { text: string; failed: number; lanes: number } {
   const slugs = laneSlugs();
-  if (!slugs.length) return { text: "nothing under govern yet (govern new <slug> --process NAME, or --kind long|short|ops)", failed: 0, lanes: 0 };
+  if (!slugs.length) return { text: "nothing under govern yet (govern new <slug> --process NAME; govern process list shows the processes)", failed: 0, lanes: 0 };
   const { rows, failed } = laneRows(slugs, (s, p) => laneStatus(s, p).text);
   return { text: rows.join("\n"), failed, lanes: slugs.length };
 }

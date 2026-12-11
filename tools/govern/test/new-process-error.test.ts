@@ -40,3 +40,11 @@ test('a lane made before every lane named its process is refused, naming the mig
   assert.notEqual(r.code, 0);
   assert.match(r.err, /\$\.process: missing: every lane names its process, and this one was made when govern still chose one by its kind.*scripts\/migrate-workspace\.ts/);
 });
+
+test("status in a workspace with no lanes points to --process and the process list, not to kinds", () => {
+  const e = makeEnv();
+  const r = govern(e, ["status"]);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /govern new <slug> --process NAME; govern process list shows the processes/);
+  assert.doesNotMatch(r.out, /--kind/);
+});

@@ -320,7 +320,7 @@ whole process file with a higher `revision` (conventionally `<process>.candidate
 is never read as a process of its own) and start a canary:
 
 ```bash
-govern canary start contestacao --file PALS-Notes/processes/contestacao.candidate.json --fraction 0.1 --min 20 --tolerance 0.05
+govern canary start contestacao --file processes/contestacao.candidate.json --fraction 0.1 --min 20 --tolerance 0.05
 ```
 
 While it runs, each new case falls in the candidate arm or the base arm by a hash of the canary and the lane's name (the

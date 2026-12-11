@@ -122,13 +122,14 @@ Nothing outside `<skills dir>/govern` is touched.
 
 ## Any process, any group of agents
 
-govern is not tied to video. A lane follows a **process**: stages, the exit condition of each, the command that checks it, and the owner's gates.
+govern is not tied to one kind of work. A lane follows a **process**: stages, the exit condition of each, the command that checks it, and the owner's gates.
 
 A process may declare `publish: {gates: ["release"], files: {report: {}}, commands: ["upload {files.report}"]}`.
 `govern publish` requires those declared gates to exist and be approved, resolves the declared named files, validates them, then prints the command templates.
 It executes no publishing command and refuses processes without this step.
 This keeps delivery policy in the process description instead of adding domain branches to the CLI.
-Templates support `{slug}`, `{repo}`, `{dir}`, `{paths.NAME}` (a path the workspace config names), `{files.NAME}` (workspace-relative path) and `{basenames.NAME}`; file placeholders must name a declared file.
+Templates support `{slug}`, `{repo}`, `{dir}`, `{paths.NAME}` (a path the workspace config names), `{data.FIELD}` (a case field, as text; a list as its JSON text), `{files.NAME}` (workspace-relative path) and `{basenames.NAME}`; file placeholders must name a declared file.
+A `{data.FIELD}` the case lacks fails the publish, as it fails a command.
 Each file can set `missing` (a diagnostic template), `directory` (a required parent folder template, workspace-relative unless absolute) and `checksumGlob` (checksum-list files beside the named file which must contain its SHA-256).
 Unknown keys, gate references and placeholders are refused.
 The example video process declares its final/publish gates, filed package and YouTube instructions this way.
@@ -511,7 +512,7 @@ govern task send --to codex|claude|grok|antigravity|opencode|muse|<runner>|<prof
 - **The owner sees complete drafts,** not intermediate passes.
 - **Publish.** `govern publish <slug>` prints the process's declared publish step after its required gates and files pass validation.
   A process with no publish step is refused (exit 4).
-  The video process requires its `final` and `publish` approvals, the named `vpkg` and `release` files, and a package filed in the workspace's packages folder with its SHA-256 in a checksum list.
+  The example video process requires its `final` and `publish` approvals, the named `vpkg` and `release` files, and a package filed in the folder its `paths.packages` names, with its SHA-256 in a checksum list.
   Its printed plan and apply commands still run on the publishing host.
   Obtain the owner's go before running any printed publishing commands; follow the process manual and its publishing guards.
 

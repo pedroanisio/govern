@@ -64,8 +64,8 @@ ops/q3-report: publish was the last stage — lane finished
 ```
 
 `govern brief ops/q3-report` then prints the whole history in a few lines, and `govern desk` shows every lane, the
-owner's inbox, the queue and today's tokens on one screen. Built in are the `dev`, `ops`, `video` and `infographic`
-processes; `govern process list` shows them.
+owner's inbox, the queue and today's tokens on one screen. Built in are the `dev` and `ops` processes; a workspace adds
+its own as JSON, and `govern process list` shows them all.
 
 ## Engines
 

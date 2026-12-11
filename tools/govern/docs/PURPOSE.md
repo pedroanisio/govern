@@ -32,7 +32,7 @@ This system is for agents to organize and distribute work among themselves, not 
 
 ### Core Capabilities
 
-- **Lanes.** Work moves through a process's stages, with exit checks and gates. Video, software and operations are built in; a workspace adds its own.
+- **Lanes.** Work moves through a process's stages, with exit checks and gates. Software and operations are built in; a workspace adds its own as JSON (a video process is among the examples).
 - **Conversations.** Durable messages, serial turns, streamed progress, cancellation and explicit restart recovery, independent of a harness's session store.
 - **Briefs.** Each session starts from a compact brief, not from the history.
 - **Jobs.** Builds and checks run without a model waiting on them.

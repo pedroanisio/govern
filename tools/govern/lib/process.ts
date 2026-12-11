@@ -39,8 +39,8 @@ export interface Recipe {
   pieceTimeout?: number; timeout?: number; attempts?: number;
 }
 /** Publishing prints process-owned instructions after required approvals and file checks.
- * Templates accept {slug}, {repo}, {dir}, {paths.NAME} (a path the workspace config names), {files.NAME} (repo-relative),
- * and {basenames.NAME}. No publishing command is executed by govern. */
+ * Templates accept {slug}, {repo}, {dir}, {paths.NAME} (a path the workspace config names), {data.FIELD} (a case field),
+ * {files.NAME} (repo-relative) and {basenames.NAME}. No publishing command is executed by govern. */
 export interface PublishDef {
   gates: string[];
   files?: Record<string, { missing?: string; directory?: string; checksumGlob?: string }>;
@@ -141,7 +141,7 @@ function resolveRefs(p: ReturnType<typeof PROCESS>): void {
     const templates = [...p.publish.commands, ...Object.values(p.publish.files ?? {}).flatMap((f) => [f.directory ?? "", f.missing ?? ""])];
     for (const template of templates) for (const m of template.matchAll(/\{([^{}]+)\}/g)) {
       const key = m[1]!;
-      if (["slug", "repo", "dir"].includes(key) || /^paths\.[A-Za-z0-9_-]+$/.test(key)) continue;
+      if (["slug", "repo", "dir"].includes(key) || /^(?:paths|data)\.[A-Za-z0-9_-]+$/.test(key)) continue;
       const file = /^(?:files|basenames)\.(.+)$/.exec(key)?.[1];
       if (!file || !Object.hasOwn(p.publish.files ?? {}, file)) reject("$.publish", `unknown placeholder {${key}}`);
     }

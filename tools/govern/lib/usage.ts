@@ -1,10 +1,10 @@
-// Usage: attribute AI calls to (video, stage) work segments, from the engines' own transcripts.
+// Usage: attribute AI calls to (lane, stage) work segments, from the engines' own transcripts.
 //
 // A segment starts when a session runs `govern work <slug> <stage>` and lasts until that session
 // starts another segment or runs `govern done`. Claude Code sessions are found by session id
 // (CLAUDE_CODE_SESSION_ID, recorded at `govern work`); Codex sessions by the rollout file that
 // contains the `govern work <slug>` call; Grok sessions by session id (GROK_SESSION_ID, recorded at `govern work`) in
-// Grok's own session store. One-shot `govern ask` calls come from the video ledger.
+// Grok's own session store. One-shot `govern ask` calls come from the lane's ledger.
 import { existsSync, readdirSync, readFileSync, statSync, globSync, openSync, readSync, closeSync } from "node:fs";
 import { join, dirname, resolve, basename } from "node:path";
 import { homedir } from "node:os";
@@ -59,7 +59,7 @@ type Data = { calls: Call[]; owner: number[]; tools: Tool[] };
 export function segments(slugs?: string[]): Segment[] {
   const all = slugs ?? laneSlugs();
   const marks: { slug: string; kind: string; stage?: string; engine?: string; session?: string; t: number }[] = [];
-  // Read every ledger so a session's next segment (in any video) ends the current one.
+  // Read every ledger so a session's next segment (in any lane) ends the current one.
   for (const s of new Set([...ledgerSlugs(), ...all])) {
     for (const e of readJsonl(ledgerFile(s))) if (e.kind === "work" || e.kind === "done") marks.push({ ...e, slug: s, t: Date.parse(e.t) });
   }
@@ -550,12 +550,12 @@ export function usageReport(slugs: string[] | undefined, since?: number): { text
   const dayStart = Date.parse(new Date().toISOString().slice(0, 10));
   const su = sessionUsage({ since: since ?? 0, ...(slugs ? {} : { strayFrom: dayStart }) });
   const unseg = su.used.filter((u) => u.basis !== "segment" && (!slugs || slugs.includes(u.slug)));
-  const videos = [...new Set([...segs.map((s) => s.slug), ...unseg.map((u) => u.slug), ...(slugs ?? []), ...ranOn])].sort();
+  const slugsShown = [...new Set([...segs.map((s) => s.slug), ...unseg.map((u) => u.slug), ...(slugs ?? []), ...ranOn])].sort();
   const L: string[] = [];
   const row = (label: string, t: Totals) =>
     `${label.padEnd(34)} ${String(t.calls).padStart(5)} ${kTok(t.inputSide).padStart(8)} ${kTok(t.output).padStart(7)} ${kTok(t.avgCtx).padStart(7)} ${kTok(t.maxCtx).padStart(7)} ${(Math.round(t.cacheShare * 100) + "%").padStart(5)} ${String(t.owner).padStart(4)} ${t.usd != null ? ("$" + t.usd.toFixed(2)).padStart(8) : "       -"}`;
   const head = `${"segment".padEnd(34)} ${"calls".padStart(5)} ${"in-side".padStart(8)} ${"out".padStart(7)} ${"avg ctx".padStart(7)} ${"max ctx".padStart(7)} ${"cache".padStart(5)} ${"you".padStart(4)} ${"~usd".padStart(8)}`;
-  for (const v of videos) {
+  for (const v of slugsShown) {
     const vs = segs.filter((s) => s.slug === v);
     const asks = readJsonl(ledgerFile(v)).filter((e) => e.kind === "ask" && (!since || Date.parse(e.t) >= since));
     const mach = machine(v);
