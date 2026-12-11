@@ -86,8 +86,8 @@ Every document below is linked from here; `test/docindex.test.ts` fails when one
 **Running lanes and hosts**
 
 - [docs/PORTABILITY.md](docs/PORTABILITY.md): `govern freeze`, `export`, `import` and `clone`, and the bundle format.
-- [docs/ENGINES.md](docs/ENGINES.md): the Antigravity (agy) engine: how govern calls it, its seal, what is not closed,
-  and the probes each point rests on.
+- [docs/ENGINES.md](docs/ENGINES.md): the Antigravity (agy) and OpenCode engines: how govern calls each, its seal, what
+  is not closed, and the probes each point rests on.
 - [docs/BOX.md](docs/BOX.md): `govern doctor` and `govern onboard`: the box manifest and the probes that say whether a
   host can run its lanes, each failure with its fix.
 

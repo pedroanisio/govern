@@ -55,7 +55,7 @@ OPTIONS
     --ack ID                alerts: acknowledge an alert without approving a business decision
     --action NAME           recover: retry an investigated failure or confirm compensation with compensated
     --quote Q               reject, human, recover, drive, canary start, canary stop: the decision owner's own words (in a Claude session, from a message the person typed;
-                            a Codex, Grok or Antigravity session is refused); human: the person's instruction to claim, delegate or complete
+                            a Codex, Grok, Antigravity or OpenCode session is refused); human: the person's instruction to claim, delegate or complete
     --by X                  reject, metrics: on a policy gate, the process person this OS account is mapped to; metrics:
                             group per process revision (default) or per canary arm
     --set X                 data: a JSON object of case fields merged into the lane (changed data invalidates

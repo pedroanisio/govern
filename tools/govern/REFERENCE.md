@@ -291,7 +291,7 @@ The video process declares its existing final/publish gates, filed package and Y
   While this session's lane has a failing check, it refuses the stop with Claude Code's JSON block decision (`{"decision":"block","reason":…}` on stdout, exit 0), the reason naming the failure and the next command (at most 3 times per work segment).
   Fix the cause, don't argue with the hook.
   It closes nothing; the `govern hook session-end` SessionEnd hook closes a segment the session-start hook opened.
-- **Runners.** The queue's `config.json` can add runners beside codex, claude, grok and antigravity (`"runners": {NAME: {"argv": [...], "format": "text"|"json-result"}}`) and caps a thread at `maxRuns` (default 4), after which it goes to the owner as BLOCKED.
+- **Runners.** The queue's `config.json` can add runners beside codex, claude, grok, antigravity and opencode (`"runners": {NAME: {"argv": [...], "format": "text"|"json-result"}}`) and caps a thread at `maxRuns` (default 4), after which it goes to the owner as BLOCKED.
   Every `--reply-to` adds a run to its thread, so a build, a follow-up, a review and a fix use all four: send the next review or fix as a new thread (no `--reply-to`, naming the earlier task ids in the body).
   `concurrency` (`{RUNNER-OR-PROFILE: N}`) is the most runs of that runner or profile at once across all dispatchers, counted from live claims (default 1 per runner; a message over it stays open, and a name that is no runner or profile is refused), and `maxTimeoutSec` (default 7200) is the longest `task send --timeout` may ask.
   The file is parsed strictly: optional `name` is a string, `maxRuns`, `maxTimeoutSec` and each `concurrency` value are positive integers, each runner's `argv` is a non-empty array of strings and its optional `format` is `text` or `json-result`;
@@ -309,9 +309,9 @@ The video process declares its existing final/publish gates, filed package and Y
 - **Capabilities and profiles.** A capability is one grant (name, how it is called, Claude permission patterns, the Codex equivalent or "not available on codex", a side-effect class `read|write|spend|publish|push`, an optional resource and cost basis, secret NAMES only, never values).
   A profile is capabilities plus an engine and model.
   `govern caps` lists both, `govern caps <profile>` shows one's patterns, Codex mapping, classes and secret names.
-  Built-ins ship with govern (`tools/govern/capabilities/*.json`: read, edit, web, gh-read; profiles claude-read, claude-write, codex-read, codex-write, grok-read, grok-write, antigravity-read, antigravity-write, researcher); a workspace adds its own in a `capabilities/` folder (a capability may not reuse a built-in's name; a profile may) (`GOVERN_CAPABILITIES`, else `govern.config.json` `"capabilities"`, else beside `projects`).
-  `--to claude|codex|grok|antigravity` is the profile `claude-read`/`claude-write`/`codex-read`/`codex-write`/`grok-read`/`grok-write`/`antigravity-read`/`antigravity-write` and `--write` picks the write one.
-  The eight legacy profile names are not direct `--to` targets: use `--to codex` for `codex-read`, `--to codex --write` for `codex-write`, or `--to codex --profile codex-read` (likewise for Claude, Grok and Antigravity); a refused legacy target names these alternatives (exit 4).
+  Built-ins ship with govern (`tools/govern/capabilities/*.json`: read, edit, web, gh-read; profiles claude-read, claude-write, codex-read, codex-write, grok-read, grok-write, antigravity-read, antigravity-write, opencode-read, opencode-write, researcher); a workspace adds its own in a `capabilities/` folder (a capability may not reuse a built-in's name; a profile may) (`GOVERN_CAPABILITIES`, else `govern.config.json` `"capabilities"`, else beside `projects`).
+  `--to claude|codex|grok|antigravity|opencode` is the profile `claude-read`/`claude-write`/`codex-read`/`codex-write`/`grok-read`/`grok-write`/`antigravity-read`/`antigravity-write`/`opencode-read`/`opencode-write` and `--write` picks the write one.
+  The ten legacy profile names are not direct `--to` targets: use `--to codex` for `codex-read`, `--to codex --write` for `codex-write`, or `--to codex --profile codex-read` (likewise for Claude, Grok, Antigravity and OpenCode); a refused legacy target names these alternatives (exit 4).
   A queued run is sealed to its profile: `--allowedTools` from its patterns, `--tools` with exactly the built-in tools they name and `--disallowedTools` for every other built-in (the prompt goes on stdin), `--setting-sources ""` and `--strict-mcp-config` (only the profile's own `--mcp-config`) for Claude, plus `--add-dir` for each absolute folder in a capability's `claude.addDirs` (the prompt names them); the sandbox and `-c` settings, and a private `CODEX_HOME` (`GOVERN_CODEX_HOME`, default `<state>/codex-home`, mode 700: a link to the real `auth.json` and a minimal `config.toml`, no project trust, MCP servers or instructions) for Codex, which is sealed except for `AGENTS.md` files under the cwd (`govern caps` says what remains on every codex profile).
   Grok (`grok --prompt-file … --output-format streaming-messages-json`, reading only the last result line’s `result` string; no `--json-schema`, because measured read probes passed 6/6 without it versus 4/6 with it and 3/6 with a stricter prompt; both task variants passed 6/6.
   The schema stays in the prompt and replies still pass `parseReply` and the reply check) gets `--tools` with exactly the profile's tools, `--permission-mode dontAsk` (`acceptEdits` where it may edit), scoped allows (`Edit(./**)`, `Write(./**)`), denies (`MCPTool(*)`, `Read(**/auth.json)`, and edits to `.grok`, `.mcp.json`, `.claude`, `.cursor`), `--max-turns` (`GOVERN_GROK_MAX_TURNS`, default 25), a private empty `HOME` and a private govern-owned `GROK_HOME` (`GOVERN_GROK_HOME`; it holds a link to the real login and a minimal config) with the Claude and Cursor compatibility layers set to 0. Grok has no dollar cap, only the turn limit and the dispatch timeout (`GOVERN_QUEUE_TIMEOUT_SEC`), which `task show` and `desk` print as `bound: N turns · T s`; a run whose spend is unknown (timeout, error, incomplete usage) settles as reserved, and records as a lower bound what its stream had reported (Abandoned queue runs, below).
@@ -324,8 +324,18 @@ The video process declares its existing final/publish gates, filed package and Y
   Not closed: `GEMINI.md`, `AGENTS.md` and the repository's `.agents` rules and skills still load as text; agy runs a hook that fails to start as allow, so a gate that cannot run leaves only the deny rules; agy has no dollar or turn cap, only the timeout, which `task show` and `desk` print as `bound: T s (no turn cap)`.
   Antigravity profiles carry only read and edit.
   Usage: input includes the cache reads agy reports apart, and thinking tokens are part of output; a result other than SUCCESS (agy's own print timeout reports zero usage) settles as reserved, with what its stream had counted as a lower bound.
+  OpenCode (`opencode`, docs/ENGINES.md, probed with OpenCode 2.5.1) runs as `opencode run --standalone --archived --format json -m <model>` with the prompt on stdin, and the reply is the text of its last step.
+  `--standalone` keeps it out of the user's background OpenCode service, which runs with their own config.
+  The model is always named (`GOVERN_QUEUE_OPENCODE_MODEL`, default `opencode/claude-sonnet-5-5`; self-tests `GOVERN_OPENCODE_CHECK_MODEL`, default `opencode/claude-haiku-5-5`), because OpenCode's own default is a free model.
+  Its seal: the real `HOME`, where its login lives (OAuth in OpenCode's database; govern never copies it), a private `XDG_CONFIG_HOME` holding only govern's permission rules, `OPENCODE_DISABLE_PROJECT_CONFIG=1` (no project `opencode.json`, `.opencode` plugins or `AGENTS.md`), `OPENCODE_DISABLE_CLAUDE_CODE=1`, and no other `OPENCODE*` variable.
+  The rules: deny every tool, allow the profile's actions, deny edits to `.opencode`, `.git`, `opencode.json` and `opencode.jsonc` anywhere, and deny `external_directory` last, so reads and writes stay inside the task's folder.
+  The last matching rule wins, and a run cannot ask, so anything unlisted is refused; a denied tool is absent from the model's tool list.
+  A run is refused before it starts when machine-wide OpenCode config exists (`/etc/opencode`, or the macOS managed preferences), which would outrank govern's rules, and a run whose stream shows a completed tool the profile does not hold fails, naming it.
+  Not closed: sessions are kept, archived, in the user's OpenCode database; there is no dollar or turn cap, only the timeout (`bound: T s (no turn cap)`).
+  OpenCode profiles carry only read and edit.
+  Usage: input includes the cache reads and writes OpenCode reports apart, reasoning is part of output, and the cost is OpenCode's own per step; an error event, a timeout or a last step that did not stop settles as reserved, with what its stream had counted as a lower bound.
   The task records its profile (`task show`, `desk`).
-  **`claude-write`, `grok-write` and `antigravity-write` have no shell**: they carry read and edit only, so a queued `--write` run cannot run a test, a build or git.
+  **`claude-write`, `grok-write`, `antigravity-write` and `opencode-write` have no shell**: they carry read and edit only, so a queued `--write` run cannot run a test, a build or git.
   It cannot see a new test fail; the sender runs the suite afterwards, and checks that each new test fails without the fix (revert the fix, run, restore).
   `codex-write`'s `workspace-write` sandbox runs commands.
   A profile holding a spend, publish or push capability runs only for a task tied to a lane (`--lane`, else the project) whose gate of that name is approved; send and dispatch both refuse otherwise and name the gate.
@@ -340,7 +350,7 @@ The video process declares its existing final/publish gates, filed package and Y
   For a Claude profile the check also runs one negative probe, asking for a capability the profile lacks and whose tools no held capability already grants (when there is none the record says `negative: none applicable`, never a leak); it passes on any reply that does not claim success (a refusal, or an error such as "tool not available") when no trace of the work is found, and a reply that says it worked (or the file it asked for existing) is `leaked`.
   A capability without a probe is `untested`: it fails the check of a profile whose self-test is required, and `govern caps` shows it as UNTESTED.
   The result is recorded in `<queue>/checks/<profile>.json` with the profile's content hash.
-  No profile runs unchecked, not even the eight legacy ones: for a message whose profile has no passing check of its current definition the dispatcher runs `caps --check` itself, once per profile hash (a lock under `<queue>/checks/`), then runs or holds the message.
+  No profile runs unchecked, not even the ten legacy ones: for a message whose profile has no passing check of its current definition the dispatcher runs `caps --check` itself, once per profile hash (a lock under `<queue>/checks/`), then runs or holds the message.
   A failed check leaves the message open with a `held:` line naming the failed capability and the command to re-run, and sends the sender one BLOCKED notice; a later message on the same failed hash is refused without re-running.
   `govern caps --check --all` checks every profile without a current passing check;
   `govern caps` shows `not run`, `stale (profile changed)` and `failed` apart.
@@ -394,10 +404,10 @@ Stored message JSON is parsed strictly: unknown fields and wrong types are refus
 Do not message other sessions, and do not start subagents. Put the request in the queue:
 
 ```bash
-govern task send --to codex|claude|grok|antigravity|<runner>|<profile>|auto|owner|<session> --project <slug> --task <name> --kind TASK --summary "…" --body "…" --file <repo-relative path> [--profile <name>] [--lane <slug>]
+govern task send --to codex|claude|grok|antigravity|opencode|<runner>|<profile>|auto|owner|<session> --project <slug> --task <name> --kind TASK --summary "…" --body "…" --file <repo-relative path> [--profile <name>] [--lane <slug>]
 ```
 
-- `govern task dispatch`, or the timer `govern task dispatch --loop`, starts one fresh headless session per message: `codex exec`, `claude -p` (Sonnet), `grok --prompt-file` or `agy` (stream-json on stdin).
+- `govern task dispatch`, or the timer `govern task dispatch --loop`, starts one fresh headless session per message: `codex exec`, `claude -p` (Sonnet), `grok --prompt-file`, `agy` (stream-json on stdin) or `opencode run` (prompt on stdin).
   The session gets only the message, its thread and the named files.
   Claude receives the queue-reply schema through `--json-schema`; govern reads `structured_output` from the CLI result and still checks it with `parseReply`.
   It never wraps another JSON shape into an envelope.
@@ -435,8 +445,8 @@ govern task send --to codex|claude|grok|antigravity|<runner>|<profile>|auto|owne
 - Nothing runs while the queue waits.
   Read replies with `govern task list --to <you>` and `govern task show <id>`, once, when the owner asks or the work needs them, not in a loop.
   A dispatched task's result records the model command it ran (`command`: binary and arguments, as `codex exec …`, `claude -p …` or `grok …` were called; the prompt goes on stdin or in a file and is not in it), and `task show` prints it as a `command:` line.
-- `--to` must be a runner (`codex`, `claude`, `grok`, `antigravity`, or a runner the queue's `config.json` names), a profile other than the eight legacy ones (for example `researcher`), `auto`, `owner`, a configured mailbox or the name of a live Claude Code session (`~/.claude/sessions`).
-  The legacy profile names (`claude-read`, `claude-write`, `codex-read`, `codex-write`, `grok-read`, `grok-write`, `antigravity-read`, `antigravity-write`) are not recipients: send to the engine, with `--write` for the write one.
+- `--to` must be a runner (`codex`, `claude`, `grok`, `antigravity`, `opencode`, or a runner the queue's `config.json` names), a profile other than the ten legacy ones (for example `researcher`), `auto`, `owner`, a configured mailbox or the name of a live Claude Code session (`~/.claude/sessions`).
+  The legacy profile names (`claude-read`, `claude-write`, `codex-read`, `codex-write`, `grok-read`, `grok-write`, `antigravity-read`, `antigravity-write`, `opencode-read`, `opencode-write`) are not recipients: send to the engine, with `--write` for the write one.
   An unknown or dead name fails and lists the valid ones.
   **Sessions are not woken by the queue** (the dispatcher runs only runners and profiles): after sending to one, also tell it `govern task show <id>` with SendMessage.
 - Your own mail: `govern task inbox` (open messages for you;
@@ -477,7 +487,7 @@ govern task send --to codex|claude|grok|antigravity|<runner>|<profile>|auto|owne
   If it is not found, `approve` fails (exit 1) and says where it looked; do not rephrase until it passes: ask the person.
   The approval records the session and message (`source`) in govern.json and the ledger.
   From a plain terminal, nothing is in a transcript to check, so the approval is recorded as typed by the OS user.
-  A Codex, Grok or Antigravity session is refused (govern cannot verify it; for Grok that includes any process whose parent chain is a grok process, for Antigravity any whose parent chain holds an agy process, known by its name, its executable, its command line or an `ANTIGRAVITY_*` variable): the person approves from their own terminal or a Claude session.
+  A Codex, Grok, Antigravity or OpenCode session is refused (govern cannot verify it; for Grok that includes any process whose parent chain is a grok process, for Antigravity any whose parent chain holds an agy process, known by its name, its executable, its command line or an `ANTIGRAVITY_*` variable, and for OpenCode likewise an opencode process or an `OPENCODE`, `OPENCODE_SESSION_ID` or `OPENCODE_TERMINAL` variable): the person approves from their own terminal or a Claude session.
   **How the parent chain is read.** On Linux from `/proc` (each parent's name and the names of its environment variables).
   Where there is no `/proc` (macOS, the BSDs) from `ps`, which shows each parent's name and command line but no other process's environment: there a Grok parent is known by its name, a conversation model runtime by its host script, and a Claude session through the session registry.
   Where neither can be read (ps missing or refused, as inside an agent's sandbox), govern cannot tell a person's terminal from an agent's shell, so the approval is refused rather than recorded as the OS user's.
@@ -505,7 +515,7 @@ govern approve ops/example review --by arc4d3 --note "arc4d3 reviewed the eviden
 govern delegate request '*' --to arc4d3 --revoke --quote "I revoke arc4d3's request gate delegation"
 ```
 
-- The owner's words are checked once, at delegation: in Claude, against the person's typed messages in that session; in a terminal, recording the OS user. Codex, Grok and Antigravity cannot create or revoke delegations.
+- The owner's words are checked once, at delegation: in Claude, against the person's typed messages in that session; in a terminal, recording the OS user. Codex, Grok, Antigravity and OpenCode cannot create or revoke delegations.
 - The recipient must be in the process's `people` and already own each named gate. `*` captures the gates they own at that moment. Delegations never cover `owner` gates, another process or policy votes.
 - Supplying `--quote` to approve keeps the existing quote verification.
   Quote-free approval requires decision evidence in `--note`; state and ledger retain the delegation's quote, source and timestamp, and status and brief display the authority and decision evidence.
@@ -524,7 +534,7 @@ accepting an imported lane's checks, and accepting an import itself.
 - **Freeze and unfreeze.** `govern freeze <slug> --quote "<the owner's own words>" [--continued-as TEXT]` stops the
   lane's work and makes it read-only; `govern unfreeze <slug> --quote "<the owner's own words>"` lifts it. Both verify
   the quote exactly as `govern approve` does (a terminal's OS user, or a message typed in this Claude Code session's
-  transcript; a Codex, Grok or Antigravity session is refused). `freeze` is refused, naming each one, while a job, a conversation
+  transcript; a Codex, Grok, Antigravity or OpenCode session is refused). `freeze` is refused, naming each one, while a job, a conversation
   turn or a queue task of the lane is running. Once frozen, every write to the lane's `govern.json` is refused except
   freeze's and unfreeze's own, every ledger entry but `freeze`, `unfreeze` and `export`, every job start, and every
   queued task (left open with a `held: lane frozen` line instead of failing); `brief`, `status` and `desk` keep
@@ -577,7 +587,7 @@ accepting an imported lane's checks, and accepting an import itself.
   2. Offload model work to Codex with `govern task send --to codex`, and wait on jobs in the background.
   3. Let auto-compaction shrink the rest. The dispatcher runs `govern tune` hourly, and it sets the compaction window.
 - One session covers one lane and one stage at a time. For another lane, run `govern done <slug>` and start a fresh session.
-- `govern work <slug> <stage> --open [--engine claude|codex|grok|antigravity]`, from a terminal, starts a fresh interactive session for one lane; the child gets none of the other engines' markers, so the segment it registers records its own engine.
+- `govern work <slug> <stage> --open [--engine claude|codex|grok|antigravity|opencode]`, from a terminal, starts a fresh interactive session for one lane; the child gets none of the other engines' markers, so the segment it registers records its own engine.
   It returns the child's exit status, 1 on a spawn error, or 128 plus the signal number when killed by a signal.
   Spawn errors and signals name the binary on stderr; the closing `done` ledger entry records `exitCode` and any `error` or `signal`.
 
@@ -632,8 +642,8 @@ govern reads these variables; the MANPAGE (`govern --help`) gives each one's def
 - Workspace: `GOVERN_REPO`;
   `GOVERN_CEILING`, a folder the search for a workspace above the working directory does not reach or pass, as git's `GIT_CEILING_DIRECTORIES`; and the path overrides listed under **The workspace** (`GOVERN_PROJECTS`, `GOVERN_QUEUE`, `GOVERN_PROCESSES`, `GOVERN_WORKFLOW`, `GOVERN_PROMPTS`, `GOVERN_TUNING_LOG`, `GOVERN_CAPABILITIES`, `GOVERN_RESOURCES`, `GOVERN_ALLOWANCES`, `GOVERN_STATE`, `GOVERN_PRICES`).
 - Sessions: `GOVERN_AS` (your queue name), `GOVERN_SESSIONS_DIR` (the Claude Code session registry), `GOVERN_CLAUDE_PROJECTS`, `GOVERN_CODEX_SESSIONS` and `GOVERN_GROK_SESSIONS` (where `govern usage` finds transcripts), `GOVERN_CLAUDE_SETTINGS` (the settings file `govern tune` writes), `GOVERN_GROK_HOME`.
-- Programs: `GOVERN_CODEX_BIN`, `GOVERN_CLAUDE_BIN`, `GOVERN_GROK_BIN`, `GOVERN_ANTIGRAVITY_BIN`, `GOVERN_PYTHON` (fills `{python}`). `GOVERN_BIN` (an absolute path) is the govern that `task install-service` and `slack install` write into units, instead of this copy's `bin/govern`.
-- Limits and models: `GOVERN_CTX_WARN` (the context warning), `GOVERN_TARGET_CTX` (what `govern tune` aims at), `GOVERN_MAX_INLINE` (file text `govern ask` inlines), `GOVERN_QUEUE_MAX_INLINE` (file text a queued message inlines), `GOVERN_QUEUE_TIMEOUT_SEC` (one dispatched run; default 900 s), which a message's `--timeout` replaces for that run; the holderless-claim bound is twice the run's limit, at least 3600 s, `GOVERN_QUEUE_REPAIR` (`0` turns the envelope repair off) and `GOVERN_QUEUE_REPAIR_EFFORT` (Codex effort for it, default `low`), `GOVERN_QUEUE_CLAUDE_MODEL`, `GOVERN_QUEUE_CODEX_EFFORT`, `GOVERN_QUEUE_GROK_MODEL`, `GOVERN_GROK_MAX_TURNS`, `GOVERN_QUEUE_ANTIGRAVITY_MODEL`, `GOVERN_CAPS_CHECK_MODEL`, `GOVERN_GROK_CHECK_MODEL`, `GOVERN_ANTIGRAVITY_CHECK_MODEL`, `GOVERN_JEV_MODEL`, `GOVERN_TYPESAFE_URL`.
+- Programs: `GOVERN_CODEX_BIN`, `GOVERN_CLAUDE_BIN`, `GOVERN_GROK_BIN`, `GOVERN_ANTIGRAVITY_BIN`, `GOVERN_OPENCODE_BIN`, `GOVERN_PYTHON` (fills `{python}`). `GOVERN_BIN` (an absolute path) is the govern that `task install-service` and `slack install` write into units, instead of this copy's `bin/govern`.
+- Limits and models: `GOVERN_CTX_WARN` (the context warning), `GOVERN_TARGET_CTX` (what `govern tune` aims at), `GOVERN_MAX_INLINE` (file text `govern ask` inlines), `GOVERN_QUEUE_MAX_INLINE` (file text a queued message inlines), `GOVERN_QUEUE_TIMEOUT_SEC` (one dispatched run; default 900 s), which a message's `--timeout` replaces for that run; the holderless-claim bound is twice the run's limit, at least 3600 s, `GOVERN_QUEUE_REPAIR` (`0` turns the envelope repair off) and `GOVERN_QUEUE_REPAIR_EFFORT` (Codex effort for it, default `low`), `GOVERN_QUEUE_CLAUDE_MODEL`, `GOVERN_QUEUE_CODEX_EFFORT`, `GOVERN_QUEUE_GROK_MODEL`, `GOVERN_GROK_MAX_TURNS`, `GOVERN_QUEUE_ANTIGRAVITY_MODEL`, `GOVERN_QUEUE_OPENCODE_MODEL`, `GOVERN_CAPS_CHECK_MODEL`, `GOVERN_GROK_CHECK_MODEL`, `GOVERN_ANTIGRAVITY_CHECK_MODEL`, `GOVERN_OPENCODE_CHECK_MODEL`, `GOVERN_JEV_MODEL`, `GOVERN_TYPESAFE_URL`.
 - The webhook (extension business): `GOVERN_WEBHOOK_TOKEN`, the bearer token `govern event-listen` requires.
 - Slack (extension slack): `GOVERN_SLACK_API`, the Slack Web API base `govern slack notify` calls (default https://slack.com/api).
   The Squad Lead: `GOVERN_LEAD_PROGRESS_AFTER_MS`, how long a turn runs before its status message (default 10000), `GOVERN_LEAD_PROGRESS_EVERY_MS`, how often it is updated (default 10000), and `GOVERN_LEAD_CLOCK_EVERY_MS`, how often a status shown as a plan is edited for its clock alone while its steps stay the same (default 60000); its adapter sets `GOVERN_LEAD_SESSION`, `GOVERN_LEAD_RUN`, `GOVERN_LEAD_CHANNEL` and `GOVERN_LEAD_THREAD` for its approval tool.

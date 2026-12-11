@@ -251,7 +251,7 @@ test("antigravity-read and antigravity-write are built in, listed with their sea
   const e = env();
   const list = govern(e, ["caps"]).out;
   assert.match(list, /^  antigravity-read\s+antigravity read\s.*check: not run.*not fully sealed \(GEMINI\.md, AGENTS\.md/m);
-  assert.match(list, /^  edit\s+write\s+claude, codex, grok, antigravity\s/m);
+  assert.match(list, /^  edit\s+write\s+claude, codex, grok, antigravity, opencode\s/m);
   const w = govern(e, ["caps", "antigravity-write"]).out;
   assert.match(w, /^antigravity: gate: read read_file,list_dir,grep_search,find_by_name,finish · write in the task's folder write_file,edit_file · deny command\(\*\) mcp\(\*\) read_url\(\*\) execute_url\(\*\) · private HOME/m);
   assert.match(govern(e, ["caps", "antigravity-read"]).out, /deny command\(\*\) mcp\(\*\) read_url\(\*\) execute_url\(\*\) write_file\(\*\)/);
@@ -308,7 +308,7 @@ test("work and done take --engine antigravity, detected from its shell markers; 
   assert.equal(w.code, 0, w.err);
   const seg = jsonl(join(e.projects, "film", "govern", "ledger.jsonl")).filter((x) => x.kind === "work").pop();
   assert.deepEqual([seg.engine, seg.session], ["antigravity", "conv-1"]);
-  assert.match(govern(e, ["work", "film", "plan", "--engine", "gemini"]).err, /--engine must be claude, codex, grok or antigravity/);
+  assert.match(govern(e, ["work", "film", "plan", "--engine", "gemini"]).err, /--engine must be claude, codex, grok, antigravity or opencode/);
   const log = join(e.root, "open.log"), bin = write(join(e.root, "agy-open.sh"), `#!/bin/sh\nprintf '%s\\n' "$@" > ${log}\nenv | grep -c '^ANTIGRAVITY_' >> ${log}\n`);
   chmodSync(bin, 0o755);
   const o = govern(e, ["work", "film", "plan", "--open", "--engine", "antigravity"], { GOVERN_ANTIGRAVITY_BIN: bin, ANTIGRAVITY_AGENT: "1" });

@@ -13,7 +13,7 @@ import { clip, fail, GovernError, usage } from "./util.ts";
 import { config, findRepo, inRepo, FOLDER_OVERRIDES, CONFIG_FILE } from "./workspace.ts";
 import { processes } from "./process.ts";
 import { registry, checkProblem, extraDir, readCheck, checkState, profileHash } from "./caps.ts";
-import { QUEUE, antigravityEnv } from "./queue.ts";
+import { QUEUE, antigravityEnv, opencodeEnv, opencodeRefusal } from "./queue.ts";
 import { classify, unitProperties } from "./services.ts";
 import { enabledNames, loadExtension } from "./ext.ts";
 
@@ -37,7 +37,7 @@ export type Action =
 /** `fix` says in words what to do; `command`, when there is one, is the exact shell command to run (what the page copies). */
 export interface Finding { id: string; group: Group; status: Status; actor: Actor; evidence: string; fix?: string; command?: string; action?: Action }
 
-export type Engine = "claude" | "codex" | "grok" | "antigravity";
+export type Engine = "claude" | "codex" | "grok" | "antigravity" | "opencode";
 export interface BoxCheck { name: string; argv: [string, ...string[]]; timeoutSec?: number; actor?: Actor }
 export interface BoxWorkspace { path: string; name?: string; units?: string[]; slack?: boolean; images?: string[]; checks?: BoxCheck[] }
 export interface Box {
@@ -56,7 +56,7 @@ export const defaultBoxFile = (): string => join(homedir(), ".config", "govern",
 const DEFAULT_ENGINES: Engine[] = ["claude", "codex"];
 /** Engines checked as well when the manifest names none, but never required: a missing one is a skip, not a failure (as
  *  `--to auto` takes grok only where its binary resolves, lib/tune.ts). A manifest that names its engines checks just those. */
-const OPTIONAL_ENGINES: Engine[] = ["grok", "antigravity"];
+const OPTIONAL_ENGINES: Engine[] = ["grok", "antigravity", "opencode"];
 const CHECK_TIMEOUT_SEC = 120, PROBE_MS = 15_000, STABLE_MS = 60_000;
 
 const semver1: Shape<string> = (v, p) => { const s = str(v, p); if (!/^1\.\d+\.\d+$/.test(s)) reject(p, `must be a 1.x.y version (this govern reads box manifest ${BOX_SCHEMA})`); return s; };
@@ -65,7 +65,7 @@ const version: Shape<string> = (v, p) => { const s = str(v, p); if (!/^\d+\.\d+\
 const actor = literal<Actor>("agent", "operator");
 const BOX = obj({ schema: semver1 }, {
   govern: obj({ version }),
-  engines: arr(literal<Engine>("claude", "codex", "grok", "antigravity")),
+  engines: arr(literal<Engine>("claude", "codex", "grok", "antigravity", "opencode")),
   supervisor: literal("systemd-user", "none"),
   workspaces: arr(obj({ path: name }, {
     name, units: arr(unit), slack: bool, images: arr(name),
@@ -158,8 +158,9 @@ const INSTALL: Record<Engine, Remedy> = {
   codex: { fix: "Install the Codex CLI (jumpserver: playbooks/ai-cli.yml does it on fleet hosts).", command: "npm install -g @openai/codex" },
   grok: { fix: "Install the grok CLI and put it on PATH, or set GOVERN_GROK_BIN." },
   antigravity: { fix: "Install the Antigravity CLI (agy) and put it on PATH, or set GOVERN_ANTIGRAVITY_BIN." },
+  opencode: { fix: "Install OpenCode (its installer puts it in ~/.opencode/bin and adds that to the shell's PATH only): put it on the PATH govern runs with, or set GOVERN_OPENCODE_BIN." },
 };
-const binOf = (e: Engine): string => ({ claude: process.env.GOVERN_CLAUDE_BIN, codex: process.env.GOVERN_CODEX_BIN, grok: process.env.GOVERN_GROK_BIN, antigravity: process.env.GOVERN_ANTIGRAVITY_BIN })[e]
+const binOf = (e: Engine): string => ({ claude: process.env.GOVERN_CLAUDE_BIN, codex: process.env.GOVERN_CODEX_BIN, grok: process.env.GOVERN_GROK_BIN, antigravity: process.env.GOVERN_ANTIGRAVITY_BIN, opencode: process.env.GOVERN_OPENCODE_BIN })[e]
   ?? (e === "antigravity" ? "agy" : e);
 
 /** claude auth status prints a JSON object with a boolean loggedIn; anything else is not evidence of a login. */
@@ -201,6 +202,22 @@ function engineGroup(box: Box): Finding[] {
         out.push(finding("engines", id, "fail", "signed in, but not where a sealed run looks: with a private HOME agy finds no login (it reads it from the desktop keyring; is the session bus running?)",
           { actor: "operator", fix: `Run doctor in ${userInfo().username}'s desktop session, or sign agy in where its keyring is reachable without HOME.` }));
       else out.push(finding("engines", id, ok ? "ok" : "fail", ok ? `signed in${how ? ` (${how})` : ""}` : `not signed in: ${l.error ?? `login --status exited ${l.code}`}`, fix));
+      continue;
+    }
+    if (e === "opencode") {
+      // opencode auth list prints one line per stored integration ("OpenCode  <workspace>  stored"), or "No authenticated integrations".
+      // It is asked as a sealed run asks (lib/queue.ts runOpencode): --standalone, with govern's private config folder; the login
+      // lives in OpenCode's database under the user's HOME, which the seal keeps. Only the integration names are reported.
+      const cfg = mkdtempSync(join(tmpdir(), "govern-doctor-opencode-"));
+      let l: Ran;
+      try { l = runProgram(bin, ["auth", "list", "--standalone"], { env: opencodeEnv(cfg) }); } finally { rmSync(cfg, { recursive: true, force: true }); }
+      const rows = l.out.split("\n").map((x) => x.trim()).filter((x) => x && !/^no authenticated integrations/i.test(x));
+      const ok = !l.error && l.code === 0 && rows.length > 0, names = [...new Set(rows.map((x) => clip(x.split(/\s{2,}/)[0] ?? "", 40)))];
+      out.push(finding("engines", id, ok ? "ok" : "fail", ok ? `signed in: ${names.join(", ")}` : `not signed in: ${l.error ?? (l.code === 0 ? "no integration is stored (OpenCode's free models only)" : `auth list exited ${l.code}`)}`,
+        { actor: "operator", fix: `Sign OpenCode in as ${userInfo().username} to the provider its profiles use (OpenCode Zen by default; paid models need credits).`, command: "opencode auth login" }));
+      const refused = opencodeRefusal();
+      out.push(refused ? finding("engines", "engines:opencode:system-config", "fail", refused, { actor: "operator", fix: "Remove the machine-wide OpenCode config, or keep queue tasks off opencode." })
+        : finding("engines", "engines:opencode:system-config", "ok", "no machine-wide OpenCode config: govern's permission rules are the last word"));
       continue;
     }
     if (e === "claude") {

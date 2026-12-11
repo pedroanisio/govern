@@ -38,6 +38,11 @@ export const GROK_MARKERS = ["GROK_AGENT", "GROK_SESSION_ID"];
  *  command line (a live chain held agy itself, named "agy"; an earlier probe saw a PID namespace whose PID 1 was agy named "exe"). */
 export const ANTIGRAVITY_MARKERS = ["ANTIGRAVITY_AGENT", "ANTIGRAVITY_CONVERSATION_ID", "ANTIGRAVITY_TRAJECTORY_ID"];
 
+/** Variables an OpenCode shell sets, observed in a live opencode 2.5.1 shell (`env` run through its shell tool, 2026-12-11): OPENCODE=1,
+ *  OPENCODE_SESSION_ID and OPENCODE_TERMINAL=1 (it also sets AGENT=1, too generic a name to count on). A shell that removed them is
+ *  still known by an opencode process among its parents. */
+export const OPENCODE_MARKERS = ["OPENCODE", "OPENCODE_SESSION_ID", "OPENCODE_TERMINAL"];
+
 /** Variables Claude Code sets in its shells (seen in a live session, 2026-10-14). Any one of them means "inside a session". */
 export const CLAUDE_MARKERS = ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT"];
 
@@ -149,6 +154,17 @@ const named = (re: RegExp, markers: readonly string[]) => (name: string, env: st
   const m = env.find((k) => markers.includes(k));
   return re.test(name) ? `is ${name}` : m ? `has ${m} in its environment` : undefined;
 };
+/** An opencode process among the ancestors: one named opencode, one whose executable (or, from ps, whose command) is opencode, or
+ *  one whose environ carries an OpenCode marker. */
+export const opencodeAncestor = (a: Ancestry = ancestry()) => {
+  for (const pid of a.chain) {
+    const name = a.read.comm(pid)?.trim() ?? "", exe = a.read.exe?.(pid) ?? "", cmd = (a.read.command(pid) ?? "").trim().split(/\s+/)[0] ?? "";
+    const marker = markersOf(a.read, pid).find((k) => OPENCODE_MARKERS.includes(k));
+    const why = name === "opencode" ? "is opencode" : basename(exe) === "opencode" ? `runs ${exe}` : basename(cmd) === "opencode" ? `runs ${cmd}` : marker ? `has ${marker} in its environment` : undefined;
+    if (why) return `a parent process (pid ${pid}) ${why}`;
+  }
+  return undefined;
+};
 /** An agy process among the ancestors: one named agy, one whose executable (or, from ps, whose command) is agy, or one whose environ
  *  carries an Antigravity marker. */
 export const antigravityAncestor = (a: Ancestry = ancestry()) => {
@@ -181,6 +197,9 @@ export function origin(o: { env?: NodeJS.ProcessEnv; dir?: string; chain?: () =>
     "ask the person to approve from their own terminal or a Claude session", 1);
   const agy = ANTIGRAVITY_MARKERS.find((k) => env[k]) ? `${ANTIGRAVITY_MARKERS.find((k) => env[k])} is set` : antigravityAncestor(a);
   if (agy) fail(`an approval from an Antigravity session cannot be verified (${agy}, and govern does not read agy's conversation store as a record of the person's words): ` +
+    "ask the person to approve from their own terminal or a Claude session", 1);
+  const oc = OPENCODE_MARKERS.find((k) => env[k]) ? `${OPENCODE_MARKERS.find((k) => env[k])} is set` : opencodeAncestor(a);
+  if (oc) fail(`an approval from an OpenCode session cannot be verified (${oc}, and govern does not read OpenCode's database as a record of the person's words): ` +
     "ask the person to approve from their own terminal or a Claude session", 1);
   const codex = CODEX_MARKERS.find((k) => env[k]);
   if (codex) fail(`an approval from a Codex session cannot be verified (${codex} is set, and Codex has no transcript format govern can rely on): ` +

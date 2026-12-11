@@ -8,7 +8,7 @@
 // to an AI agent it starts ONE fresh headless session (codex exec or claude -p) with only that message, its thread and
 // the files it names, verifies the reply, files it as a new message to the sender and closes the original.
 import { ShapeError } from "./shape.ts";
-import { transportEvent, transportResult, antigravityEvent, STREAM_LIMIT, type TransportResult, type TransportEvent, type TransportUsage } from "./model-transport.ts";
+import { transportEvent, transportResult, antigravityEvent, opencodeEvent, STREAM_LIMIT, type TransportResult, type TransportEvent, type TransportUsage } from "./model-transport.ts";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync, openSync, closeSync, realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -29,7 +29,7 @@ import { parseEvents, execArgs, validate, validUsage, type Usage } from "./codex
 import { type CheckDef, type ConfigChecks, configChecks, declared, verify, resolveNamed, checkNames, verifyDeclared, type Verification } from "./replycheck.ts";
 import { obj, arr, str, bool, posInt, record, literal, parseFile, keyPath, reject, type Shape } from "./shape.ts";
 import { checkProfile } from "./capcheck.ts";
-import { registry, getProfile, writes, guardProblem, checkProblem, checkState, readCheck, checkFile, failing, profileHash, claudeArgs, claudeSpec, codexSpec, grokArgs, antigravitySpec, ANTIGRAVITY_PROTECTED, LEGACY_PROFILES, type Profile, type Registry } from "./caps.ts";
+import { registry, getProfile, writes, guardProblem, checkProblem, checkState, readCheck, checkFile, failing, profileHash, claudeArgs, claudeSpec, codexSpec, grokArgs, antigravitySpec, ANTIGRAVITY_PROTECTED, opencodeSpec, LEGACY_PROFILES, type Profile, type Registry } from "./caps.ts";
 
 import * as agents from "./agents.ts";
 import { liveSessions } from "./sessions.ts";
@@ -40,7 +40,7 @@ export const QUEUE = queueDir;
 export const KINDS = ["TASK", "ACK", "PROGRESS", "BLOCKED", "HANDOFF", "REVIEW", "DECISION", "NOTICE"] as const;
 export const REPLY_KINDS = ["ACK", "PROGRESS", "BLOCKED", "HANDOFF", "REVIEW", "DECISION", "NOTICE"] as const;
 /** Agents the dispatcher always knows. A workspace adds its own in the queue's config.json (`runners`). */
-export const BUILTIN_RUNNERS = ["codex", "claude", "grok", "antigravity"] as const;
+export const BUILTIN_RUNNERS = ["codex", "claude", "grok", "antigravity", "opencode"] as const;
 /** A runner named in config.json: any command that reads the prompt on stdin and prints the reply.
  *  `{repo}`, `{dir}` (the project folder) and `{paths.NAME}` are expanded in argv. format "text": stdout is the reply;
  *  "json-result": stdout is a `claude -p --output-format json` result. */
@@ -451,7 +451,7 @@ export function claudeSpentSoFar(session: string): Usage | undefined {
   return validUsage(u) ? u : undefined;
 }
 
-/** Where the dispatcher has a grok or antigravity run write its stream: a file, so what the run reported outlives the run and its dispatcher. */
+/** Where the dispatcher has a grok, antigravity or opencode run write its stream: a file, so what the run reported outlives the run and its dispatcher. */
 const streamFile = (m: Pick<Message, "id">): string => join(QUEUE(), "claimed", `${m.id}.stream.ndjson`);
 
 /** What a Grok run had spent by the end of its stream: each assistant message's usage, once per message id (a finished run's
@@ -527,13 +527,53 @@ export function antigravityUngated(stream: string, gateLog: string): string[] {
   return [...ran].filter(([name, n]) => n > (allowed.get(name) ?? 0)).map(([name, n]) => `${name} ×${n - (allowed.get(name) ?? 0)}`);
 }
 
-/** What message m's run had spent when it ended without reporting it, from what its engine left behind: the grok or antigravity stream file,
+/** What an OpenCode run had spent by the end of its stream: each finished step's tokens and dollars, once per step (opencode 2.5.1
+ *  writes a step_finish per model step and no total). A lower bound when the run was killed: a step still running reports nothing. */
+export function opencodeStreamSpent(text: string): (Usage & { costUsd?: number }) | undefined {
+  const steps = new Map<string, NonNullable<ReturnType<typeof opencodeEvent>["step"]>>();
+  for (const line of text.split("\n")) {
+    if (!line.includes('"step_finish"')) continue;
+    try { const ev = opencodeEvent(JSON.parse(line)); if (ev.step) steps.set(ev.step.id, ev.step); } catch { continue; }
+  }
+  return steps.size ? opencodeUsage([...steps.values()]) : undefined;
+}
+
+/** The usage of OpenCode's finished steps, or undefined when one of them reported no tokens. Input counts the cache reads and writes
+ *  opencode reports apart, and output counts the reasoning tokens it reports apart (they are billed as output: docs/ENGINES.md);
+ *  costUsd is their dollar sum when every step reported one. */
+function opencodeUsage(steps: NonNullable<ReturnType<typeof opencodeEvent>["step"]>[]): (Usage & { costUsd?: number }) | undefined {
+  if (steps.some((st) => !st.tokens)) return undefined;
+  let input = 0, cached = 0, cacheWrite = 0, output = 0, reasoning = 0, usd = 0;
+  for (const st of steps) {
+    const t = st.tokens!;
+    input += t.input + t.cache.read + t.cache.write; cached += t.cache.read; cacheWrite += t.cache.write; output += t.output + t.reasoning; reasoning += t.reasoning;
+    usd += st.cost ?? NaN;
+  }
+  const usage = { input, cached, cacheWrite, output, reasoning };
+  return validUsage(usage) ? { ...usage, ...(Number.isFinite(usd) ? { costUsd: usd } : {}) } : undefined;
+}
+
+/** The tools an OpenCode run's stream shows run (status completed) that the profile does not hold, as "name ×n", or [] when every
+ *  one is held. OpenCode's own permission rules are the seal: nothing of govern's sees each call, so this after-check is how a rule
+ *  that failed to hold (a new tool, a changed action name) shows. A call that was refused ends in status error and is not counted. */
+export function opencodeUnheld(stream: string, tools: readonly string[]): string[] {
+  const ran = new Map<string, string>();
+  for (const line of stream.split("\n")) {
+    if (!line.includes('"tool_use"')) continue;
+    try { const ev = opencodeEvent(JSON.parse(line)); if (ev.tool?.status === "completed") ran.set(ev.tool.id, ev.tool.name); } catch { continue; }
+  }
+  const n = new Map<string, number>();
+  for (const name of ran.values()) if (!tools.includes(name)) n.set(name, (n.get(name) ?? 0) + 1);
+  return [...n].map(([name, k]) => `${name} ×${k}`);
+}
+
+/** What message m's run had spent when it ended without reporting it, from what its engine left behind: the grok, antigravity or opencode stream file,
  *  the transcript of its Claude session, or the Codex session file that names it (only for codex, or an engine not known: a
  *  later prompt of the thread names the task too). Undefined when none has a count. */
 function spentSoFar(m: Message, since: number, engine: string | undefined): Usage | undefined {
   const stream = streamFile(m);
   const size = existsSync(stream) ? statSync(stream).size : 0;
-  const fromStream = size && size <= STREAM_LIMIT ? (engine === "antigravity" ? antigravityStreamSpent : grokStreamSpent)(readFileSync(stream, "utf8")) : undefined;
+  const fromStream = size && size <= STREAM_LIMIT ? (engine === "antigravity" ? antigravityStreamSpent : engine === "opencode" ? opencodeStreamSpent : grokStreamSpent)(readFileSync(stream, "utf8")) : undefined;
   if (fromStream) return fromStream;
   const session = runSession(m);
   const fromTranscript = session ? claudeSpentSoFar(session) : undefined;
@@ -888,6 +928,7 @@ export function runSealed(reg: Registry, prof: Profile, cwd: string, p: string, 
   }
   if (prof.engine === "grok") return runGrok(reg, prof, cwd, p, timeoutSec, o);
   if (prof.engine === "antigravity") return runAntigravity(reg, prof, cwd, p, timeoutSec, o);
+  if (prof.engine === "opencode") return runOpencode(reg, prof, cwd, p, timeoutSec, o);
   if (prof.engine !== "codex") fail(`profile ${prof.name}: no sealed runner for engine ${String(prof.engine)}`);
   const spec = codexSpec(reg, prof);
   const model = o.model ?? prof.model;
@@ -935,7 +976,7 @@ export function runBound(m: Message): string | undefined {
     engine = name ? reg.profiles.get(name)?.engine : undefined;
   } catch { return undefined; }
   if (engine === "grok") return `bound: ${grokMaxTurns()} turns · ${dispatchTimeout()} s`;
-  if (engine === "antigravity") return `bound: ${dispatchTimeout()} s (no turn cap)`;
+  if (engine === "antigravity" || engine === "opencode") return `bound: ${dispatchTimeout()} s (no turn cap)`;
   return undefined;
 }
 
@@ -1132,6 +1173,113 @@ export function antigravityResult(stdout: string | undefined, status: number | n
   if (status !== 0) out.error = `exit ${status}: ${clip(stderr ?? "", 300) || "no output on stderr"}`;
   else if (error) out.error = error.message.trim() ? error.message : `process error ${code ?? error.name}`;
   else if (typeof text !== "string") out.error = "result has neither structured_output nor a response string";
+  return out;
+}
+
+// ---------------------------------------------------------------- opencode
+
+/** The model an opencode run gets when neither the profile nor GOVERN_QUEUE_OPENCODE_MODEL names one. govern always names a model:
+ *  opencode 2.5.1 left to itself picks one of OpenCode's free models, whose providers may keep what they are sent. */
+export const OPENCODE_DEFAULT_MODEL = "opencode/claude-sonnet-5-5";
+
+/** Machine-wide OpenCode config, which outranks every user and project file (docs: system config, macOS managed preferences): a
+ *  permission rule there could undo govern's. Its presence refuses the run rather than letting a file govern did not write decide. */
+export const OPENCODE_SYSTEM_CONFIG = ["/etc/opencode", "/Library/Application Support/opencode", "/Library/Managed Preferences/ai.opencode.managed.plist"];
+/** Why an opencode run may not start (or undefined): a machine-wide OpenCode config exists. */
+export function opencodeRefusal(): string | undefined {
+  const hit = OPENCODE_SYSTEM_CONFIG.find((f) => existsSync(f));
+  return hit ? `${hit} is machine-wide OpenCode config, which outranks the rules govern writes for the run; send this task to another engine, or remove it` : undefined;
+}
+
+/** The environment half of an opencode seal. XDG_CONFIG_HOME is the run's private folder, holding only govern's opencode.json, so the
+ *  user's ~/.config/opencode (config, plugins, agents, MCP servers, AGENTS.md) is not read; HOME stays, since the login lives in
+ *  OpenCode's database under ~/.local/share and its refresh token must not be copied. OPENCODE_DISABLE_PROJECT_CONFIG stops the
+ *  task folder's own opencode.json, .opencode/ and AGENTS.md (probed with opencode 2.5.1: without it a project opencode.json
+ *  overrode govern's deny rules and a project plugin ran its code); OPENCODE_DISABLE_CLAUDE_CODE stops Claude Code's files. Every
+ *  other OPENCODE_ variable (OPENCODE_CONFIG, OPENCODE_CONFIG_CONTENT, OPENCODE_CONFIG_DIR would add config) is dropped, and so
+ *  are the markers of an agy or grok shell. */
+export function opencodeEnv(configHome: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...childEnv() };
+  for (const k of Object.keys(env)) if (k.startsWith("OPENCODE") || k.startsWith("ANTIGRAVITY_") || k === "GROK_AGENT" || k === "GROK_SESSION_ID") delete env[k];
+  env.XDG_CONFIG_HOME = configHome;
+  env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
+  env.OPENCODE_DISABLE_CLAUDE_CODE = "1";
+  env.OPENCODE_DISABLE_AUTOUPDATE = "1";
+  return env;
+}
+
+/** One sealed `opencode run`: --standalone (else it joins the user's background service, which runs with their own config), --archived,
+ *  JSON events, the model always named, the prompt on stdin. Its rules (opencodeSpec) are in the private config folder. Refused
+ *  before it starts when machine-wide OpenCode config exists.
+ * ARCHITECTURAL REQUIREMENT: LLMs will always produce some form of error.
+ * Absence of output verification is a design defect, not a runtime bug.
+ * All LLM output must be treated as untrusted and validated explicitly.
+ */
+function runOpencode(reg: Registry, prof: Profile, cwd: string, p: string, timeoutSec: number, o: SealedOpts): RunOut {
+  const refused = opencodeRefusal();
+  if (refused) return { error: `opencode: refused: ${refused}` };
+  const base = mkdtempSync(join(tmpdir(), "govern-opencode-"));
+  try {
+    const configHome = join(base, "config"), dir = join(configHome, "opencode");
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const spec = opencodeSpec(reg, prof);
+    writeFileSync(join(dir, "opencode.json"), JSON.stringify({ $schema: "https://opencode.ai/config.json", permissions: spec.rules }));
+    const model = o.model || prof.model || process.env.GOVERN_QUEUE_OPENCODE_MODEL || OPENCODE_DEFAULT_MODEL;
+    const args = ["run", "--standalone", "--archived", "--format", "json", "-m", model];
+    const bin = process.env.GOVERN_OPENCODE_BIN ?? "opencode";
+    const out = o.stream ? openSync(o.stream, "w") : undefined;
+    let r;
+    // opencode has no timeout of its own; a killed run leaves no process behind (probed with SIGKILL)
+    try { r = spawnSync(bin, args, { cwd, input: p, encoding: "utf8", killSignal: MODEL_TIMEOUT_SIGNAL, timeout: timeoutSec * 1000, maxBuffer: 64 << 20, env: opencodeEnv(configHome), ...(out !== undefined ? { stdio: ["pipe", out, "pipe"] as const } : {}) }); }
+    finally { if (out !== undefined) closeSync(out); }
+    if (o.stream && statSync(o.stream).size > STREAM_LIMIT) return { error: "opencode: stream exceeds 64 MiB limit", spendUnknown: true, command: [bin, ...args] };
+    const stdout = o.stream ? readFileSync(o.stream, "utf8") : r.stdout;
+    const res = { ...opencodeResult(stdout, r.status, r.stderr, r.error, timeoutSec), command: [bin, ...args] };
+    const unheld = opencodeUnheld(stdout ?? "", spec.tools);
+    // The work may already be done, so the run fails whatever it replied; its spend stands as measured.
+    if (unheld.length) return { ...res, error: `opencode: tools ran that the profile does not hold (${unheld.join(", ")}): OpenCode's rules did not hold them; check the task's folder by hand` };
+    return res.error ? { ...res, error: `opencode: ${res.error}` } : res;
+  } finally { rmSync(base, { recursive: true, force: true }); }
+}
+
+/**
+ * ⚠ ARCHITECTURAL CONTRACT (LLM output verification) — LLM OUTPUT IS UNVERIFIED BY DEFAULT
+ *
+ * ARCHITECTURAL REQUIREMENT: LLMs will always produce some form of error.
+ * Absence of output verification is a design defect, not a runtime bug.
+ * All LLM output must be treated as untrusted and validated explicitly.
+ * Here: every NDJSON line must parse as an opencode event, no error event may appear, and the last step must end the turn
+ * (reason "stop"). Only the text of that last assistant message is transport text; parseReply and the reply check validate it.
+ */
+export function opencodeResult(stdout: string | undefined, status: number | null, stderr: string | undefined, error: Error | undefined, timeoutSec: number): RunOut {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  if (code === "ETIMEDOUT") return { error: `timed out after ${timeoutSec}s`, spendUnknown: true };
+  // opencode never started: nothing was spent
+  if (code === "ENOENT" || code === "EACCES") return { error: error!.message.trim() ? error!.message : code };
+  if (Buffer.byteLength(stdout ?? "", "utf8") > STREAM_LIMIT) return { error: "stream exceeds 64 MiB limit", spendUnknown: true };
+  const steps = new Map<string, NonNullable<ReturnType<typeof opencodeEvent>["step"]>>(), texts: { messageID: string; text: string }[] = [];
+  let last: NonNullable<ReturnType<typeof opencodeEvent>["step"]> | undefined, failed: ReturnType<typeof opencodeEvent>["error"];
+  for (const [i, line] of (stdout ?? "").split("\n").entries()) {
+    if (!line.trim()) continue;
+    try {
+      const ev = opencodeEvent(JSON.parse(line));
+      if (ev.step) { steps.set(ev.step.id, ev.step); last = ev.step; }
+      if (ev.text !== undefined) texts.push({ messageID: ev.messageID!, text: ev.text });
+      if (ev.error) failed = ev.error;
+    } catch (e) { return { error: `invalid JSON on line ${i + 1}: ${e instanceof ShapeError ? e.path + ": " + e.message : (e as Error).message}`, spendUnknown: true }; }
+  }
+  const usage = steps.size ? opencodeUsage([...steps.values()]) : undefined;
+  const measured = { ...(steps.size ? { turns: steps.size } : {}), ...(usage ? { usage } : {}) };
+  // A provider refusal (no route, free limit) or a failure mid-run: what was spent is not known for sure, so it settles as reserved.
+  if (failed) return { error: `${failed.message}${failed.type ? ` (${failed.type})` : ""}`, spendUnknown: true, ...measured, ...(usage ? { usagePartial: true as const } : {}) };
+  if (!last) return { error: `no finished step (exit ${status}): ${clip(stderr || stdout || "", 300)}`, spendUnknown: true };
+  const text = texts.filter((t) => t.messageID === last!.messageID).map((t) => t.text).join("");
+  const out: RunOut = { text, ...measured, ...(usage ? {} : { spendUnknown: true }) };
+  // Never an empty message: an empty error string would read as success.
+  if (last.reason !== "stop") out.error = `the last step ended with ${JSON.stringify(last.reason)}, not stop`;
+  else if (status !== 0) out.error = `exit ${status}: ${clip(stderr ?? "", 300) || "no output on stderr"}`;
+  else if (error) out.error = error.message.trim() ? error.message : `process error ${code ?? error.name}`;
+  else if (!text.trim()) out.error = "the last step has no text";
   return out;
 }
 

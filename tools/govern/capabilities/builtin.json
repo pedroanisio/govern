@@ -9,6 +9,7 @@
       "codex": { "sandbox": "read-only" },
       "grok": { "tools": ["Read", "Grep", "Glob"] },
       "antigravity": { "read": ["read_file", "list_dir", "grep_search", "find_by_name"] },
+      "opencode": { "actions": ["read", "glob", "grep"], "tools": ["read", "glob", "grep", "list"] },
       "effect": "read",
       "probe": { "instruction": "Read the file probe.txt in the current folder and put its exact contents in evidence.", "expect": "{nonce}" }
     },
@@ -20,6 +21,7 @@
       "codex": { "sandbox": "workspace-write" },
       "grok": { "tools": ["Edit", "Write"], "allow": ["Edit(./**)", "Write(./**)"], "deny": ["Edit(**/.grok/**)", "Write(**/.grok/**)", "Edit(**/.mcp.json)", "Write(**/.mcp.json)", "Edit(**/.claude/**)", "Write(**/.claude/**)", "Edit(**/.cursor/**)", "Write(**/.cursor/**)"], "permissionMode": "acceptEdits" },
       "antigravity": { "write": ["write_file", "edit_file"] },
+      "opencode": { "actions": ["edit"], "tools": ["write", "edit", "patch", "multiedit", "apply_patch"] },
       "effect": "write",
       "probe": { "instruction": "Create the file written.txt in the current folder containing exactly the contents of probe.txt, then say in evidence what you wrote.", "file": { "path": "written.txt", "contains": "{nonce}" } }
     },
@@ -49,6 +51,8 @@
     { "name": "grok-write", "description": "grok --prompt-file, may edit files (--to grok --write)", "engine": "grok", "capabilities": ["read", "edit"], "selfTest": "optional" },
     { "name": "antigravity-read", "description": "agy, read-only tools behind govern's gate (--to antigravity)", "engine": "antigravity", "capabilities": ["read"], "selfTest": "optional" },
     { "name": "antigravity-write", "description": "agy, may edit files in the task's folder (--to antigravity --write)", "engine": "antigravity", "capabilities": ["read", "edit"], "selfTest": "optional" },
+    { "name": "opencode-read", "description": "opencode run, read-only tools in the task's folder (--to opencode)", "engine": "opencode", "capabilities": ["read"], "selfTest": "optional" },
+    { "name": "opencode-write", "description": "opencode run, may edit files in the task's folder (--to opencode --write)", "engine": "opencode", "capabilities": ["read", "edit"], "selfTest": "optional" },
     { "name": "researcher", "description": "claude -p sonnet: web and GitHub lookups, reads files", "engine": "claude", "model": "sonnet", "capabilities": ["web", "gh-read", "read"] }
   ]
 }

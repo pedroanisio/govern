@@ -121,12 +121,13 @@ function resolves(bin: string): boolean {
   return bin.includes("/") ? ok(bin) : (process.env.PATH ?? "").split(":").filter(Boolean).some((d) => ok(join(d, bin)));
 }
 
-type Runner = "codex" | "claude" | "grok" | "antigravity";
-/** The runners `--to auto` may pick: codex and claude as before, grok and antigravity only where their binary resolves
- *  (GOVERN_GROK_BIN, else grok on PATH; GOVERN_ANTIGRAVITY_BIN, else agy on PATH). */
+type Runner = "codex" | "claude" | "grok" | "antigravity" | "opencode";
+/** The runners `--to auto` may pick: codex and claude as before, grok, antigravity and opencode only where their binary resolves
+ *  (GOVERN_GROK_BIN, else grok on PATH; GOVERN_ANTIGRAVITY_BIN, else agy on PATH; GOVERN_OPENCODE_BIN, else opencode on PATH). */
 function candidates(): Runner[] {
   return ["codex", "claude", ...(resolves(process.env.GOVERN_GROK_BIN ?? "grok") ? (["grok"] as const) : []),
-    ...(resolves(process.env.GOVERN_ANTIGRAVITY_BIN ?? "agy") ? (["antigravity"] as const) : [])];
+    ...(resolves(process.env.GOVERN_ANTIGRAVITY_BIN ?? "agy") ? (["antigravity"] as const) : []),
+    ...(resolves(process.env.GOVERN_OPENCODE_BIN ?? "opencode") ? (["opencode"] as const) : [])];
 }
 
 /** The runner for `--to auto`: cheapest mean input among available runners with ≥ 90 % verified replies over their last 30 runs

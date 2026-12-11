@@ -27,6 +27,8 @@ function fakeBins(): string {
   sh("fake-grok", 'case "$1" in --version) echo "1.0.52";; esac');
   // FAKE_AGY_LOGIN=home: signed in only with HOME=$FAKE_AGY_HOME, as a login the desktop keyring does not carry
   sh("fake-agy", 'case "$1" in --version) echo "1.5.28";; login) { [ "${FAKE_AGY_LOGIN:-0}" = 0 ] || { [ "$FAKE_AGY_LOGIN" = home ] && [ "$HOME" = "$FAKE_AGY_HOME" ]; }; } && echo "Signed in as someone@example.com (Google OAuth)." || { echo "Not signed in" >&2; exit 1; };; esac');
+  // FAKE_OC_AUTH=0: no integration stored, as on a box that never ran `opencode auth login` (it still exits 0)
+  sh("fake-opencode", 'case "$1" in --version) echo "opencode v2.5.1";; auth) [ "${FAKE_OC_AUTH:-1}" = 0 ] && echo "No authenticated integrations" || printf "OpenCode  Personal  stored\\n";; esac');
   sh("fake-codex", 'case "$1" in --version) echo "codex-cli 0.50.0";; login) [ "${FAKE_CODEX_LOGIN:-0}" = 0 ] && echo "Logged in using ChatGPT" || { echo "Not logged in" >&2; exit 1; };; esac');
   return d;
 }
@@ -41,7 +43,7 @@ function box(over: Record<string, string> = {}): { e: Env; bins: string; units: 
   writeFileSync(join(units, "govern-x-deliver.timer"), ACTIVE("timer"));
   const env = childEnv(e, {
     PATH: `${bins}:${process.env.PATH}`, FAKE_UNITS: units, FAKE_IMAGES: "govern-squad-flutter:1",
-    GOVERN_CLAUDE_BIN: join(bins, "fake-claude"), GOVERN_CODEX_BIN: join(bins, "fake-codex"), GOVERN_GROK_BIN: join(bins, "fake-grok"), GOVERN_ANTIGRAVITY_BIN: join(bins, "fake-agy"), GOVERN_BIN: join(bins, "fake-govern"), ...over,
+    GOVERN_CLAUDE_BIN: join(bins, "fake-claude"), GOVERN_CODEX_BIN: join(bins, "fake-codex"), GOVERN_GROK_BIN: join(bins, "fake-grok"), GOVERN_ANTIGRAVITY_BIN: join(bins, "fake-agy"), GOVERN_OPENCODE_BIN: join(bins, "fake-opencode"), GOVERN_BIN: join(bins, "fake-govern"), ...over,
   });
   return { e, bins, units, env };
 }
@@ -150,13 +152,13 @@ test("engines: without engines in the manifest grok and antigravity are checked 
   const b = box();
   const found = await run(b, { schema: BOX_SCHEMA }, { only: ["engines"] });
   assert.deepEqual(found.map((f) => f.id), ["engines:claude:installed", "engines:claude:login", "engines:codex:installed", "engines:codex:login", "engines:grok:installed", "engines:grok:login",
-    "engines:antigravity:installed", "engines:antigravity:login"]);
+    "engines:antigravity:installed", "engines:antigravity:login", "engines:opencode:installed", "engines:opencode:login", "engines:opencode:system-config"]);
   assert.equal(one(found, "engines:grok:installed").status, "ok");
   assert.match(one(found, "engines:grok:installed").evidence, /fake-grok: 1\.0\.52/);
   assert.equal(one(found, "engines:grok:login").status, "skip", "grok has no login probe");
 
   // 2026-12-11: doctor said nothing about grok on a box without it; "what about grok?" had to be answered by hand.
-  const none = box({ GOVERN_GROK_BIN: "/nonexistent/grok", GOVERN_ANTIGRAVITY_BIN: "/nonexistent/agy" });
+  const none = box({ GOVERN_GROK_BIN: "/nonexistent/grok", GOVERN_ANTIGRAVITY_BIN: "/nonexistent/agy", GOVERN_OPENCODE_BIN: "/nonexistent/opencode" });
   const missing = await run(none, { schema: BOX_SCHEMA }, { only: ["engines"] });
   assert.match(one(missing, "engines:antigravity").evidence, /\/nonexistent\/agy: not found; optional/);
   const g = one(missing, "engines:grok");
@@ -193,6 +195,21 @@ test("engines: antigravity is signed in when agy login --status exits 0; the fin
   const h = one(await run(homeOnly, manifest(homeOnly.e, {}, { engines: ["antigravity"] }), { only: ["engines"] }), "engines:antigravity:login");
   assert.equal(h.status, "fail", "asked as a sealed run asks, with an empty private HOME");
   assert.match(h.evidence, /^signed in, but not where a sealed run looks/);
+});
+
+test("engines: opencode is signed in when auth list names a stored integration; \"No authenticated integrations\" fails though it exits 0", async () => {
+  const b = box();
+  const fs = await run(b, manifest(b.e, {}, { engines: ["opencode"] }), { only: ["engines"] });
+  assert.match(one(fs, "engines:opencode:installed").evidence, /fake-opencode: opencode v2\.5\.1/);
+  const ok = one(fs, "engines:opencode:login");
+  assert.equal(ok.status, "ok");
+  assert.equal(ok.evidence, "signed in: OpenCode");
+
+  const out = box({ FAKE_OC_AUTH: "0" });
+  const f = one(await run(out, manifest(out.e, {}, { engines: ["opencode"] }), { only: ["engines"] }), "engines:opencode:login");
+  assert.equal(f.status, "fail", "exit 0 with no integration is not a login");
+  assert.match(f.evidence, /no integration is stored/);
+  assert.equal(f.command, "opencode auth login");
 });
 
 test("engines: an auth status that is not the JSON object claude prints fails, never counts as logged in", async () => {

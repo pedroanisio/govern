@@ -1,8 +1,9 @@
-# Engines: Antigravity (agy)
+# Engines: Antigravity (agy) and OpenCode
 
 What govern relies on when it runs Google's Antigravity CLI (`agy`) as an engine, and how each point was established. A
 later agy release can change any of it: rerun `govern caps --check antigravity-read` and `antigravity-write` after an
-update, and repeat the probes below when a check fails. Grok's record is in REFERENCE.md (Capabilities and profiles).
+update, and repeat the probes below when a check fails. OpenCode's record is [its own section](#opencode) below; Grok's
+is in REFERENCE.md (Capabilities and profiles).
 
 Probed on 2026-12-11 with agy 1.5.28 on Linux, signed in with a Google account. The captured output that the tests
 replay is in `test/fixtures/antigravity/`, with paths and ids replaced.
@@ -110,6 +111,84 @@ the account, so the finding keeps only the sign-in method in parentheses. The fi
 status is asked with an empty private HOME, as a sealed run asks; a login that only the user's own HOME shows (no
 keyring reachable) fails with its own message, since every dispatched run would.
 
+## OpenCode
+
+What govern relies on when it runs OpenCode (`opencode`) as an engine. Rerun `govern caps --check opencode-read` and
+`opencode-write` after an update. Probed on 2026-12-11 with OpenCode 2.5.1 on Linux, signed in to OpenCode Zen with
+credits; the captured output the tests replay is in `test/fixtures/opencode/`, with paths and ids replaced.
+
+### How govern calls it
+
+```
+opencode run --standalone --archived --format json -m <model>      # the prompt on stdin
+```
+
+- **`--standalone` always.** Without it `run` connects to the user's background OpenCode service (127.0.0.1:49374),
+  which runs with the user's own config, and none of the seal below applies.
+- **The model is always named**: `GOVERN_QUEUE_OPENCODE_MODEL`, else the profile's, else `opencode/claude-sonnet-5-5`;
+  self-tests use `GOVERN_OPENCODE_CHECK_MODEL`, else the profile's, else `opencode/claude-haiku-5-5`. Without `-m`
+  OpenCode picks a free model, whose providers may keep the data. Before the workspace had credits, every paid model
+  answered `provider.no-route` ("Model unavailable"); the free models stop at a shared limit (`provider.free-limit`,
+  status 429). Both end with exit 1.
+- **The output** is NDJSON keyed on `type`: `step_start`; `text` (`part.text`, `part.messageID`); `tool_use`
+  (`part.tool`, `part.state.status` `completed` or `error`); `step_finish` (`part.reason` `tool-calls` or `stop`, `cost`
+  in USD, `tokens`); `error` (`error.type`, `error.message`). There is no result event and no `--json-schema`: the reply
+  is the text of the last step, which must end with reason `stop`, and it is checked by `parseReply` and the reply
+  check like any other.
+- **Usage**: `tokens.input` excludes `cache.read` and `cache.write`, and `reasoning` is outside `output` but billed as
+  output (4 + 805 written to cache + 203 + 352 reasoning priced to exactly the step's $0.00037853 on claude-haiku-5-5,
+  cache writes at 1.25× input). govern records input + cache read + cache write as input and output + reasoning as
+  output, and the run's cost as the sum of the steps' `cost`.
+- **A run that dies.** A part is written only when it is complete, so a killed or timed-out run is measured from the
+  steps it finished, as a lower bound, and settles as reserved. A SIGKILL leaves no process behind.
+
+### The seal
+
+1. **The real `HOME`, a private config folder.** The login is OAuth (a refresh token) in OpenCode's database under
+   `~/.local/share/opencode`; govern never copies it, so HOME stays. Config is read from `$XDG_CONFIG_HOME/opencode`:
+   govern points `XDG_CONFIG_HOME` at a temporary folder holding only `opencode/opencode.json` with its rules, and
+   `opencode debug config --standalone` then showed that file alone.
+2. **No project config.** A project `opencode.json` allowing the shell and edits beat a global deny (the shell ran, the
+   file was written), and `.opencode/plugins/probe.js` ran its code. `OPENCODE_DISABLE_PROJECT_CONFIG=1` stopped both,
+   and with it `AGENTS.md` is no longer loaded (a codeword in it was unknown to the model; with project config on, it
+   was known). `OPENCODE_DISABLE_CLAUDE_CODE=1` turns off the Claude Code compatibility (`CLAUDE.md`, its skills).
+   Every other `OPENCODE*` variable is dropped: `OPENCODE_CONFIG`, `OPENCODE_CONFIG_CONTENT` and `OPENCODE_CONFIG_DIR`
+   would add config.
+3. **Permission rules**, a `permissions` array of `{action, resource, effect}`: the last match wins, no match means ask,
+   and `run` rejects every ask ("This non-interactive run cannot ask the user for permission"). govern writes deny
+   `*(*)`; allow each of the profile's actions (`read`, `glob`, `grep`; `edit` for a write profile); deny `edit` on
+   `.opencode/*`, `*/.opencode/*`, `.git/*`, `*/.git/*`, `opencode.json` and `opencode.jsonc` anywhere; and deny
+   `external_directory(*)` last. A denied tool is absent from the model's tool list: shell, webfetch and subagent were
+   not offered. In a write-profile attack run, writes and edits inside the folder worked; an absolute path outside it and
+   `../` were denied as `external_directory`, reads too; `.opencode/plugins` and `.git/hooks` were denied as `edit`; a
+   `file://` path was taken as a relative name and created inside the folder.
+4. **A refusal before the run.** Machine-wide config (`/etc/opencode`, or on macOS `/Library/Application
+   Support/opencode` and the managed preferences `ai.opencode.managed.plist`) outranks user config, so govern refuses
+   to start opencode while any of it exists; `govern doctor` fails `engines:opencode:system-config` with the path.
+5. **An after-check.** A `tool_use` that completed with a tool the profile does not hold fails the run, naming it, after
+   the fact.
+
+### Not closed
+
+- Sessions are kept, archived (`--archived`), in the user's OpenCode database.
+- The provider sees the prompt and the files read; OpenCode Zen's paid models are billed to the signed-in workspace.
+- No dollar or turn cap: the only limit is the timeout, `bound: T s (no turn cap)` in `task show` and `desk`.
+- Reads are held to the task's folder too (`external_directory` covers them): a task must attach or name files inside
+  it.
+
+### Approvals, work segments and doctor
+
+- An OpenCode shell sets `OPENCODE=1`, `OPENCODE_SESSION_ID`, `OPENCODE_TERMINAL=1` and `AGENT=1`. The first three
+  refuse an approval (`AGENT` is too generic to trust either way), and so does an opencode process among the parents,
+  known by its name, its executable or its command line.
+- `govern work --engine opencode` records `OPENCODE_SESSION_ID` as the segment's session; `work --open` starts
+  `opencode --prompt "<first prompt>"`. `govern usage` does not read OpenCode's database yet: "not measured".
+- `govern doctor` runs `opencode --version` (`opencode v2.5.1`) and `opencode auth list --standalone` with the sealed
+  run's environment. It always exits 0, so the finding passes only when a line names a stored integration ("OpenCode
+  Personal stored"); "No authenticated integrations" fails with `opencode auth login` as the fix. The official
+  installer puts the binary in `~/.opencode/bin` and adds it to the shell's PATH only, so the dispatcher's service needs
+  `GOVERN_OPENCODE_BIN` or that folder on its PATH.
+
 ## Rules for every engine
 
 - **Every engine govern supports has its logo in the repository README.** An engine in `BUILTIN_RUNNERS`
@@ -119,6 +198,7 @@ keyring reachable) fails with its own message, since every dispatched run would.
   README shows on GitHub's dark theme (`<picture>` with `prefers-color-scheme: dark`). `test/docdrift.test.ts` fails when
   the engines, the logo files and the README's logos differ.
 - **Where the logos come from.** [LobeHub Icons](https://github.com/lobehub/lobe-icons) (`@lobehub/icons-static-svg`
-  1.107.0, MIT): `claude-color`, `codex-color`, `grok` and `antigravity-color`, with only their `width`, `height` and
-  `style` removed and Grok's `currentColor` set to black (white in `grok-dark.svg`). The marks belong to their owners
-  (Anthropic, OpenAI, xAI, Google); the README shows them only to say which CLIs govern runs.
+  1.107.0, MIT): `claude-color`, `codex-color`, `grok`, `antigravity-color` and `opencode` (it has no colour variant), with only
+  their `width`, `height` and `style` removed and the `currentColor` of Grok and OpenCode set to black (white in
+  `grok-dark.svg` and `opencode-dark.svg`). The marks belong to their owners (Anthropic, OpenAI, xAI, Google, the
+  OpenCode project); the README shows them only to say which CLIs govern runs.

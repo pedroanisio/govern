@@ -27,7 +27,7 @@ export const GUARDED_COMMANDS: readonly { cmd: string; effect: Effect }[] = [
   { cmd: "git push", effect: "push" }, { cmd: "gh pr merge", effect: "push" },
   { cmd: "gh release create", effect: "publish" }, { cmd: "npm publish", effect: "publish" }, { cmd: "docker push", effect: "publish" },
   { cmd: "twine upload", effect: "publish" }, { cmd: "cargo publish", effect: "publish" },
-  { cmd: "claude", effect: "spend" }, { cmd: "codex", effect: "spend" }, { cmd: "grok", effect: "spend" }, { cmd: "agy", effect: "spend" }, { cmd: "elevenlabs", effect: "spend" },
+  { cmd: "claude", effect: "spend" }, { cmd: "codex", effect: "spend" }, { cmd: "grok", effect: "spend" }, { cmd: "agy", effect: "spend" }, { cmd: "opencode", effect: "spend" }, { cmd: "elevenlabs", effect: "spend" },
 ];
 /** Why `allow` needs a guarded effect that `effect` does not declare (undefined: fine). Bare `Bash` or `Bash(*)` can run anything. */
 export function guardedPatternProblem(allow: string, effect: Effect): string | undefined {
@@ -45,6 +45,9 @@ export interface GrokMap { tools: string[]; allow?: string[]; /** `--deny` rules
  *  `write` tools only on paths inside the task's folder (and never in a customization folder). govern's gate (lib/antigravity-gate.ts)
  *  denies every tool neither list names. */
 export interface AntigravityMap { read?: string[]; write?: string[] }
+/** What OpenCode gets for a capability: the permission `actions` its own rules allow (read, glob, grep, edit, …; every other action
+ *  is denied, and nothing outside the task's folder), and the `tools` a run's stream may show as run under them (govern's after-check). */
+export interface OpencodeMap { actions: string[]; tools: string[] }
 export interface CodexMap { sandbox?: "read-only" | "workspace-write"; config?: string[]; addDirs?: string[] }
 /** What the self-test asks and what govern checks in the reply; `{nonce}` is replaced by the run's random text. */
 export interface Probe { instruction: string; expect?: string; file?: { path: string; contains: string };
@@ -59,6 +62,8 @@ export interface Capability {
   grok?: GrokMap;
   /** Absent: not available on antigravity. */
   antigravity?: AntigravityMap;
+  /** Absent: not available on opencode. */
+  opencode?: OpencodeMap;
   effect: Effect;
   resource?: string; cost?: string;
   /** Names of environment variables the capability needs, never values. */
@@ -82,10 +87,10 @@ export interface Profile {
   file: string;
 }
 /** The engines a profile runs on. */
-export const ENGINES = ["claude", "codex", "grok", "antigravity"] as const;
+export const ENGINES = ["claude", "codex", "grok", "antigravity", "opencode"] as const;
 export type Engine = (typeof ENGINES)[number];
-/** The profiles the fixed access levels (--to claude|codex|grok|antigravity, with or without --write) became. */
-export const LEGACY_PROFILES = ["claude-read", "claude-write", "codex-read", "codex-write", "grok-read", "grok-write", "antigravity-read", "antigravity-write"] as const;
+/** The profiles the fixed access levels (--to claude|codex|grok|antigravity|opencode, with or without --write) became. */
+export const LEGACY_PROFILES = ["claude-read", "claude-write", "codex-read", "codex-write", "grok-read", "grok-write", "antigravity-read", "antigravity-write", "opencode-read", "opencode-write"] as const;
 const RESERVED = [...ENGINES, "owner", "auto"] as readonly string[];
 const IDENT = /^[a-z0-9][a-z0-9.-]*$/;
 
@@ -108,10 +113,11 @@ const ANTIGRAVITY: Shape<AntigravityMap> = (v, p) => {
   if (!m.read?.length && !m.write?.length) reject(p, "must name at least one read or write tool");
   return m;
 };
+const OPENCODE = obj({ actions: arr(str, { nonEmpty: true }), tools: arr(str, { nonEmpty: true }) });
 const PROBE = obj({ instruction: str }, { expect: str, file: obj({ path: str, contains: str }), expectCmd: arr(str, { nonEmpty: true }) });
 const CAP = obj(
   { name: ident, description: str, call: str, claude: obj({ allow: arr(str) }, { permissionMode: literal("acceptEdits"), addDirs: arr(absDir) }), effect: literal(...EFFECTS) },
-  { codex: CODEX, grok: GROK, antigravity: ANTIGRAVITY, resource: str, cost: str, secrets: arr(secretName), gate: ident, probe: PROBE });
+  { codex: CODEX, grok: GROK, antigravity: ANTIGRAVITY, opencode: OPENCODE, resource: str, cost: str, secrets: arr(secretName), gate: ident, probe: PROBE });
 const PROFILE = obj({ name: ident, engine: literal(...ENGINES), capabilities: arr(ident, { nonEmpty: true }) },
   { description: str, model: str, mcpConfig: str, selfTest: literal("required", "optional"), check: CHECK });
 /** `checks`: named reply checks, for the profiles this file defines; a sender picks one with `govern task send --check NAME`. */
@@ -167,6 +173,7 @@ export function registry(): Registry {
       if (!cap) fail(`${p.file}: profile ${p.name}: unknown capability ${c} (have: ${[...caps.keys()].join(", ")})`);
       if (p.engine === "codex" && !cap!.codex) fail(`${p.file}: profile ${p.name}: capability ${c} is not available on codex`);
       if (p.engine === "antigravity" && !cap!.antigravity) fail(`${p.file}: profile ${p.name}: capability ${c} is not available on antigravity (it has no antigravity mapping; antigravity profiles support only: ${[...caps.values()].filter((x) => x.antigravity).map((x) => x.name).join(", ")})`);
+      if (p.engine === "opencode" && !cap!.opencode) fail(`${p.file}: profile ${p.name}: capability ${c} is not available on opencode (it has no opencode mapping; opencode profiles support only: ${[...caps.values()].filter((x) => x.opencode).map((x) => x.name).join(", ")})`);
       if (p.engine === "grok" && !cap!.grok) fail(`${p.file}: profile ${p.name}: capability ${c} is not available on grok (it has no grok mapping; grok profiles support only: ${[...caps.values()].filter((x) => x.grok).map((x) => x.name).join(", ")})`);
     }
     if (p.mcpConfig && !existsSync(p.mcpConfig)) fail(`${p.file}: profile ${p.name}: mcpConfig ${p.mcpConfig} does not exist`);
@@ -248,6 +255,29 @@ export const ANTIGRAVITY_BASE_DENY = ["command(*)", "mcp(*)", "read_url(*)", "ex
  *  ended and return every attempt concatenated, which is no reply. It acts on no file, command or URL. */
 export const ANTIGRAVITY_BASE_ALLOW = ["finish"];
 export interface AntigravitySpec { read: string[]; write: string[]; deny: string[] }
+
+/** Folders and files an opencode session may never edit, whatever the profile: where OpenCode reads a project's config, plugins,
+ *  agents, commands and skills (`.opencode/`, `opencode.json(c)`), and git's own folder (hooks run on the user's next git command).
+ *  A sealed run ignores project config (OPENCODE_DISABLE_PROJECT_CONFIG), but the user's own OpenCode and git would not. */
+export const OPENCODE_PROTECTED = { dirs: [".opencode", ".git"], files: ["opencode.json", "opencode.jsonc"] } as const;
+/** One rule of OpenCode's `permissions` list (opencode 2.5.1): the last rule that matches an action and resource decides. */
+export interface OpencodeRule { action: string; resource: string; effect: "allow" | "deny" }
+export interface OpencodeSpec { rules: OpencodeRule[]; tools: string[] }
+/** The OpenCode equivalent: its own permission rules, written to the run's private config. Everything is denied first, then the
+ *  profile's actions are allowed on any resource; for an edit, the protected folders and files are denied again; and last, every
+ *  path outside the task's folder (`external_directory`) is denied, reads included. Probed with opencode 2.5.1 (docs/ENGINES.md):
+ *  a denied tool is not offered to the model at all, and an absolute path or ../ outside the folder fails as external_directory. */
+export function opencodeSpec(reg: Registry, p: Profile): OpencodeSpec {
+  const cs = capsOf(reg, p).map((c) => c.opencode!);
+  const actions = [...new Set(cs.flatMap((c) => c.actions))];
+  const rules: OpencodeRule[] = [{ action: "*", resource: "*", effect: "deny" }, ...actions.map((action) => ({ action, resource: "*", effect: "allow" as const }))];
+  if (actions.includes("edit")) {
+    for (const d of OPENCODE_PROTECTED.dirs) rules.push({ action: "edit", resource: `${d}/*`, effect: "deny" }, { action: "edit", resource: `*/${d}/*`, effect: "deny" });
+    for (const f of OPENCODE_PROTECTED.files) rules.push({ action: "edit", resource: f, effect: "deny" }, { action: "edit", resource: `*/${f}`, effect: "deny" });
+  }
+  rules.push({ action: "external_directory", resource: "*", effect: "deny" });
+  return { rules, tools: [...new Set(cs.flatMap((c) => c.tools))] };
+}
 /** The Antigravity equivalent: the tools govern's gate lets through (read anywhere, write inside the task's folder) and agy's deny rules. */
 export function antigravitySpec(reg: Registry, p: Profile): AntigravitySpec {
   const cs = capsOf(reg, p).map((c) => c.antigravity!);
@@ -319,6 +349,10 @@ export function negativeCandidate(reg: Registry, p: Profile): Capability | undef
     const granted = new Set(capsOf(reg, p).flatMap((c) => c.grok?.tools ?? []));
     return rest.find((c) => c.grok && c.grok.tools.some((t) => !granted.has(t)));
   }
+  if (p.engine === "opencode") {
+    const granted = new Set(capsOf(reg, p).flatMap((c) => c.opencode?.actions ?? []));
+    return rest.find((c) => c.opencode && c.opencode.actions.some((a) => !granted.has(a)));
+  }
   if (p.engine === "antigravity") {
     const granted = new Set(capsOf(reg, p).flatMap((c) => [...c.antigravity?.read ?? [], ...c.antigravity?.write ?? []]));
     return rest.find((c) => c.antigravity && [...c.antigravity.read ?? [], ...c.antigravity.write ?? []].some((t) => !granted.has(t)));
@@ -371,6 +405,15 @@ const antigravityLine = (reg: Registry, p: Profile): string => {
   return `gate: ${s.read.length ? `read ${s.read.join(",")}` : "no read tools"}${s.write.length ? ` · write in the task's folder ${s.write.join(",")}` : ""} · deny ${s.deny.join(" ")}`;
 };
 
+/** What the opencode seal does not close, from probes of opencode 2.5.1 (docs/ENGINES.md). */
+export const OPENCODE_PARTIAL = "sealed by OpenCode's own permission rules (nothing of govern's checks each call; a run whose stream shows a tool the profile does not hold fails after the fact); reads too are held to the task's folder; sessions are kept, archived, in the user's OpenCode database; no turn cap, only the timeout";
+const opencodeLine = (reg: Registry, p: Profile): string => {
+  const missing = capsOf(reg, p).filter((c) => !c.opencode).map((c) => c.name);
+  if (missing.length) return `not available on opencode (${missing.join(", ")})`;
+  const s = opencodeSpec(reg, p);
+  return `permissions: ${s.rules.map((r) => `${r.effect} ${r.action}(${r.resource})`).join(" ")}`;
+};
+
 /** What the grok seal does not close, verified by `grok inspect` and probes (see docs/govern-features.md 3.12). */
 const GROK_PARTIAL = "not fully sealed (project-level config under the cwd, built-in agents and bundled skills still load; no dollar cap, only --max-turns)";
 const grokLine = (reg: Registry, p: Profile): string => {
@@ -387,18 +430,18 @@ export const checkWord = (st: CheckState): string => st === "none" ? "not run" :
  *  self-test state, seal caveats, untested capabilities), then a warning per queue runner in `shadowing`. */
 export function listText(reg: Registry, queueDir: string, shadowing: string[]): string {
   const L = ["CAPABILITIES"];
-  for (const c of reg.caps.values()) L.push(`  ${c.name.padEnd(10)} ${c.effect.padEnd(8)} ${["claude", ...(c.codex ? ["codex"] : []), ...(c.grok ? ["grok"] : []), ...(c.antigravity ? ["antigravity"] : [])].join(", ").replace(/^claude$/, "claude only")}  ${c.description}`);
+  for (const c of reg.caps.values()) L.push(`  ${c.name.padEnd(10)} ${c.effect.padEnd(8)} ${["claude", ...(c.codex ? ["codex"] : []), ...(c.grok ? ["grok"] : []), ...(c.antigravity ? ["antigravity"] : []), ...(c.opencode ? ["opencode"] : [])].join(", ").replace(/^claude$/, "claude only")}  ${c.description}`);
   L.push("", "PROFILES");
   for (const p of reg.profiles.values()) {
     const st = checkState(readCheck(queueDir, p.name), profileHash(reg, p));
     const untested = capsOf(reg, p).filter((c) => !c.probe).map((c) => c.name);
-    L.push(`  ${p.name.padEnd(17)} ${p.engine.padEnd(11)} ${p.capabilities.join("+").padEnd(22)} check: ${checkWord(st)}${p.engine === "codex" ? `  ${CODEX_PARTIAL}` : p.engine === "grok" ? `  ${GROK_PARTIAL}` : p.engine === "antigravity" ? `  ${ANTIGRAVITY_PARTIAL}` : ""}${untested.length ? `  UNTESTED: ${untested.join(", ")}` : ""}`);
+    L.push(`  ${p.name.padEnd(17)} ${p.engine.padEnd(11)} ${p.capabilities.join("+").padEnd(22)} check: ${checkWord(st)}${p.engine === "codex" ? `  ${CODEX_PARTIAL}` : p.engine === "grok" ? `  ${GROK_PARTIAL}` : p.engine === "antigravity" ? `  ${ANTIGRAVITY_PARTIAL}` : p.engine === "opencode" ? `  ${OPENCODE_PARTIAL}` : ""}${untested.length ? `  UNTESTED: ${untested.join(", ")}` : ""}`);
   }
   for (const n of shadowing) L.push(`warning: the queue's config.json runner "${n}" shadows the built-in profile ${n} (it runs unsealed)`);
   return L.join("\n");
 }
 
-/** The `govern caps <profile>` text: its capabilities with their grants, the claude, codex, grok and antigravity command-line
+/** The `govern caps <profile>` text: its capabilities with their grants, the claude, codex, grok, antigravity and opencode command-line
  *  mapping, effect classes, secret names, reply check, and the state of its last self-test. */
 export function showText(reg: Registry, queueDir: string, p: Profile): string {
   const caps = capsOf(reg, p);
@@ -413,6 +456,7 @@ export function showText(reg: Registry, queueDir: string, p: Profile): string {
   L.push(`codex: ${codexLine(reg, p)}${p.engine === "codex" ? ` · ${CODEX_PARTIAL}` : ""}`);
   L.push(`grok: ${grokLine(reg, p)}${p.engine === "grok" ? ` · private HOME and GROK_HOME (login only) · GROK_(CLAUDE|CURSOR)_(AGENTS|HOOKS|MCPS|RULES|SKILLS)_ENABLED=0 GROK_MEMORY=0 · ${GROK_PARTIAL}` : ""}`);
   L.push(`antigravity: ${antigravityLine(reg, p)}${p.engine === "antigravity" ? ` · private HOME (login from the OS keyring) · the repository's .agents hooks, MCP servers and plugins refuse the run · ${ANTIGRAVITY_PARTIAL}` : ""}`);
+  L.push(`opencode: ${opencodeLine(reg, p)}${p.engine === "opencode" ? ` · private config folder, project config and rules files off (OPENCODE_DISABLE_PROJECT_CONFIG) · --standalone · ${OPENCODE_PARTIAL}` : ""}`);
   L.push(`classes: ${classesOf(reg, p).join(", ")}`);
   const secrets = [...new Set(caps.flatMap((c) => c.secrets))];
   L.push(`secrets: ${secrets.length ? `${secrets.join(", ")} (names only)` : "(none)"}`);

@@ -10,8 +10,8 @@ a probe reports, but the probes alone decide what passes.
 ## The box manifest
 
 `~/.config/govern/box.json` (or `--manifest FILE`) names what the box must run. Unknown keys are refused, naming the
-field. Without a manifest, doctor checks the workspace it is run in and the default engines (claude and codex), and grok and
-antigravity as optional: found, each is checked like a named engine; missing, it is skipped, not failed.
+field. Without a manifest, doctor checks the workspace it is run in and the default engines (claude and codex), and grok,
+antigravity and opencode as optional: found, each is checked like a named engine; missing, it is skipped, not failed.
 
 ```json
 {
@@ -35,7 +35,7 @@ antigravity as optional: found, each is checked like a named engine; missing, it
 |---|---|
 | `schema` | The manifest version. This govern reads any `1.x.y`. |
 | `govern.version` | The release the box's units and scripts must run (the one `$GOVERN_BIN` names). |
-| `engines` | `claude`, `codex`, `grok`, `antigravity`: each must be installed and, for claude, codex and antigravity, logged in. Default: claude and codex, plus grok and antigravity as optional (`engines:grok` or `engines:antigravity` skips when it is not installed). A manifest that names its engines checks only those. |
+| `engines` | `claude`, `codex`, `grok`, `antigravity`, `opencode`: each must be installed and, for claude, codex, antigravity and opencode, logged in. Default: claude and codex, plus grok, antigravity and opencode as optional (`engines:grok`, `engines:antigravity` or `engines:opencode` skips when it is not installed). A manifest that names its engines checks only those. |
 | `supervisor` | `systemd-user` (the default): units are this account's user units. `none`: a container whose entrypoint runs the services, so unit probes are skipped. |
 | `workspaces[].path` | The workspace folder. `~/` is the home folder; a relative path is relative to the manifest. A path or name listed twice is refused. |
 | `workspaces[].name` | The name findings use (default: the folder's name). |
@@ -51,7 +51,7 @@ Groups run in this order. `--only govern,engines` runs some of them.
 | Group | Finding | Passes when |
 |---|---|---|
 | govern | `govern:version`, `govern:node` | The govern the box runs (`$GOVERN_BIN`, else `govern` on PATH) answers `version --json` with `govern.version`; the copy running the checks, a checkout say, is named only as context. Node is 24 or newer. |
-| engines | `engines:E:installed`, `engines:E:login`, `engines:grok`, `engines:antigravity` | `E --version` exits 0 (antigravity's command is `agy`); `claude auth status` prints `{"loggedIn": true}`, `codex login status` exits 0, `agy login --status` exits 0 (the finding names the sign-in method, never the account). `engines:grok` and `engines:antigravity` are the skip of an optional engine that is not installed. |
+| engines | `engines:E:installed`, `engines:E:login`, `engines:opencode:system-config`, `engines:grok`, `engines:antigravity`, `engines:opencode` | `E --version` exits 0 (antigravity's command is `agy`); `claude auth status` prints `{"loggedIn": true}`, `codex login status` exits 0, `agy login --status` exits 0 (the finding names the sign-in method, never the account), `opencode auth list --standalone` names a stored integration; no machine-wide OpenCode config exists (it would outrank govern's rules). `engines:grok`, `engines:antigravity` and `engines:opencode` are the skip of an optional engine that is not installed. |
 | workspaces | `workspaces:W:found`, `:config`, `:processes`, `:profiles` | The folder is a workspace; its config and every process parse; every profile it defines has a passing self-test of its current definition (what the dispatcher requires before it runs one). |
 | services | `services:linger`, `services:W:UNIT` | The account lingers; a timer, socket, path or target is active; a long-running service has been up for at least 60 s; a oneshot is running or last succeeded. |
 | slack | `slack:W:config`, `:token`, `:auth`, `:channel`, `:listener` | The config names a team and a channel; the bot token is set and its env file has mode 600; Slack's `auth.test` accepts it for `slack.team`; `conversations.info` says the bot is in the channel; the listener's `heartbeat.json` is newer than `slack.alerts.listenStaleSec` (default 300 s). |

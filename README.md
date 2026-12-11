@@ -72,9 +72,9 @@ processes; `govern process list` shows them.
 govern runs agent work on these CLIs, each sealed to what its task's profile grants
 ([docs/ENGINES.md](tools/govern/docs/ENGINES.md)):
 
-| <img src="tools/govern/docs/engines/claude.svg" alt="Claude Code" height="48"> | <img src="tools/govern/docs/engines/codex.svg" alt="Codex" height="48"> | <picture><source media="(prefers-color-scheme: dark)" srcset="tools/govern/docs/engines/grok-dark.svg"><img src="tools/govern/docs/engines/grok.svg" alt="Grok" height="48"></picture> | <img src="tools/govern/docs/engines/antigravity.svg" alt="Antigravity" height="48"> |
-|:---:|:---:|:---:|:---:|
-| Claude Code (`claude`) | Codex (`codex`) | Grok (`grok`) | Antigravity (`agy`) |
+| <img src="tools/govern/docs/engines/claude.svg" alt="Claude Code" height="48"> | <img src="tools/govern/docs/engines/codex.svg" alt="Codex" height="48"> | <picture><source media="(prefers-color-scheme: dark)" srcset="tools/govern/docs/engines/grok-dark.svg"><img src="tools/govern/docs/engines/grok.svg" alt="Grok" height="48"></picture> | <img src="tools/govern/docs/engines/antigravity.svg" alt="Antigravity" height="48"> | <picture><source media="(prefers-color-scheme: dark)" srcset="tools/govern/docs/engines/opencode-dark.svg"><img src="tools/govern/docs/engines/opencode.svg" alt="OpenCode" height="48"></picture> |
+|:---:|:---:|:---:|:---:|:---:|
+| Claude Code (`claude`) | Codex (`codex`) | Grok (`grok`) | Antigravity (`agy`) | OpenCode (`opencode`) |
 
 ## Install
 

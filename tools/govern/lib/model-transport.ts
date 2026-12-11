@@ -204,6 +204,49 @@ export function antigravityEvent(raw: unknown): { event: string; result?: Antigr
   return { event, result: { ...rest, ...(usage ? { usage } : {}) } as AntigravityResult };
 }
 
+/** One event of `opencode run --format json`, as {@link opencodeEvent} reads it. */
+export interface OpencodeEvent {
+  type: string;
+  /** text: one finished text part and the assistant message it belongs to */ text?: string; messageID?: string;
+  /** step_finish: why the step ended ("stop" ends the turn, "tool-calls" goes on), its dollar cost and its tokens */
+  step?: { id: string; messageID: string; reason: string; cost?: number; tokens?: OpencodeTokens };
+  /** tool_use: the tool, its call id and whether it ran ("completed") or was refused or failed ("error") */ tool?: { name: string; id: string; status: string };
+  /** error: the run failed (opencode 2.5.1: provider.no-route, provider.free-limit, …) */ error?: { type?: string; message: string };
+}
+/** opencode 2.5.1's step tokens (probed 2026-12-11, docs/ENGINES.md): input excludes the cache reads and writes, and reasoning is
+ *  outside output but billed as output (4 in, 805 cache write, 203 out, 352 reasoning = the reported $0.00037853 on claude-haiku-5-5). */
+export interface OpencodeTokens { input: number; output: number; reasoning: number; cache: { read: number; write: number } }
+const ocTokens = openObj({ input: count, output: count, reasoning: count, cache: openObj({ read: count, write: count }, {}) }, { total: count });
+const ocPart = (v: unknown, p: string): Record<string, unknown> => {
+  if (!v || typeof v !== "object" || Array.isArray(v)) reject(p, "must be an object");
+  return v as Record<string, unknown>;
+};
+/** One line of `opencode run --format json` (opencode 2.5.1, docs/ENGINES.md). Events key on `type`: step_start, text, reasoning,
+ *  tool_use, step_finish and error; there is no result event. The fields govern reads are checked: a text part's text and message,
+ *  a finished step's id, reason, cost and tokens, a tool call's name, id and status, an error's message. Tokens that fail their
+ *  shape read as absent (the step's spend is unknown), never as zero. Every other event, and every other field, is opaque. */
+export function opencodeEvent(raw: unknown): OpencodeEvent {
+  if (Buffer.byteLength(JSON.stringify(raw) ?? "", "utf8") > STREAM_LIMIT) reject("$", "event exceeds 64 MiB limit");
+  const ev = ocPart(raw, "$");
+  const type = nonempty(ev.type, "$.type");
+  if (type === "error") {
+    const e = ev.error && typeof ev.error === "object" ? ev.error as Record<string, unknown> : {};
+    const message = typeof e.message === "string" && e.message.trim() ? text(e.message, "$.error.message") : typeof ev.message === "string" && ev.message.trim() ? text(ev.message, "$.message") : "opencode reported an error with no message";
+    return { type, error: { ...(typeof e.type === "string" ? { type: e.type } : {}), message } };
+  }
+  if (type !== "text" && type !== "step_finish" && type !== "tool_use") return { type };
+  const part = ocPart(ev.part, "$.part");
+  if (type === "text") return { type, text: text(part.text, "$.part.text"), messageID: nonempty(part.messageID, "$.part.messageID") };
+  if (type === "tool_use") {
+    const state = ocPart(part.state, "$.part.state");
+    return { type, tool: { name: nonempty(part.tool, "$.part.tool"), id: nonempty(part.callID ?? part.id ?? part.partID, "$.part.id"), status: nonempty(state.status, "$.part.state.status") } };
+  }
+  let tokens: OpencodeTokens | undefined;
+  try { tokens = part.tokens === undefined ? undefined : ocTokens(part.tokens, "$.part.tokens") as OpencodeTokens; } catch (e) { if (!(e instanceof ShapeError)) throw e; }
+  const cost = part.cost === undefined ? undefined : number(part.cost, "$.part.cost");
+  return { type, step: { id: nonempty(part.id, "$.part.id"), messageID: nonempty(part.messageID, "$.part.messageID"), reason: nonempty(part.reason, "$.part.reason"), ...(cost !== undefined ? { cost } : {}), ...(tokens ? { tokens } : {}) } };
+}
+
 /** Closed govern-conversation-v1 events; unknown types are errors, unlike provider metadata events. */
 export function commandEvent(raw: unknown) {
   const type = eventType(raw);
