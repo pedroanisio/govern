@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -8,23 +9,44 @@ export interface CoverageProfile { result: { url: string; functions: FunctionCov
 export interface Metric { covered: number; total: number; percent: number | null }
 export interface FileCoverage { file: string; observed: boolean; lines: Metric; branches: Metric; uncoveredBranchLines: number[] }
 
-/** Read sorted V8 JSON profiles. An empty file is a process killed before it wrote anything, the same as one that left no
- *  file, and is listed in `empty`; a failed read or invalid JSON (a torn write) is listed in `unreadable`. */
-export function readCoverageProfiles(directory: string): { profiles: CoverageProfile[]; empty: string[]; unreadable: string[] } {
+/** Read the V8 profiles in `directory` one at a time, keeping only what the merge can use, so the suite's thousands of
+ *  profiles (gigabytes of JSON, mostly Node's own scripts) never sit in memory together. `keep` maps a script's URL to its
+ *  measured path, or undefined to drop it. The merge asks only whether a count is above zero, so each count becomes 0 or 1
+ *  and a function's name is dropped; then a script's coverage that another profile already gave, exactly, is kept once. The
+ *  result is one profile per distinct script coverage, which `mergeCoverage` reads as it reads the originals: deduplicating
+ *  changes neither the union of covered lines nor whether any run covered a branch. `read` counts the profiles parsed. An
+ *  empty file is a process killed before it wrote anything, the same as one that left no file, and is listed in `empty`; a
+ *  failed read or invalid JSON (a torn write) is listed in `unreadable`. */
+export function readMeasuredCoverage(directory: string, keep: (url: string) => string | undefined): { profiles: CoverageProfile[]; read: number; empty: string[]; unreadable: string[] } {
   const profiles: CoverageProfile[] = [];
+  const seen = new Set<string>();
   const empty: string[] = [];
   const unreadable: string[] = [];
+  let read = 0;
   for (const name of readdirSync(directory).sort()) {
     if (!name.endsWith(".json")) continue;
+    let profile: CoverageProfile;
     try {
       const text = readFileSync(join(directory, name), "utf8");
-      if (text === "") empty.push(name);
-      else profiles.push(JSON.parse(text) as CoverageProfile);
+      if (text === "") { empty.push(name); continue; }
+      profile = JSON.parse(text) as CoverageProfile;
     } catch {
       unreadable.push(name);
+      continue;
+    }
+    read++;
+    for (const script of profile.result) {
+      const url = keep(script.url);
+      if (url === undefined) continue;
+      const functions = script.functions.map((fn): FunctionCoverage => ({ functionName: "", isBlockCoverage: fn.isBlockCoverage,
+        ranges: fn.ranges.map((r) => ({ startOffset: r.startOffset, endOffset: r.endOffset, count: r.count > 0 ? 1 : 0 })) }));
+      const id = createHash("sha256").update(url).update("\0").update(JSON.stringify(functions)).digest("hex");
+      if (seen.has(id)) continue;
+      seen.add(id);
+      profiles.push({ result: [{ url, functions }] });
     }
   }
-  return { profiles, empty, unreadable };
+  return { profiles, read, empty, unreadable };
 }
 
 const key = (r: CoverageRange) => `${r.startOffset}:${r.endOffset}`;

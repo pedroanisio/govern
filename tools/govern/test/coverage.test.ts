@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mergeCoverage, readCoverageProfiles, type CoverageProfile, type FunctionCoverage } from "../scripts/coverage-merge.ts";
+import { mergeCoverage, readMeasuredCoverage, type CoverageProfile, type FunctionCoverage } from "../scripts/coverage-merge.ts";
 import "./helpers.ts"; // every test file runs in the sandbox
 
 const source = "first();\nleft();\nright();\nlast();\n";
@@ -74,7 +74,34 @@ test("coverage reader skips empty profiles, reports truncated ones as unreadable
   writeFileSync(join(directory, "empty.json"), "");
   writeFileSync(join(directory, "truncated.json"), '{"result":[');
   writeFileSync(join(directory, "valid.json"), JSON.stringify(valid));
-  assert.deepEqual(readCoverageProfiles(directory), {
-    profiles: [valid], empty: ["empty.json"], unreadable: ["truncated.json"],
+  assert.deepEqual(readMeasuredCoverage(directory, (url) => url), {
+    profiles: [valid], read: 1, empty: ["empty.json"], unreadable: ["truncated.json"],
   });
+});
+
+test("the reader keeps only measured scripts, each script's coverage once, and the merge comes out exactly as from the originals", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "govern-coverage-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const named = (f: FunctionCoverage): FunctionCoverage => ({ ...f, functionName: "run" });
+  const originals: CoverageProfile[] = [
+    // the same coverage with other counts: once a count is 0 or 1, the second is the first again
+    { result: [{ url: "file:///govern/lib/example.ts", functions: [named(fn([{ ...root, count: 7 }, { ...left, count: 3 }, right]))] },
+               { url: "node:internal/main", functions: [fn([{ startOffset: 0, endOffset: 9, count: 1 }])] }] },
+    { result: [{ url: "file:///govern/lib/example.ts", functions: [named(fn([{ ...root, count: 2 }, { ...left, count: 1 }, right]))] }] },
+    // another coverage of the same file, and a script outside the measured sources
+    { result: [{ url: "file:///govern/lib/example.ts", functions: [fn([root]), fn([root, left, { ...right, count: 4 }], false)] },
+               { url: "file:///govern/test/example.test.ts", functions: [fn([root])] }] },
+  ];
+  originals.forEach((p, i) => writeFileSync(join(directory, `${i}.json`), JSON.stringify(p)));
+  const keep = (url: string) => (url === "file:///govern/lib/example.ts" ? "lib/example.ts" : undefined);
+  const r = readMeasuredCoverage(directory, keep);
+  assert.equal(r.read, 3);
+  assert.equal(r.profiles.length, 2, "two distinct coverages of the one measured script; Node's and the test's are dropped");
+  for (const p of r.profiles) for (const s of p.result) {
+    assert.equal(s.url, "lib/example.ts");
+    for (const f of s.functions) { assert.equal(f.functionName, ""); for (const range of f.ranges) assert.ok(range.count === 0 || range.count === 1); }
+  }
+  // the originals, filtered as before this reader (by URL only, counts and duplicates kept)
+  const filtered = originals.map((p) => ({ result: p.result.flatMap((s) => (keep(s.url) ? [{ ...s, url: keep(s.url)! }] : [])) }));
+  assert.deepEqual(merge(...r.profiles), merge(...filtered));
 });

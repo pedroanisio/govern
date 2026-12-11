@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { mergeCoverage, readCoverageProfiles } from "./coverage-merge.ts";
+import { mergeCoverage, readMeasuredCoverage } from "./coverage-merge.ts";
 import { coverageGate, measuredSource } from "./coverage-gate.ts";
 
 const root = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), ".."));
@@ -40,17 +40,18 @@ collect(join(root, "lib"));
 collect(join(root, "ext"));
 collect(join(root, "checks"));
 collect(join(root, "scripts"));
-const { profiles, empty, unreadable } = readCoverageProfiles(directory);
+// Each profile is filtered to the measured sources as it is read (readMeasuredCoverage): held whole, the suite's profiles
+// outgrew Node's default heap.
+const measured = (url: string): string | undefined => {
+  if (!url.startsWith("file:")) return undefined;
+  const path = relative(root, fileURLToPath(url)).split(sep).join("/");
+  return Object.hasOwn(sources, path) ? path : undefined;
+};
+const { profiles, read, empty, unreadable } = readMeasuredCoverage(directory, measured);
 console.log(`empty V8 profiles (process killed before writing): ${empty.length} (${empty.join(", ")})`);
 console.log(`unreadable V8 profiles: ${unreadable.length} (${unreadable.join(", ")})`);
-for (const profile of profiles) {
-  profile.result = profile.result.flatMap((script) => {
-    if (!script.url.startsWith("file:")) return [];
-    const path = relative(root, fileURLToPath(script.url)).split(sep).join("/");
-    return Object.hasOwn(sources, path) ? [{ ...script, url: path }] : [];
-  });
-}
-if (!profiles.length && !unreadable.length) throw new Error(`No V8 coverage profiles written to ${directory}`);
+console.log(`V8 profiles read: ${read}; distinct script coverages kept: ${profiles.length}`);
+if (!read && !unreadable.length) throw new Error(`No V8 coverage profiles written to ${directory}`);
 const files = mergeCoverage(sources, profiles);
 const gate = coverageGate(files, unreadable);
 const percent = (value: number | null) => value === null ? "unobserved" : `${value.toFixed(2)}%`;
@@ -60,7 +61,7 @@ for (const [kind, total] of Object.entries(gate.totals)) console.log(`${kind} br
 for (const error of gate.errors) console.error(error);
 const output = resolve(args[1] ?? join(generated, "coverage.json"));
 mkdirSync(dirname(output), { recursive: true, mode: 0o700 });
-writeFileSync(output, JSON.stringify({ profiles: profiles.length, emptyProfiles: empty, unreadableProfiles: unreadable, suite: { status: result.status, signal: result.signal, error: result.error?.message }, files, gate }, null, 2) + "\n", { mode: 0o600 });
+writeFileSync(output, JSON.stringify({ profiles: read, emptyProfiles: empty, unreadableProfiles: unreadable, suite: { status: result.status, signal: result.signal, error: result.error?.message }, files, gate }, null, 2) + "\n", { mode: 0o600 });
 chmodSync(output, 0o600);
 console.log(`JSON: ${output}\nV8 profiles: ${directory}`);
 process.exitCode = result.error || result.signal ? 1 : ((result.status ?? 1) || gate.exitCode);
