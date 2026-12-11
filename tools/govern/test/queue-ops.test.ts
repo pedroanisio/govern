@@ -493,7 +493,7 @@ test("the desk's queue line shows running N/limit per runner and points failed a
   failed.result = { agent: "codex", ok: false, seconds: 0, error: "x" };
   queue.save(failed, "claimed"); queue.move(failed, "claimed", "failed");
   const d = govern(e, ["desk"]).out;
-  assert.match(d, /codex: 1 waiting, running 1\/2 · claude: 0 waiting, running 0\/1 · grok: 0 waiting, running 0\/1 · antigravity: 0 waiting, running 0\/1 · opencode: 0 waiting, running 0\/1 · failed: 1 \(govern task triage\) · dispatcher:/);
+  assert.match(d, /codex: 1 waiting, running 1\/2 · claude: 0 waiting, running 0\/1 · grok: 0 waiting, running 0\/1 · antigravity: 0 waiting, running 0\/1 · opencode: 0 waiting, running 0\/1 · muse: 0 waiting, running 0\/1 · failed: 1 \(govern task triage\) · dispatcher:/);
 });
 
 // ---------------------------------------------------------------- what a run that died had spent

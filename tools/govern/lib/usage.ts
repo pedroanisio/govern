@@ -567,7 +567,7 @@ export function usageReport(slugs: string[] | undefined, since?: number): { text
     for (const s of vs) {
       const t = totals(s.calls, s.ownerTurns);
       const when = new Date(s.start).toISOString().slice(5, 16).replace("T", " ");
-      const flags = [t.avgCtx > CTX_WARN ? "ctx>limit" : "", t.subCalls ? `${t.subCalls} subagent calls` : "", s.calls.length === 0 ? (s.engine === "antigravity" ? "not measured (govern does not read agy's conversation store yet)" : s.engine === "opencode" ? "not measured (govern does not read OpenCode's database yet)" : "no transcript found") : "", s.coarse ? "turn granularity (no turn start times: turns placed by their end)" : ""].filter(Boolean);
+      const flags = [t.avgCtx > CTX_WARN ? "ctx>limit" : "", t.subCalls ? `${t.subCalls} subagent calls` : "", s.calls.length === 0 ? (s.engine === "antigravity" ? "not measured (govern does not read agy's conversation store yet)" : s.engine === "opencode" ? "not measured (govern does not read OpenCode's database yet)" : s.engine === "muse" ? "not measured (govern does not read muse's session store yet)" : "no transcript found") : "", s.coarse ? "turn granularity (no turn start times: turns placed by their end)" : ""].filter(Boolean);
       const b = behaviourText(behaviour(s.tools));
       lane.segments.push({ start: new Date(s.start).toISOString(), stage: s.stage, engine: s.engine, totals: t, behaviour: behaviour(s.tools), warnings: flags });
       L.push(row(`${when} ${s.stage} ${s.engine}`, t) + (b ? `  ${b}` : "") + (flags.length ? `  ⚠ ${flags.join(", ")}` : ""));

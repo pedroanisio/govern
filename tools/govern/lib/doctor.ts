@@ -13,7 +13,7 @@ import { clip, fail, GovernError, usage } from "./util.ts";
 import { config, findRepo, inRepo, FOLDER_OVERRIDES, CONFIG_FILE } from "./workspace.ts";
 import { processes } from "./process.ts";
 import { registry, checkProblem, extraDir, readCheck, checkState, profileHash } from "./caps.ts";
-import { QUEUE, antigravityEnv, opencodeEnv, opencodeRefusal } from "./queue.ts";
+import { QUEUE, antigravityEnv, opencodeEnv, opencodeRefusal, museEnv, prepareMuseHome } from "./queue.ts";
 import { classify, unitProperties } from "./services.ts";
 import { enabledNames, loadExtension } from "./ext.ts";
 
@@ -39,7 +39,7 @@ export type Action =
 /** `fix` says in words what to do; `command`, when there is one, is the exact shell command to run (what the page copies). */
 export interface Finding { id: string; group: Group; status: Status; actor: Actor; evidence: string; fix?: string; command?: string; action?: Action }
 
-export type Engine = "claude" | "codex" | "grok" | "antigravity" | "opencode";
+export type Engine = "claude" | "codex" | "grok" | "antigravity" | "opencode" | "muse";
 export interface BoxCheck { name: string; argv: [string, ...string[]]; timeoutSec?: number; actor?: Actor }
 export interface BoxWorkspace { path: string; name?: string; units?: string[]; slack?: boolean; images?: string[]; checks?: BoxCheck[] }
 export interface Box {
@@ -58,7 +58,7 @@ export const defaultBoxFile = (): string => join(homedir(), ".config", "govern",
 const DEFAULT_ENGINES: Engine[] = ["claude", "codex"];
 /** Engines checked as well when the manifest names none, but never required: a missing one is a skip, not a failure (as
  *  `--to auto` takes grok only where its binary resolves, lib/tune.ts). A manifest that names its engines checks just those. */
-const OPTIONAL_ENGINES: Engine[] = ["grok", "antigravity", "opencode"];
+const OPTIONAL_ENGINES: Engine[] = ["grok", "antigravity", "opencode", "muse"];
 const CHECK_TIMEOUT_SEC = 120, PROBE_MS = 15_000, STABLE_MS = 60_000;
 
 const semver1: Shape<string> = (v, p) => { const s = str(v, p); if (!/^1\.\d+\.\d+$/.test(s)) reject(p, `must be a 1.x.y version (this govern reads box manifest ${BOX_SCHEMA})`); return s; };
@@ -67,7 +67,7 @@ const version: Shape<string> = (v, p) => { const s = str(v, p); if (!/^\d+\.\d+\
 const actor = literal<Actor>("agent", "operator");
 const BOX = obj({ schema: semver1 }, {
   govern: obj({ version }),
-  engines: arr(literal<Engine>("claude", "codex", "grok", "antigravity", "opencode")),
+  engines: arr(literal<Engine>("claude", "codex", "grok", "antigravity", "opencode", "muse")),
   supervisor: literal("systemd-user", "none"),
   workspaces: arr(obj({ path: name }, {
     name, units: arr(unit), slack: bool, images: arr(name),
@@ -160,17 +160,18 @@ const INSTALL: Record<Engine, Remedy> = {
   codex: { fix: "Install the Codex CLI (jumpserver: playbooks/ai-cli.yml does it on fleet hosts).", command: "npm install -g @openai/codex" },
   grok: { fix: "Install the grok CLI and put it on PATH, or set GOVERN_GROK_BIN." },
   antigravity: { fix: "Install the Antigravity CLI (agy) and put it on PATH, or set GOVERN_ANTIGRAVITY_BIN." },
+  muse: { fix: "Install Muse Code (its installer puts the muse launcher in ~/.local/bin): put it on the PATH govern runs with, or set GOVERN_MUSE_BIN." },
   opencode: { fix: "Install OpenCode (its installer puts it in ~/.opencode/bin and adds that to the shell's PATH only): put it on the PATH govern runs with, or set GOVERN_OPENCODE_BIN." },
 };
 /** The variable that names each engine's binary, and the command it is found by on PATH without it. */
-const BIN_VAR: Record<Engine, string> = { claude: "GOVERN_CLAUDE_BIN", codex: "GOVERN_CODEX_BIN", grok: "GOVERN_GROK_BIN", antigravity: "GOVERN_ANTIGRAVITY_BIN", opencode: "GOVERN_OPENCODE_BIN" };
+const BIN_VAR: Record<Engine, string> = { claude: "GOVERN_CLAUDE_BIN", codex: "GOVERN_CODEX_BIN", grok: "GOVERN_GROK_BIN", antigravity: "GOVERN_ANTIGRAVITY_BIN", opencode: "GOVERN_OPENCODE_BIN", muse: "GOVERN_MUSE_BIN" };
 const command = (e: Engine): string => (e === "antigravity" ? "agy" : e);
 const binOf = (e: Engine): string => process.env[BIN_VAR[e]] ?? command(e);
 /** Where each engine's own installer puts it, under HOME (seen 2026-12-11: claude, codex, grok and agy in ~/.local/bin, grok's own
- *  copy in ~/.grok/bin, opencode in ~/.opencode/bin). An installer adds its folder to the shell's rc file; a service's PATH, or a
+ *  copy in ~/.grok/bin, opencode in ~/.opencode/bin, muse in ~/.local/bin). An installer adds its folder to the shell's rc file; a service's PATH, or a
  *  shell that does not read that file, has none of them, and doctor would report an installed engine as missing. */
 const INSTALL_DIRS: Record<Engine, string[]> = {
-  claude: [".local/bin"], codex: [".local/bin"], grok: [".local/bin", ".grok/bin"], antigravity: [".local/bin"], opencode: [".opencode/bin", ".local/bin"],
+  claude: [".local/bin"], codex: [".local/bin"], grok: [".local/bin", ".grok/bin"], antigravity: [".local/bin"], opencode: [".opencode/bin", ".local/bin"], muse: [".local/bin"],
 };
 
 /** HOME as the probes see it: the environment's (a test sets it in-process), else the OS's. */
@@ -225,13 +226,15 @@ function engineGroup(box: Box): Finding[] {
   const out: Finding[] = [];
   const optional = box.engines ? [] : OPTIONAL_ENGINES;
   for (const e of [...(box.engines ?? DEFAULT_ENGINES), ...optional]) {
-    let bin = binOf(e), v = runProgram(bin, ["--version"]);
+    // muse's launcher updates muse itself when it runs, unless told not to; doctor never changes what it checks.
+    const venv = e === "muse" ? { env: { ...process.env, MUSE_NO_AUTO_UPDATE: "1" } } : {};
+    let bin = binOf(e), v = runProgram(bin, ["--version"], venv);
     // Not on PATH: where its installer puts it. Found and answering, it is checked from there (its login too), and :installed
     // fails with the folder to add: govern, and the dispatcher, look it up on PATH.
     let offPath: string | undefined;
     if (v.error === "not found" && !process.env[BIN_VAR[e]]) {
       const found = INSTALL_DIRS[e].map((d) => join(home(), d, command(e))).find(executable);
-      const w = found ? runProgram(found, ["--version"]) : undefined;
+      const w = found ? runProgram(found, ["--version"], venv) : undefined;
       if (found && w && !w.error && w.code === 0) { offPath = found; bin = found; v = w; }
     }
     const installed = !v.error && v.code === 0;
@@ -286,6 +289,20 @@ function engineGroup(box: Box): Finding[] {
         out.push(finding("engines", id, "fail", "signed in, but not where a sealed run looks: with a private HOME agy finds no login (it reads it from the desktop keyring; is the session bus running?)",
           { actor: "operator", fix: `Run doctor in ${userInfo().username}'s desktop session, or sign agy in where its keyring is reachable without HOME.` }));
       else out.push(finding("engines", id, ok ? "ok" : "fail", ok ? `signed in${how ? ` (${how})` : ""}` : `not signed in: ${l.error ?? `login --status exited ${l.code}`}`, fix));
+      continue;
+    }
+    if (e === "muse") {
+      // muse usage --json (no model turn) exits 0 with the subscription's allowance when signed in, and 1 with "not logged in"
+      // otherwise (muse 1.4.28). It is asked as a sealed run asks (lib/queue.ts runMuse): a private HOME with the user's login linked
+      // in. Only the tier is reported, never the account.
+      const base = mkdtempSync(join(tmpdir(), "govern-doctor-muse-"));
+      let l: Ran;
+      try { prepareMuseHome(join(base, "home")); l = runProgram(bin, ["usage", "--json"], { env: museEnv(join(base, "home")) }); } finally { rmSync(base, { recursive: true, force: true }); }
+      let tier: unknown;
+      try { tier = (JSON.parse(l.out) as { allowance?: { tier?: unknown } }).allowance?.tier; } catch { /* not usage's JSON */ }
+      const ok = !l.error && l.code === 0;
+      out.push(finding("engines", id, ok ? "ok" : "fail", ok ? `signed in${typeof tier === "string" ? ` (${clip(tier, 40)})` : ""}` : `not signed in: ${l.error ?? (tail(l, 1) || `usage exited ${l.code}`)}`,
+        { actor: "operator", fix: `Sign Muse Code in as ${userInfo().username} (it opens a browser to approve a code), or set META_API_KEY where govern runs.`, command: "muse login" }));
       continue;
     }
     if (e === "opencode") {

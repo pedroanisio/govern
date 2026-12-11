@@ -110,7 +110,7 @@ Every document below is linked from here; `test/docindex.test.ts` fails when one
 - [docs/DEVELOPING.md](docs/DEVELOPING.md): type checks, tests, coverage, releasing, and how the documentation is laid
   out and checked. [AGENTS.md](../../AGENTS.md) is its short form for a coding agent.
 - [docs/ENGINES.md](docs/ENGINES.md): what govern needs from an agent CLI, how to add an engine, how to keep up with the
-  CLIs' releases and how each one lists its models; then the record of the Antigravity (agy) and OpenCode engines (how
+  CLIs' releases and how each one lists its models; then the record of the Antigravity (agy), OpenCode and Muse Code engines (how
   govern calls each, its seal, what is not closed, and the probes each point rests on).
 - [CHANGELOG.md](CHANGELOG.md): every release.
 - [site/](site/README.md): the website generator and its content; [brand/](brand/BRAND.md): the mark and palette;

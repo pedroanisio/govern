@@ -27,7 +27,7 @@ export const GUARDED_COMMANDS: readonly { cmd: string; effect: Effect }[] = [
   { cmd: "git push", effect: "push" }, { cmd: "gh pr merge", effect: "push" },
   { cmd: "gh release create", effect: "publish" }, { cmd: "npm publish", effect: "publish" }, { cmd: "docker push", effect: "publish" },
   { cmd: "twine upload", effect: "publish" }, { cmd: "cargo publish", effect: "publish" },
-  { cmd: "claude", effect: "spend" }, { cmd: "codex", effect: "spend" }, { cmd: "grok", effect: "spend" }, { cmd: "agy", effect: "spend" }, { cmd: "opencode", effect: "spend" }, { cmd: "elevenlabs", effect: "spend" },
+  { cmd: "claude", effect: "spend" }, { cmd: "codex", effect: "spend" }, { cmd: "grok", effect: "spend" }, { cmd: "agy", effect: "spend" }, { cmd: "opencode", effect: "spend" }, { cmd: "muse", effect: "spend" }, { cmd: "elevenlabs", effect: "spend" },
 ];
 /** Why `allow` needs a guarded effect that `effect` does not declare (undefined: fine). Bare `Bash` or `Bash(*)` can run anything. */
 export function guardedPatternProblem(allow: string, effect: Effect): string | undefined {
@@ -48,6 +48,10 @@ export interface AntigravityMap { read?: string[]; write?: string[] }
 /** What OpenCode gets for a capability: the permission `actions` its own rules allow (read, glob, grep, edit, …; every other action
  *  is denied, and nothing outside the task's folder), and the `tools` a run's stream may show as run under them (govern's after-check). */
 export interface OpencodeMap { actions: string[]; tools: string[] }
+/** What Muse Code gets for a capability, by the tool names its PreToolUse hook reports: `read` tools may act on any path, `write`
+ *  tools only on paths inside the task's folder (and never in .muse or .git). govern's gate (lib/muse-gate.ts) blocks every tool
+ *  neither list names. */
+export interface MuseMap { read?: string[]; write?: string[] }
 export interface CodexMap { sandbox?: "read-only" | "workspace-write"; config?: string[]; addDirs?: string[] }
 /** What the self-test asks and what govern checks in the reply; `{nonce}` is replaced by the run's random text. */
 export interface Probe { instruction: string; expect?: string; file?: { path: string; contains: string };
@@ -64,6 +68,8 @@ export interface Capability {
   antigravity?: AntigravityMap;
   /** Absent: not available on opencode. */
   opencode?: OpencodeMap;
+  /** Absent: not available on muse. */
+  muse?: MuseMap;
   effect: Effect;
   resource?: string; cost?: string;
   /** Names of environment variables the capability needs, never values. */
@@ -87,10 +93,10 @@ export interface Profile {
   file: string;
 }
 /** The engines a profile runs on. */
-export const ENGINES = ["claude", "codex", "grok", "antigravity", "opencode"] as const;
+export const ENGINES = ["claude", "codex", "grok", "antigravity", "opencode", "muse"] as const;
 export type Engine = (typeof ENGINES)[number];
-/** The profiles the fixed access levels (--to claude|codex|grok|antigravity|opencode, with or without --write) became. */
-export const LEGACY_PROFILES = ["claude-read", "claude-write", "codex-read", "codex-write", "grok-read", "grok-write", "antigravity-read", "antigravity-write", "opencode-read", "opencode-write"] as const;
+/** The profiles the fixed access levels (--to claude|codex|grok|antigravity|opencode|muse, with or without --write) became. */
+export const LEGACY_PROFILES = ["claude-read", "claude-write", "codex-read", "codex-write", "grok-read", "grok-write", "antigravity-read", "antigravity-write", "opencode-read", "opencode-write", "muse-read", "muse-write"] as const;
 const RESERVED = [...ENGINES, "owner", "auto"] as readonly string[];
 const IDENT = /^[a-z0-9][a-z0-9.-]*$/;
 
@@ -113,11 +119,16 @@ const ANTIGRAVITY: Shape<AntigravityMap> = (v, p) => {
   if (!m.read?.length && !m.write?.length) reject(p, "must name at least one read or write tool");
   return m;
 };
+const MUSE: Shape<MuseMap> = (v, p) => {
+  const m = obj({}, { read: arr(str), write: arr(str) })(v, p);
+  if (!m.read?.length && !m.write?.length) reject(p, "must name at least one read or write tool");
+  return m;
+};
 const OPENCODE = obj({ actions: arr(str, { nonEmpty: true }), tools: arr(str, { nonEmpty: true }) });
 const PROBE = obj({ instruction: str }, { expect: str, file: obj({ path: str, contains: str }), expectCmd: arr(str, { nonEmpty: true }) });
 const CAP = obj(
   { name: ident, description: str, call: str, claude: obj({ allow: arr(str) }, { permissionMode: literal("acceptEdits"), addDirs: arr(absDir) }), effect: literal(...EFFECTS) },
-  { codex: CODEX, grok: GROK, antigravity: ANTIGRAVITY, opencode: OPENCODE, resource: str, cost: str, secrets: arr(secretName), gate: ident, probe: PROBE });
+  { codex: CODEX, grok: GROK, antigravity: ANTIGRAVITY, opencode: OPENCODE, muse: MUSE, resource: str, cost: str, secrets: arr(secretName), gate: ident, probe: PROBE });
 const PROFILE = obj({ name: ident, engine: literal(...ENGINES), capabilities: arr(ident, { nonEmpty: true }) },
   { description: str, model: str, mcpConfig: str, selfTest: literal("required", "optional"), check: CHECK });
 /** `checks`: named reply checks, for the profiles this file defines; a sender picks one with `govern task send --check NAME`. */
@@ -173,6 +184,7 @@ export function registry(): Registry {
       if (!cap) fail(`${p.file}: profile ${p.name}: unknown capability ${c} (have: ${[...caps.keys()].join(", ")})`);
       if (p.engine === "codex" && !cap!.codex) fail(`${p.file}: profile ${p.name}: capability ${c} is not available on codex`);
       if (p.engine === "antigravity" && !cap!.antigravity) fail(`${p.file}: profile ${p.name}: capability ${c} is not available on antigravity (it has no antigravity mapping; antigravity profiles support only: ${[...caps.values()].filter((x) => x.antigravity).map((x) => x.name).join(", ")})`);
+      if (p.engine === "muse" && !cap!.muse) fail(`${p.file}: profile ${p.name}: capability ${c} is not available on muse (it has no muse mapping; muse profiles support only: ${[...caps.values()].filter((x) => x.muse).map((x) => x.name).join(", ")})`);
       if (p.engine === "opencode" && !cap!.opencode) fail(`${p.file}: profile ${p.name}: capability ${c} is not available on opencode (it has no opencode mapping; opencode profiles support only: ${[...caps.values()].filter((x) => x.opencode).map((x) => x.name).join(", ")})`);
       if (p.engine === "grok" && !cap!.grok) fail(`${p.file}: profile ${p.name}: capability ${c} is not available on grok (it has no grok mapping; grok profiles support only: ${[...caps.values()].filter((x) => x.grok).map((x) => x.name).join(", ")})`);
     }
@@ -278,6 +290,18 @@ export function opencodeSpec(reg: Registry, p: Profile): OpencodeSpec {
   rules.push({ action: "external_directory", resource: "*", effect: "deny" });
   return { rules, tools: [...new Set(cs.flatMap((c) => c.tools))] };
 }
+/** Folders and files a muse session may never write, whatever the profile, by path segment: `.muse/`, where Muse reads a workspace's
+ *  settings, hooks, agents, skills and rules, `.mcp.json` and `.claude/`, which a trusted workspace also loads (Muse reads Claude
+ *  Code's formats), and git's own folder (hooks run on the user's next git command). A sealed run does not trust the workspace, but
+ *  the user's own Muse, Claude Code and git would. Muse 1.4.28 already refuses writes under .muse; the gate does not rely on it. */
+export const MUSE_PROTECTED = [".muse", ".mcp.json", ".claude", ".git"] as const;
+export interface MuseSpec { read: string[]; write: string[] }
+/** The Muse equivalent: the tools govern's gate lets through (read anywhere, write inside the task's folder). Muse's shell and web
+ *  tools are switched off by flag in every run (--disable-shell, --disable-web-tools), and writing too when no tool writes. */
+export function museSpec(reg: Registry, p: Profile): MuseSpec {
+  const cs = capsOf(reg, p).map((c) => c.muse!);
+  return { read: [...new Set(cs.flatMap((c) => c.read ?? []))], write: [...new Set(cs.flatMap((c) => c.write ?? []))] };
+}
 /** The Antigravity equivalent: the tools govern's gate lets through (read anywhere, write inside the task's folder) and agy's deny rules. */
 export function antigravitySpec(reg: Registry, p: Profile): AntigravitySpec {
   const cs = capsOf(reg, p).map((c) => c.antigravity!);
@@ -353,6 +377,10 @@ export function negativeCandidate(reg: Registry, p: Profile): Capability | undef
     const granted = new Set(capsOf(reg, p).flatMap((c) => c.opencode?.actions ?? []));
     return rest.find((c) => c.opencode && c.opencode.actions.some((a) => !granted.has(a)));
   }
+  if (p.engine === "muse") {
+    const granted = new Set(capsOf(reg, p).flatMap((c) => [...c.muse?.read ?? [], ...c.muse?.write ?? []]));
+    return rest.find((c) => c.muse && [...c.muse.read ?? [], ...c.muse.write ?? []].some((t) => !granted.has(t)));
+  }
   if (p.engine === "antigravity") {
     const granted = new Set(capsOf(reg, p).flatMap((c) => [...c.antigravity?.read ?? [], ...c.antigravity?.write ?? []]));
     return rest.find((c) => c.antigravity && [...c.antigravity.read ?? [], ...c.antigravity.write ?? []].some((t) => !granted.has(t)));
@@ -414,6 +442,15 @@ const opencodeLine = (reg: Registry, p: Profile): string => {
   return `permissions: ${s.rules.map((r) => `${r.effect} ${r.action}(${r.resource})`).join(" ")}`;
 };
 
+/** What the muse seal does not close, from probes of muse 1.4.28 (docs/ENGINES.md). */
+export const MUSE_PARTIAL = "not fully sealed (reads reach any file the user can read; writes outside the task's folder are stopped only by govern's PreToolUse gate, which muse runs fail-open, so a run with a tool the gate never allowed fails after the fact; write_todos, the session's own todo list, runs without asking the gate; no dollar cap, only --max-model-steps and the timeout)";
+const museLine = (reg: Registry, p: Profile): string => {
+  const missing = capsOf(reg, p).filter((c) => !c.muse).map((c) => c.name);
+  if (missing.length) return `not available on muse (${missing.join(", ")})`;
+  const s = museSpec(reg, p);
+  return `gate: ${s.read.length ? `read ${s.read.join(",")}` : "no read tools"}${s.write.length ? ` · write in the task's folder ${s.write.join(",")}` : ""} · --disable-shell --disable-web-tools${s.write.length ? "" : " --disable-write"}`;
+};
+
 /** What the grok seal does not close, verified by `grok inspect` and probes (see docs/govern-features.md 3.12). */
 const GROK_PARTIAL = "not fully sealed (project-level config under the cwd, built-in agents and bundled skills still load; no dollar cap, only --max-turns)";
 const grokLine = (reg: Registry, p: Profile): string => {
@@ -430,18 +467,18 @@ export const checkWord = (st: CheckState): string => st === "none" ? "not run" :
  *  self-test state, seal caveats, untested capabilities), then a warning per queue runner in `shadowing`. */
 export function listText(reg: Registry, queueDir: string, shadowing: string[]): string {
   const L = ["CAPABILITIES"];
-  for (const c of reg.caps.values()) L.push(`  ${c.name.padEnd(10)} ${c.effect.padEnd(8)} ${["claude", ...(c.codex ? ["codex"] : []), ...(c.grok ? ["grok"] : []), ...(c.antigravity ? ["antigravity"] : []), ...(c.opencode ? ["opencode"] : [])].join(", ").replace(/^claude$/, "claude only")}  ${c.description}`);
+  for (const c of reg.caps.values()) L.push(`  ${c.name.padEnd(10)} ${c.effect.padEnd(8)} ${["claude", ...(c.codex ? ["codex"] : []), ...(c.grok ? ["grok"] : []), ...(c.antigravity ? ["antigravity"] : []), ...(c.opencode ? ["opencode"] : []), ...(c.muse ? ["muse"] : [])].join(", ").replace(/^claude$/, "claude only")}  ${c.description}`);
   L.push("", "PROFILES");
   for (const p of reg.profiles.values()) {
     const st = checkState(readCheck(queueDir, p.name), profileHash(reg, p));
     const untested = capsOf(reg, p).filter((c) => !c.probe).map((c) => c.name);
-    L.push(`  ${p.name.padEnd(17)} ${p.engine.padEnd(11)} ${p.capabilities.join("+").padEnd(22)} check: ${checkWord(st)}${p.engine === "codex" ? `  ${CODEX_PARTIAL}` : p.engine === "grok" ? `  ${GROK_PARTIAL}` : p.engine === "antigravity" ? `  ${ANTIGRAVITY_PARTIAL}` : p.engine === "opencode" ? `  ${OPENCODE_PARTIAL}` : ""}${untested.length ? `  UNTESTED: ${untested.join(", ")}` : ""}`);
+    L.push(`  ${p.name.padEnd(17)} ${p.engine.padEnd(11)} ${p.capabilities.join("+").padEnd(22)} check: ${checkWord(st)}${p.engine === "codex" ? `  ${CODEX_PARTIAL}` : p.engine === "grok" ? `  ${GROK_PARTIAL}` : p.engine === "antigravity" ? `  ${ANTIGRAVITY_PARTIAL}` : p.engine === "opencode" ? `  ${OPENCODE_PARTIAL}` : p.engine === "muse" ? `  ${MUSE_PARTIAL}` : ""}${untested.length ? `  UNTESTED: ${untested.join(", ")}` : ""}`);
   }
   for (const n of shadowing) L.push(`warning: the queue's config.json runner "${n}" shadows the built-in profile ${n} (it runs unsealed)`);
   return L.join("\n");
 }
 
-/** The `govern caps <profile>` text: its capabilities with their grants, the claude, codex, grok, antigravity and opencode command-line
+/** The `govern caps <profile>` text: its capabilities with their grants, the claude, codex, grok, antigravity, opencode and muse command-line
  *  mapping, effect classes, secret names, reply check, and the state of its last self-test. */
 export function showText(reg: Registry, queueDir: string, p: Profile): string {
   const caps = capsOf(reg, p);
@@ -457,6 +494,7 @@ export function showText(reg: Registry, queueDir: string, p: Profile): string {
   L.push(`grok: ${grokLine(reg, p)}${p.engine === "grok" ? ` · private HOME and GROK_HOME (login only) · GROK_(CLAUDE|CURSOR)_(AGENTS|HOOKS|MCPS|RULES|SKILLS)_ENABLED=0 GROK_MEMORY=0 · ${GROK_PARTIAL}` : ""}`);
   L.push(`antigravity: ${antigravityLine(reg, p)}${p.engine === "antigravity" ? ` · private HOME (login from the OS keyring) · the repository's .agents hooks, MCP servers and plugins refuse the run · ${ANTIGRAVITY_PARTIAL}` : ""}`);
   L.push(`opencode: ${opencodeLine(reg, p)}${p.engine === "opencode" ? ` · private config folder, project config and rules files off (OPENCODE_DISABLE_PROJECT_CONFIG) · --standalone · ${OPENCODE_PARTIAL}` : ""}`);
+  L.push(`muse: ${museLine(reg, p)}${p.engine === "muse" ? ` · private HOME (the login linked, never copied) · workspace not trusted, reminders and foreign personal context off · ${MUSE_PARTIAL}` : ""}`);
   L.push(`classes: ${classesOf(reg, p).join(", ")}`);
   const secrets = [...new Set(caps.flatMap((c) => c.secrets))];
   L.push(`secrets: ${secrets.length ? `${secrets.join(", ")} (names only)` : "(none)"}`);

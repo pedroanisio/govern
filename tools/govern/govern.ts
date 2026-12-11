@@ -41,7 +41,7 @@ import { registry, getProfile, listText, showText, failing, writes, readCheck, c
 import { asksForChanges, WRITE_RULE } from "./lib/writeask.ts";
 import { checkProfile } from "./lib/capcheck.ts";
 import { tune, chooseRunner } from "./lib/tune.ts";
-import { verifyQuote, GROK_MARKERS, ANTIGRAVITY_MARKERS, OPENCODE_MARKERS, type Source } from "./lib/approval.ts";
+import { verifyQuote, GROK_MARKERS, ANTIGRAVITY_MARKERS, OPENCODE_MARKERS, MUSE_MARKERS, type Source } from "./lib/approval.ts";
 import { buildBundle, defaultBundleName } from "./lib/bundle.ts";
 import { parseAddress } from "./lib/peer-id.ts";
 import { EXTENSIONS, EXTENSION_FLAGS } from "./lib/ext-registry.ts";
@@ -77,13 +77,14 @@ function ctxFooter(): void {
 }
 
 /** The engines a work segment runs on (`govern work --engine`); the dispatcher's built-in runners are the same set. */
-export const ENGINES = ["claude", "codex", "grok", "antigravity", "opencode"] as const;
+export const ENGINES = ["claude", "codex", "grok", "antigravity", "opencode", "muse"] as const;
 type Engine = (typeof ENGINES)[number];
-/** The engine of a work segment: --engine, else the session running govern (Claude Code by CLAUDE_CODE_SESSION_ID, Grok
+/** The engine of a work segment: --engine, else the session running govern (Muse Code by its MUSE_* shell markers, looked for first
+ *  because muse passes its parent's CLAUDE_CODE_SESSION_ID through; Claude Code by CLAUDE_CODE_SESSION_ID, Grok
  *  by the GROK_AGENT / GROK_SESSION_ID its shells export, Antigravity by its ANTIGRAVITY_* shell markers, OpenCode by OPENCODE,
  *  OPENCODE_SESSION_ID or OPENCODE_TERMINAL), else codex. */
 function engineOf(a: Args): Engine {
-  const e = opt(a, "engine") ?? (process.env.CLAUDE_CODE_SESSION_ID ? "claude" : process.env.GROK_AGENT || process.env.GROK_SESSION_ID ? "grok"
+  const e = opt(a, "engine") ?? (MUSE_MARKERS.some((k) => process.env[k]) ? "muse" : process.env.CLAUDE_CODE_SESSION_ID ? "claude" : process.env.GROK_AGENT || process.env.GROK_SESSION_ID ? "grok"
     : ANTIGRAVITY_MARKERS.some((k) => process.env[k]) ? "antigravity" : OPENCODE_MARKERS.some((k) => process.env[k]) ? "opencode" : "codex");
   if (!(ENGINES as readonly string[]).includes(e)) usage(`--engine must be ${ENGINES.slice(0, -1).join(", ")} or ${ENGINES.at(-1)}`);
   return e as Engine;
@@ -91,7 +92,7 @@ function engineOf(a: Args): Engine {
 /** The id of the running session of `engine` (what the usage report finds its transcript by); codex has none. */
 const sessionOf = (engine: Engine): string | undefined =>
   engine === "claude" ? process.env.CLAUDE_CODE_SESSION_ID : engine === "grok" ? process.env.GROK_SESSION_ID : engine === "antigravity" ? process.env.ANTIGRAVITY_CONVERSATION_ID
-    : engine === "opencode" ? process.env.OPENCODE_SESSION_ID : undefined;
+    : engine === "opencode" ? process.env.OPENCODE_SESSION_ID : engine === "muse" ? process.env.MUSE_SESSION_ID : undefined;
 /** The program `work --open` starts for `engine`: GOVERN_<ENGINE>_BIN, else its command (Antigravity's is agy). */
 const binOf = (engine: Engine): string => process.env[`GOVERN_${engine.toUpperCase()}_BIN`] ?? (engine === "antigravity" ? "agy" : engine);
 
@@ -129,7 +130,8 @@ function passSkipped(p: Project, to: string): void {
 /** The environment of an interactive session opened by `work --open`: it must not look like it runs inside the session that
  *  opened it, or the segment it later registers would record the parent's engine. So the other engines' markers are removed:
  *  Claude's (CLAUDECODE, CLAUDE_CODE_*) unless the child is Claude, Grok's (GROK_AGENT, GROK_SESSION_ID) unless the child is Grok,
- *  Antigravity's (ANTIGRAVITY_*) unless the child is Antigravity, OpenCode's (OPENCODE, OPENCODE_SESSION_ID, OPENCODE_TERMINAL) unless the child is OpenCode. */
+ *  Antigravity's (ANTIGRAVITY_*) unless the child is Antigravity, OpenCode's (OPENCODE, OPENCODE_SESSION_ID, OPENCODE_TERMINAL) unless the child is OpenCode,
+ *  Muse's (MUSE_SESSION_ID, MUSE_THREAD_ID, MUSE_TOOL_USE_ID) unless the child is Muse. */
 function openEnv(engine: Engine): NodeJS.ProcessEnv {
   const env = { ...process.env };
   for (const k of Object.keys(env)) {
@@ -137,6 +139,7 @@ function openEnv(engine: Engine): NodeJS.ProcessEnv {
     if (engine !== "grok" && GROK_MARKERS.includes(k)) delete env[k];
     if (engine !== "antigravity" && k.startsWith("ANTIGRAVITY_")) delete env[k];
     if (engine !== "opencode" && OPENCODE_MARKERS.includes(k)) delete env[k];
+    if (engine !== "muse" && MUSE_MARKERS.includes(k)) delete env[k];
   }
   return env;
 }
@@ -149,12 +152,13 @@ function cmdWork(a: Args): void {
   const stage = p.stage;
   const engine = engineOf(a);
   if (flag(a, "open")) {
-    // agy and opencode take no session id of govern's: theirs is known only inside the session (ANTIGRAVITY_CONVERSATION_ID, OPENCODE_SESSION_ID).
-    const session = engine === "codex" || engine === "antigravity" || engine === "opencode" ? undefined : randomUUID();
+    // agy, opencode and an interactive muse take no session id of govern's: theirs is known only inside the session
+    // (ANTIGRAVITY_CONVERSATION_ID, OPENCODE_SESSION_ID, MUSE_SESSION_ID).
+    const session = engine === "codex" || engine === "antigravity" || engine === "opencode" || engine === "muse" ? undefined : randomUUID();
     appendLedger(p.slug, { kind: "work", stage, engine, session, skillSha: sha256File(SKILL), referenceSha: sha256File(REFERENCE) });
     const kind = processOf(p).name, label = kind.charAt(0).toUpperCase() + kind.slice(1);
     const first = `${label} work session (registered by govern work ${p.slug} ${stage}). Use the govern skill: run \`govern brief ${p.slug}\` first and work from it; do not explore the repository. Then ask me what we change.`;
-    const args = engine === "codex" ? ["-C", repo(), first] : engine === "antigravity" ? ["-i", first] : engine === "opencode" ? ["--prompt", first] : ["--session-id", session!, first];
+    const args = engine === "codex" ? ["-C", repo(), first] : engine === "antigravity" ? ["-i", first] : engine === "opencode" ? ["--prompt", first] : engine === "muse" ? [first] : ["--session-id", session!, first];
     const bin = binOf(engine);
     const r = spawnSync(bin, args, { cwd: repo(), stdio: "inherit", env: openEnv(engine) });
     const exitCode = r.error ? 1 : r.signal ? 128 + constants.signals[r.signal] : r.status ?? 1;
@@ -1186,7 +1190,7 @@ const SECTIONS: readonly (readonly [title: string, notes?: readonly string[]])[]
   ["measure"],
   ["this help and the operating manual"],
   ["task queue between agents (one fresh headless session per message; nothing runs while the queue waits)", [
-    "(sessions are not woken by the queue: tell them \"govern task show <id>\" with SendMessage; the dispatcher runs codex, claude, grok, antigravity, opencode",
+    "(sessions are not woken by the queue: tell them \"govern task show <id>\" with SendMessage; the dispatcher runs codex, claude, grok, antigravity, opencode, muse",
     " and the runners named in the queue's config.json, and stops a thread after maxRuns dispatched runs)"]],
   ["the owner's screen"],
   ["publish (prints the commands; the publish guard hook must see them)"],
@@ -1214,7 +1218,7 @@ export const COMMANDS: readonly Cmd[] = [
       out(brief(p));
     } },
   { name: "work", section: 0, flags: { value: ["engine"], bool: ["open"] },
-    lines: [["<slug> <stage> [--engine claude|codex|grok|antigravity|opencode] [--open]", "start a work segment, print the brief"]], run: cmdWork },
+    lines: [["<slug> <stage> [--engine claude|codex|grok|antigravity|opencode|muse] [--open]", "start a work segment, print the brief"]], run: cmdWork },
   { name: "brief", section: 0, flags: { bool: ["json"] }, lines: [["<slug> [--json]", "the compact context (stage, exit condition, approvals, files, decisions); --json prints it as fields"]],
     run: (a) => (flag(a, "json") ? outJson(briefData(load(a._[1]))) : out(brief(load(a._[1])))) },
   { name: "status", section: 0, flags: { bool: ["json"] }, lines: [["[<slug>] [--json]", "one line per lane, or the brief of one; --json prints a JSON array of lanes (or the brief's fields)"]], run: cmdStatus },
@@ -1257,7 +1261,7 @@ export const COMMANDS: readonly Cmd[] = [
   { name: "clone", section: 0, flags: { bool: ["template"], value: ["as"], multi: ["exclude"] },
     lines: [["<slug> --as NEW [--template] [--exclude GLOB]…",
       "export the lane to a bundle under the workspace's state folder, import it as NEW, then delete the file: the\nsource's govern.json stays byte-identical and its ledger gains only the export entry. Omitting --template\ncontinues NEW at the source's stage with its history and every gate closed; --template starts NEW at the process's\nfirst stage with no history. --exclude (repeatable) skips matching paths, as in govern export"]], run: cmdClone },
-  { name: "done", section: 0, flags: { value: ["engine"] }, lines: [["<slug> [--engine claude|codex|grok|antigravity|opencode]", "end the current work segment"]],
+  { name: "done", section: 0, flags: { value: ["engine"] }, lines: [["<slug> [--engine claude|codex|grok|antigravity|opencode|muse]", "end the current work segment"]],
     run: (a) => { const p = load(a._[1]); appendLedger(p.slug, { kind: "done", engine: engineOf(a), session: sessionOf(engineOf(a)) }); out(`${p.slug}: segment closed`); } },
   { name: "cmd", section: 0, flags: { value: ["timeout", "rm", "resource"], bool: ["refresh"] },
     lines: [["<slug> [<name> [--timeout S] [--resource R] -- <argv…>] | --rm <name>", "list or set the lane's commands (S: foreground limit, default 1800; R: the resource it runs on (checked now), so\nrun needs no --on; ledgered; redefining or removing a stage's check command is flagged)"],
@@ -1430,7 +1434,7 @@ export const COMMANDS: readonly Cmd[] = [
   { name: "task", section: 6, noSub: TASK_SUBS,
     subs: {
       send: { flags: { value: ["to", "project", "task", "kind", "summary", "body", "body-file", "reply-to", "from", "profile", "lane", "estimate-usd", "timeout"], multi: ["file", "check"], bool: ["write", "verify", "read-only"] },
-        lines: [["--to auto|codex|claude|grok|antigravity|opencode|owner|<session> --project P --task T --kind TASK --summary S (--body B | --body-file F)\n" +
+        lines: [["--to auto|codex|claude|grok|antigravity|opencode|muse|owner|<session> --project P --task T --kind TASK --summary S (--body B | --body-file F)\n" +
           "[--file REPO-RELATIVE-PATH]… [--reply-to ID] [--write | --profile P | --read-only] [--lane SLUG] [--from NAME] [--estimate-usd N] [--timeout S]\n" +
           "[--check NAME]… [--verify -- ARGV…]", "--check NAME: a content check on the reply besides the kind's (profile capabilities file `checks`, queue config.json `checks.named`, or built in: file-refs, commit-refs, claims-cited);\nan unknown NAME is refused (exit 2); all must pass for [checked]; claims-cited needs --file LEDGER.json ({\"claims\":[{\"id\":…}]}) and requires every id in the reply;\n--verify -- ARGV…: after the reply is filed and the checks pass govern runs ARGV (no shell, 600 s) in the project folder; [checked: verify (exit 0)] only on exit 0, else [unverified] with the exit code and the last 12 lines (queue/replychecks/);\nHANDOFF replies are checked by default: every commit they name must exist in the project's git repository;\nGOVERN_QUEUE_REPAIR=0 turns off the one envelope-repair call a run whose reply does not parse gets (read-only, cheapest model, 120 s);\n--to must be a runner, a profile, owner, a LIVE session name or NAME@PEER;\nremote recipients require a live peer; the receiving host decides write access, profile, lane, estimate, timeout, files and checks;\n--from must be a local name without @; only receive() files a remote sender;\n--profile P (govern caps) seals the run to P's capabilities; --read-only sends a message that asks for file changes to a profile that cannot write (it is refused otherwise: use --write or a write profile); --lane names the lane whose gate authorises a spend, publish or push profile;\n--estimate-usd N: what the run is expected to cost, reserved against a matching allowance (govern allow);\n--timeout S: the run's limit in seconds, used instead of GOVERN_QUEUE_TIMEOUT_SEC and refused above maxTimeoutSec (queue config.json, default 7200)"]], run: cmdTask },
       list: { flags: { value: ["to", "state", "project"], bool: ["json"] }, lines: [["[--to X] [--state open|claimed|done|failed] [--project P] [--json]", "the queue's messages (--json: a JSON array of them with their state, without bodies: govern task show reads one); a dispatcher reply ends with [checked], [unverified] or [shape only] (content check, declared per profile, in queue config.json checks, built in for REVIEW and HANDOFF, or chosen by the sender with --check / --verify), then [repaired] when its envelope needed the one repair call; a task shows [check: NAME]"]], run: cmdTask },
@@ -1447,7 +1451,7 @@ export const COMMANDS: readonly Cmd[] = [
       reply: { flags: { value: ["kind", "summary", "body", "body-file", "as"] },
         lines: [["<id> --kind K --summary S (--body B | --body-file F) [--as NAME]", "answer the sender, then close <id>"]], run: cmdTask },
       dispatch: { flags: { value: ["max", "only", "interval", "reap-every", "parallel", "run-claimed"], bool: ["loop"] },
-        lines: [["[--max N] [--only codex|claude|grok|antigravity|opencode] [--parallel N] [--loop --interval 30 [--reap-every S]]", "first fail dead claims and holderless claims older than twice the task's limit (GOVERN_QUEUE_TIMEOUT_SEC, or its --timeout; minimum 3600 s; unknown spend charged as reserved),\n--parallel N runs up to N messages at once in this dispatcher (default 1); a runner never exceeds its queue config.json concurrency (default 1) across all dispatchers, and a message over it stays open;\n--run-claimed ID is what a --parallel worker runs; expire local mail with no live recipient after workspace mailTtlHours (default 72; owner and config mailboxes retained), then run open messages addressed to runners; --loop also relays to live peers;\n--reap-every lists each resource's tagged instances\nevery S seconds into state for the desk (off by default; lists only, never stops a machine)"]], run: cmdTask },
+        lines: [["[--max N] [--only codex|claude|grok|antigravity|opencode|muse] [--parallel N] [--loop --interval 30 [--reap-every S]]", "first fail dead claims and holderless claims older than twice the task's limit (GOVERN_QUEUE_TIMEOUT_SEC, or its --timeout; minimum 3600 s; unknown spend charged as reserved),\n--parallel N runs up to N messages at once in this dispatcher (default 1); a runner never exceeds its queue config.json concurrency (default 1) across all dispatchers, and a message over it stays open;\n--run-claimed ID is what a --parallel worker runs; expire local mail with no live recipient after workspace mailTtlHours (default 72; owner and config mailboxes retained), then run open messages addressed to runners; --loop also relays to live peers;\n--reap-every lists each resource's tagged instances\nevery S seconds into state for the desk (off by default; lists only, never stops a machine)"]], run: cmdTask },
       "install-service": { flags: { bool: ["system", "write"], value: ["interval", "reap-every", "parallel"] }, lines: [["[--interval 30] [--reap-every S] [--parallel N] [--system [--write]]", "install the standard dispatcher user service; --system prints a system unit with current User=, --write writes it only as root (never escalates)"]], run: cmdTask },
     } },
 

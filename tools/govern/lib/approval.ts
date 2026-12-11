@@ -43,6 +43,12 @@ export const ANTIGRAVITY_MARKERS = ["ANTIGRAVITY_AGENT", "ANTIGRAVITY_CONVERSATI
  *  still known by an opencode process among its parents. */
 export const OPENCODE_MARKERS = ["OPENCODE", "OPENCODE_SESSION_ID", "OPENCODE_TERMINAL"];
 
+/** Variables a Muse Code shell sets, observed in a live muse 1.4.28 shell (`env` run through its shell tool, 2026-12-11):
+ *  MUSE_SESSION_ID, MUSE_THREAD_ID and MUSE_TOOL_USE_ID. Muse passes its own parent's variables through (a muse started from a
+ *  Claude session shows CLAUDE_CODE_SESSION_ID too), so these are looked for before Claude's. A shell that removed them is still
+ *  known by a muse process among its parents. */
+export const MUSE_MARKERS = ["MUSE_SESSION_ID", "MUSE_THREAD_ID", "MUSE_TOOL_USE_ID"];
+
 /** Variables Claude Code sets in its shells (seen in a live session, 2026-10-14). Any one of them means "inside a session". */
 export const CLAUDE_MARKERS = ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT"];
 
@@ -165,6 +171,20 @@ export const opencodeAncestor = (a: Ancestry = ancestry()) => {
   }
   return undefined;
 };
+/** Muse's own program: the `muse` launcher (a shell script) execs `muse-bin-<version>` beside it (muse 1.4.28: muse-bin-1.4.28-R10562.1,
+ *  whose comm the kernel cuts to muse-bin-1.4.2). */
+const isMuse = (s: string): boolean => s === "muse" || s.startsWith("muse-bin-");
+/** A muse process among the ancestors: one named muse or muse-bin-*, one whose executable (or, from ps, whose command) is, or one
+ *  whose environ carries a Muse marker. */
+export const museAncestor = (a: Ancestry = ancestry()) => {
+  for (const pid of a.chain) {
+    const name = a.read.comm(pid)?.trim() ?? "", exe = a.read.exe?.(pid) ?? "", cmd = (a.read.command(pid) ?? "").trim().split(/\s+/)[0] ?? "";
+    const marker = markersOf(a.read, pid).find((k) => MUSE_MARKERS.includes(k));
+    const why = isMuse(name) ? `is ${name}` : isMuse(basename(exe)) ? `runs ${exe}` : isMuse(basename(cmd)) ? `runs ${cmd}` : marker ? `has ${marker} in its environment` : undefined;
+    if (why) return `a parent process (pid ${pid}) ${why}`;
+  }
+  return undefined;
+};
 /** An agy process among the ancestors: one named agy, one whose executable (or, from ps, whose command) is agy, or one whose environ
  *  carries an Antigravity marker. */
 export const antigravityAncestor = (a: Ancestry = ancestry()) => {
@@ -197,6 +217,9 @@ export function origin(o: { env?: NodeJS.ProcessEnv; dir?: string; chain?: () =>
     "ask the person to approve from their own terminal or a Claude session", 1);
   const agy = ANTIGRAVITY_MARKERS.find((k) => env[k]) ? `${ANTIGRAVITY_MARKERS.find((k) => env[k])} is set` : antigravityAncestor(a);
   if (agy) fail(`an approval from an Antigravity session cannot be verified (${agy}, and govern does not read agy's conversation store as a record of the person's words): ` +
+    "ask the person to approve from their own terminal or a Claude session", 1);
+  const muse = MUSE_MARKERS.find((k) => env[k]) ? `${MUSE_MARKERS.find((k) => env[k])} is set` : museAncestor(a);
+  if (muse) fail(`an approval from a Muse Code session cannot be verified (${muse}, and govern does not read muse's session store as a record of the person's words): ` +
     "ask the person to approve from their own terminal or a Claude session", 1);
   const oc = OPENCODE_MARKERS.find((k) => env[k]) ? `${OPENCODE_MARKERS.find((k) => env[k])} is set` : opencodeAncestor(a);
   if (oc) fail(`an approval from an OpenCode session cannot be verified (${oc}, and govern does not read OpenCode's database as a record of the person's words): ` +

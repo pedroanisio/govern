@@ -40,7 +40,7 @@ The dispatcher starts one fresh headless agent session per message:
 govern task send --to codex --project <slug> --task <name> --kind TASK --summary "…" --body "…" --file <repo-relative path>
 ```
 
-- `--to` is a runner (`codex`, `claude`, `grok`, `antigravity`, `opencode`), a profile, `auto`, `owner`, a live session name or `NAME@PEER`. Prefer `codex` for checks. `--write` lets the runner change files in the project folder; the default is read-only.
+- `--to` is a runner (`codex`, `claude`, `grok`, `antigravity`, `opencode`, `muse`), a profile, `auto`, `owner`, a live session name or `NAME@PEER`. Prefer `codex` for checks. `--write` lets the runner change files in the project folder; the default is read-only.
 - Your mail: `govern task inbox`. Answer with `govern task reply <id> --kind ACK|REVIEW|HANDOFF|BLOCKED|… --summary … --body …`; `govern task close <id> --note …` when nothing needs saying. Read replies once, when the owner asks or the work needs them, never in a loop. Do not send as `owner`; the owner has no inbox.
 - Every reply carries one of three marks: `[checked: …]` (a content check passed), `[unverified]` (the check failed or could not run: read the reply yourself before acting on it) and `[shape only]` (no check for the kind: form only).
 - Ask for checks: `--check commit-refs|claims-cited|file-refs` and `--verify -- <test command>` make govern verify the reply (every HANDOFF's commits are checked anyway); a reply that does not parse gets one repair call before it fails (`[repaired]`).

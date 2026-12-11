@@ -160,7 +160,7 @@ test("opencode-read and opencode-write are built in, listed with their seal cave
   const e = env();
   const list = govern(e, ["caps"]).out;
   assert.match(list, /^  opencode-read\s+opencode\s+read\s.*check: not run.*sealed by OpenCode's own permission rules/m);
-  assert.match(list, /^  edit\s+write\s+claude, codex, grok, antigravity, opencode\s/m);
+  assert.match(list, /^  edit\s+write\s+claude, codex, grok, antigravity, opencode, muse\s/m);
   assert.match(govern(e, ["caps", "opencode-read"]).out, /^opencode: permissions: deny \*\(\*\) allow read\(\*\) allow glob\(\*\) allow grep\(\*\) deny external_directory\(\*\) · private config folder/m);
   assert.match(govern(e, ["caps", "researcher"]).out, /^opencode: not available on opencode \(web, gh-read\)/m);
   write(join(e.root, "caps", "bad.json"), JSON.stringify({ version: 1, profiles: [{ name: "oc-web", engine: "opencode", capabilities: ["web"] }] }));
@@ -213,7 +213,7 @@ test("work and done take --engine opencode, detected from its shell markers; wor
   assert.equal(w.code, 0, w.err);
   const seg = jsonl(join(e.projects, "film", "govern", "ledger.jsonl")).filter((x) => x.kind === "work").pop();
   assert.deepEqual([seg.engine, seg.session], ["opencode", "ses_1"]);
-  assert.match(govern(e, ["work", "film", "plan", "--engine", "gemini"]).err, /--engine must be claude, codex, grok, antigravity or opencode/);
+  assert.match(govern(e, ["work", "film", "plan", "--engine", "gemini"]).err, /--engine must be claude, codex, grok, antigravity, opencode or muse/);
   const log = join(e.root, "open.log"), bin = write(join(e.root, "oc-open.sh"), `#!/bin/sh\nprintf '%s\\n' "$@" > ${log}\nenv | grep -c '^OPENCODE_SESSION_ID=' >> ${log}\n`);
   chmodSync(bin, 0o755);
   const o = govern(e, ["work", "film", "plan", "--open", "--engine", "opencode"], { GOVERN_OPENCODE_BIN: bin, OPENCODE_SESSION_ID: "ses_parent" });

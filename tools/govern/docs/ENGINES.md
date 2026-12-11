@@ -2,10 +2,11 @@
 
 Part of [govern](../README.md).
 
-An engine is an agent CLI that govern runs: the `claude`, `codex`, `grok`, `agy` (Antigravity) and `opencode` binaries
-today. govern starts them for queued tasks, conversations and capability self-tests, and recognizes a session running
+An engine is an agent CLI that govern runs: the `claude`, `codex`, `grok`, `agy` (Antigravity), `opencode` and `muse`
+(Muse Code) binaries today. govern starts them for queued tasks, conversations and capability self-tests, and recognizes a session running
 inside one. This document says what govern needs from an engine CLI, how to add one, and how to keep up with the CLIs'
-releases. Then it records what govern relies on for [Antigravity](#antigravity-agy) and [OpenCode](#opencode), and how
+releases. Then it records what govern relies on for [Antigravity](#antigravity-agy), [OpenCode](#opencode) and
+[Muse Code](#muse-code), and how
 each point was established (Grok's record is in REFERENCE.md, Capabilities and profiles), and ends with the
 [rules for every engine](#rules-for-every-engine).
 
@@ -118,6 +119,7 @@ any change in govern; the CHANGELOG records these:
 | Grok Build | `grok` | [x.ai/build/changelog](https://x.ai/build/changelog); its repository publishes no GitHub releases |
 | Antigravity | `agy` | `agy changelog` |
 | OpenCode | `opencode` | [releases](https://github.com/anomalyco/opencode/releases) |
+| Muse Code | `muse` | none found; its launcher updates it from Meta's `muse-stable` channel unless `MUSE_NO_AUTO_UPDATE=1` |
 
 ### Versions govern was checked with
 
@@ -129,6 +131,7 @@ any change in govern; the CHANGELOG records these:
 | Grok Build | 1.0.52 | the shell's environment markers | [lib/approval.ts](../lib/approval.ts) |
 | Antigravity | 1.5.28 | the run, its seal and what the seal leaves open | [its record](#antigravity-agy); `test/fixtures/antigravity/` |
 | OpenCode | 2.5.1 | the run, its seal, usage and cost | [its record](#opencode); `test/fixtures/opencode/` |
+| Muse Code | 1.4.28 | the run, its hook, seal, usage and a killed run's session log | [its record](#muse-code); `test/fixtures/muse/` |
 
 The Codex `exec` fixtures and the Grok stream fixtures do not record the version they came from; the next capture
 should.
@@ -155,7 +158,7 @@ command: its output can change in any release.
 
 What govern relies on when it runs Google's Antigravity CLI (`agy`) as an engine, and how each point was established. A
 later agy release can change any of it: rerun `govern caps --check antigravity-read` and `antigravity-write` after an
-update, and repeat the probes below when a check fails. OpenCode's record is [its own section](#opencode) below; Grok's
+update, and repeat the probes below when a check fails. OpenCode's and Muse Code's records are [their](#opencode) [own](#muse-code) sections below; Grok's
 is in REFERENCE.md (Capabilities and profiles).
 
 Probed on 2026-12-11 with agy 1.5.28 on Linux, signed in with a Google account. The captured output that the tests
@@ -342,6 +345,88 @@ opencode run --standalone --archived --format json -m <model>      # the prompt 
   installer puts the binary in `~/.opencode/bin` and adds it to the shell's PATH only, so the dispatcher's service needs
   `GOVERN_OPENCODE_BIN` or that folder on its PATH.
 
+## Muse Code
+
+What govern relies on when it runs Meta's Muse Code (`muse`) as an engine. Rerun `govern caps --check muse-read` and
+`muse-write` after an update. Probed on 2026-12-11 with muse 1.4.28 on Linux, signed in with a Meta account
+("Muse Code High Usage"); both self-tests passed live through govern's own runner. The captured output the tests replay
+is in `test/fixtures/muse/`, with paths replaced.
+
+### How govern calls it
+
+```
+muse exec --json --prompt-file F --approval-mode never --disable-shell --disable-web-tools [--disable-write] \
+  --disable-reminders --no-foreign-personal-context --max-model-steps N [--model M] --output-schema S --session-id ID
+```
+
+- **The launcher.** `~/.local/bin/muse` is a bash script that updates muse from Meta's channel when it runs and then
+  `exec`s `muse-bin-<version>` beside it. `MUSE_NO_AUTO_UPDATE=1` stops the update, for runs and for doctor. Because it
+  `exec`s, a timeout's kill reaches muse itself: a SIGKILLed run left no process behind.
+- **The model** is muse's own default (`muse-spark-1.3` in the probes) unless `GOVERN_QUEUE_MUSE_MODEL` or the profile
+  names one; self-tests use `GOVERN_MUSE_CHECK_MODEL`, else the profile's. `GOVERN_MUSE_MAX_STEPS` (default 25) is
+  passed as `--max-model-steps`, the only bound besides the timeout: `bound: N model steps · T s`.
+- **The output** is JSONL records keyed on `payload_type`, each with a `payload`. govern reads three: `tool.result`
+  (`call_id`, and `correlation_facts.tool_name` and `outcome` for a call that ran), `run.usage` (`models[]` with
+  `input_tokens`, `cached_tokens`, `output_tokens`, `reasoning_tokens`, and `calls`), and `run.terminal.<kind>`
+  (`terminal` `completed`, `failed` or `cancelled`, `text`, `reason`). The reply is the text of a completed terminal,
+  shaped by `--output-schema` and checked by `parseReply` and the reply check like any other.
+- **Usage.** `run.usage` has no dollar figure. In every probe `reasoning_tokens` was at most `output_tokens`, so govern
+  reads reasoning as part of output. Cached tokens are part of input: a dispatched run of two calls of about 29k tokens
+  each reported 58,472 input with 28,532 cached, the second call's prompt read from cache. It covers
+  the run's own calls only (`children_included: false`), which is why reminders, a child run, are switched off.
+- **A run that dies.** Each finished model call is a `model_completed` record in the session log,
+  `<private HOME>/.local/share/muse/sessions/YYYY/MM/DD/<session-id>/session.jsonl`; the two calls of a probe added up to
+  its `run.usage` exactly. A run killed by its timeout is measured from that log, as a lower bound, and settles as
+  reserved. A dispatcher run keeps its private HOME beside its stream file (`claimed/<id>.stream.ndjson.muse`), so a
+  dispatcher that dies leaves the log where the dead-claim path reads it.
+
+### The seal
+
+1. **A private HOME.** HOME and every XDG folder point inside a folder govern makes for the run. It holds the user's
+   `~/.config/muse/auth.json`, linked (a refresh during a probe wrote through the link into the user's file, and the
+   link stayed), and govern's `settings.json`. So the user's muse settings, hooks, MCP servers, permission profiles,
+   agents and skills are not read. Every `MUSE_` variable is dropped (`MUSE_FLAGS`, `MUSE_MODEL`,
+   `MUSE_ENABLE_WEB_TOOLS`, `MUSE_PERMISSION_PROFILE_FAIL_OPEN` and `MUSE_AUTH_PATH` would change the run) except
+   `MUSE_NO_AUTO_UPDATE=1`. `META_API_KEY` is kept: muse prefers it to the account login, so a box can sign in with it.
+2. **muse's own flags.** `--disable-shell` and `--disable-web-tools` remove those tools in every run, and
+   `--disable-write` the write tools for a profile without one. The workspace is not trusted, so its skills, rules and
+   MCP servers do not load, and neither does its `AGENTS.md` or `.muse/AGENTS.md` (a codeword in each was unknown to the
+   model).
+3. **govern's PreToolUse gate** (`lib/muse-gate.ts`), named in `settings.json`, because muse's flags confine no write:
+   with writes on, `write_file` reached an absolute path and `../` outside the folder under both `--approval-mode never`
+   and `on-request`, and permission profiles are user-defined only. The hook gets Claude Code's hook JSON
+   (`tool_name`, `tool_input.path`, relative to `cwd` or absolute, `tool_use_id`) and answers `{"decision":"approve"}` or
+   `{"decision":"block","reason":…}`; a block reaches the model as "tool blocked by hook". The gate allows `read_file` and
+   `search` anywhere, `write_file` and `edit_file` only on a path inside the task's folder and outside `.muse`,
+   `.mcp.json`, `.claude` and `.git`, and blocks every other tool (subagents, memory, cron, monitors, goals, skills,
+   image generation, progress reports).
+4. **An after-check.** muse runs a call whose hook command fails to run (probed: a missing hook script, and the write
+   happened), so the gate logs each decision with the call's `tool_use_id`, which is the `call_id` of its `tool.result`.
+   A result the gate never allowed fails the run, naming the tool; so does a blocked call whose result shows an outcome.
+   `write_todos`, the session's own todo list, is the one tool muse ran without asking its hooks, and it is let through.
+
+### Not closed
+
+- Reads reach any file the user can read (`/etc/hostname` and files above the folder were read in a probe), as with the
+  Claude and Antigravity read profiles.
+- No dollar cap: the model-step limit and the timeout are the only bounds.
+- Session logs stay in the run's private HOME until the run ends, then go with it; muse keeps nothing in the user's own
+  session store.
+
+### Approvals, work segments and doctor
+
+- A muse shell sets `MUSE_SESSION_ID`, `MUSE_THREAD_ID` and `MUSE_TOOL_USE_ID` (and `MUSE_RELEASE_INFO`, from the
+  launcher), and passes its own parent's variables through: a muse started from a Claude session showed
+  `CLAUDE_CODE_SESSION_ID` too. So govern looks for muse's markers before Claude's, and an approval is refused when one
+  is set or a `muse` or `muse-bin-*` process is among the parents.
+- `govern work --engine muse` records `MUSE_SESSION_ID` as the segment's session; `work --open` starts
+  `muse "<first prompt>"` (the interactive muse takes no session id). `govern usage` does not read muse's session store
+  yet: "not measured".
+- `govern doctor` runs `muse --version` and `muse usage --json` (no model turn) with `MUSE_NO_AUTO_UPDATE=1`, the
+  latter with a private HOME and the login linked in, as a run has. It exits 0 with the subscription's allowance when
+  signed in, and 1 with "not logged in" otherwise; the finding names the tier, never the account, and `muse login` is
+  the fix. The installer puts the launcher in `~/.local/bin`.
+
 ## Rules for every engine
 
 - **Every engine govern supports has its logo in the repository README.** An engine in `BUILTIN_RUNNERS`
@@ -351,7 +436,7 @@ opencode run --standalone --archived --format json -m <model>      # the prompt 
   README shows on GitHub's dark theme (`<picture>` with `prefers-color-scheme: dark`). `test/docdrift.test.ts` fails when
   the engines, the logo files and the README's logos differ.
 - **Where the logos come from.** [LobeHub Icons](https://github.com/lobehub/lobe-icons) (`@lobehub/icons-static-svg`
-  1.107.0, MIT): `claude-color`, `codex-color`, `grok`, `antigravity-color` and `opencode` (it has no colour variant), with only
+  1.107.0, MIT): `claude-color`, `codex-color`, `grok`, `antigravity-color`, `opencode` (it has no colour variant) and `muse-color`, with only
   their `width`, `height` and `style` removed and the `currentColor` of Grok and OpenCode set to black (white in
   `grok-dark.svg` and `opencode-dark.svg`). The marks belong to their owners (Anthropic, OpenAI, xAI, Google, the
-  OpenCode project); the README shows them only to say which CLIs govern runs.
+  OpenCode project, Meta); the README shows them only to say which CLIs govern runs.

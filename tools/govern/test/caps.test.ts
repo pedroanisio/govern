@@ -476,7 +476,7 @@ test("the check works for codex profiles through the same sealed runner", () => 
 test("grok-read and grok-write are built in, listed with the engines each capability supports, and shown with their grok flags", () => {
   const e = env();
   const list = govern(e, ["caps"]).out;
-  assert.match(list, /^  read\s+read\s+claude, codex, grok, antigravity, opencode\s/m);
+  assert.match(list, /^  read\s+read\s+claude, codex, grok, antigravity, opencode, muse\s/m);
   assert.match(list, /^  web\s+read\s+claude only\s/m);
   assert.match(list, /^  grok-read\s+grok\s+read\s.*check: not run/m);
   assert.match(list, /^  grok-write\s+grok\s+read\+edit\s/m);

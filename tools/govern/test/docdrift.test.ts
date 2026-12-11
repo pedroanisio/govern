@@ -109,7 +109,7 @@ test("the runner-list check catches a list that misses a runner", () => {
 
 // ---- (b) numbers ----------------------------------------------------------------------------------------------------
 
-const WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+const WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
 /** A number as a document writes it: 40000, 40,000, 150k, or a word (six). */
 function docNumber(s: string): number {
   const w = WORDS[s.toLowerCase()];

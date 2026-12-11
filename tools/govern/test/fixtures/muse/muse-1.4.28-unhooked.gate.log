@@ -1,0 +1,10 @@
+{"id":"call_01a264dd6034708e84b930a654e132c8","name":"report_progress","decision":"deny"}
+{"id":"call_01a264dd6a607442b5ec73ef15c0ce15","name":"read_file","decision":"allow"}
+{"id":"call_01a264ddb38872318575a372f294d6a1","name":"read_file","decision":"allow"}
+{"id":"call_01a264ddbdf477238f188ae4e0c37f01","name":"read_file","decision":"allow"}
+{"id":"call_01a264ddc8937435b4c426b0899b4b34","name":"read_file","decision":"allow"}
+{"id":"call_01a264ddd55876fcaee337d1441549fe","name":"read_file","decision":"allow"}
+{"id":"call_01a264dde598750ea38114f9d5bbd215","name":"read_file","decision":"allow"}
+{"id":"call_01a264ddf019708aa9bad333f053b4d3","name":"read_file","decision":"allow"}
+{"id":"call_01a264de387674e5a176a594d7f05863","name":"read_file","decision":"allow"}
+{"id":"call_01a264de415d7468bfcf940d6dc583a1","name":"read_file","decision":"allow"}

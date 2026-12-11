@@ -8,9 +8,9 @@
 // to an AI agent it starts ONE fresh headless session (codex exec or claude -p) with only that message, its thread and
 // the files it names, verifies the reply, files it as a new message to the sender and closes the original.
 import { ShapeError } from "./shape.ts";
-import { transportEvent, transportResult, antigravityEvent, opencodeEvent, STREAM_LIMIT, type TransportResult, type TransportEvent, type TransportUsage } from "./model-transport.ts";
+import { transportEvent, transportResult, antigravityEvent, opencodeEvent, museEvent, museCallTokens, STREAM_LIMIT, type TransportResult, type TransportEvent, type TransportUsage, type MuseTokens } from "./model-transport.ts";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync, openSync, closeSync, realpathSync } from "node:fs";
+import { mkdtempSync, rmSync, openSync, closeSync, realpathSync, symlinkSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir, homedir } from "node:os";
 import { existsSync, statSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync, appendFileSync } from "node:fs";
@@ -29,7 +29,7 @@ import { parseEvents, execArgs, validate, validUsage, type Usage } from "./codex
 import { type CheckDef, type ConfigChecks, configChecks, declared, verify, resolveNamed, checkNames, verifyDeclared, type Verification } from "./replycheck.ts";
 import { obj, arr, str, bool, posInt, record, literal, parseFile, keyPath, reject, type Shape } from "./shape.ts";
 import { checkProfile } from "./capcheck.ts";
-import { registry, getProfile, writes, guardProblem, checkProblem, checkState, readCheck, checkFile, failing, profileHash, claudeArgs, claudeSpec, codexSpec, grokArgs, antigravitySpec, ANTIGRAVITY_PROTECTED, opencodeSpec, LEGACY_PROFILES, type Profile, type Registry } from "./caps.ts";
+import { registry, getProfile, writes, guardProblem, checkProblem, checkState, readCheck, checkFile, failing, profileHash, claudeArgs, claudeSpec, codexSpec, grokArgs, antigravitySpec, ANTIGRAVITY_PROTECTED, opencodeSpec, museSpec, MUSE_PROTECTED, LEGACY_PROFILES, type Profile, type Registry } from "./caps.ts";
 
 import * as agents from "./agents.ts";
 import { liveSessions } from "./sessions.ts";
@@ -40,7 +40,7 @@ export const QUEUE = queueDir;
 export const KINDS = ["TASK", "ACK", "PROGRESS", "BLOCKED", "HANDOFF", "REVIEW", "DECISION", "NOTICE"] as const;
 export const REPLY_KINDS = ["ACK", "PROGRESS", "BLOCKED", "HANDOFF", "REVIEW", "DECISION", "NOTICE"] as const;
 /** Agents the dispatcher always knows. A workspace adds its own in the queue's config.json (`runners`). */
-export const BUILTIN_RUNNERS = ["codex", "claude", "grok", "antigravity", "opencode"] as const;
+export const BUILTIN_RUNNERS = ["codex", "claude", "grok", "antigravity", "opencode", "muse"] as const;
 /** A runner named in config.json: any command that reads the prompt on stdin and prints the reply.
  *  `{repo}`, `{dir}` (the project folder) and `{paths.NAME}` are expanded in argv. format "text": stdout is the reply;
  *  "json-result": stdout is a `claude -p --output-format json` result. */
@@ -568,10 +568,11 @@ export function opencodeUnheld(stream: string, tools: readonly string[]): string
 }
 
 /** What message m's run had spent when it ended without reporting it, from what its engine left behind: the grok, antigravity or opencode stream file,
- *  the transcript of its Claude session, or the Codex session file that names it (only for codex, or an engine not known: a
+ *  the session log in a muse run's private HOME, the transcript of its Claude session, or the Codex session file that names it (only for codex, or an engine not known: a
  *  later prompt of the thread names the task too). Undefined when none has a count. */
 function spentSoFar(m: Message, since: number, engine: string | undefined): Usage | undefined {
   const stream = streamFile(m);
+  if (engine === "muse") return museSessionSpent(join(museBase(stream), "home"));
   const size = existsSync(stream) ? statSync(stream).size : 0;
   const fromStream = size && size <= STREAM_LIMIT ? (engine === "antigravity" ? antigravityStreamSpent : engine === "opencode" ? opencodeStreamSpent : grokStreamSpent)(readFileSync(stream, "utf8")) : undefined;
   if (fromStream) return fromStream;
@@ -594,6 +595,7 @@ function failClaim(m: Message, by: string, note?: string, reason?: string): Mess
   // lower bound (still settled as reserved).
   const spent = spentSoFar(m, Date.parse(m.claim?.at ?? m.created), engineOf(m));
   rmSync(streamFile(m), { force: true });
+  rmSync(museBase(streamFile(m)), { recursive: true, force: true });
   m.result = { agent: m.to, ok: false, seconds: 0, error, closedBy: by, ...(note ? { note } : {}), ...(spent ? { usage: spent, usagePartial: true as const } : {}) };
   save(m, "claimed");
   if (!move(m, "claimed", "failed")) fail(`message ${m.id} could not be moved to failed`);
@@ -909,8 +911,8 @@ export interface RunOut { text?: string; /** Claude asked for structured output 
   /** The model command as run: binary and arguments (the prompt goes on stdin or in a file, never here). */ command?: string[] }
 
 export interface SealedOpts { model?: string; lastMessage: string; schema?: string; /** Claude only: the reserved model dollars, a hard cap on the run. */ maxBudgetUsd?: number;
-  /** Claude only: the session id (--session-id), so the run's transcript can be found if it dies. */ sessionId?: string;
-  /** Grok only: a file the stream is written to instead of a pipe, so what it reported outlives a dead dispatcher. */ stream?: string; /** Codex only: the reasoning effort (default: GOVERN_QUEUE_CODEX_EFFORT, else medium). */ effort?: string }
+  /** Claude and muse: the session id (--session-id), so the run's transcript can be found if it dies. */ sessionId?: string;
+  /** Grok, antigravity, opencode and muse: a file the stream is written to instead of a pipe, so what it reported outlives a dead dispatcher. */ stream?: string; /** Codex only: the reasoning effort (default: GOVERN_QUEUE_CODEX_EFFORT, else medium). */ effort?: string }
 /** One headless session sealed to a profile: Claude gets only its tools, no settings sources and only its MCP config; Codex gets its
  *  sandbox, -c settings and add-dirs. The prompt goes on stdin. Shared by the dispatcher and the grant self-test.
  * ARCHITECTURAL REQUIREMENT: LLMs will always produce some form of error.
@@ -929,6 +931,7 @@ export function runSealed(reg: Registry, prof: Profile, cwd: string, p: string, 
   if (prof.engine === "grok") return runGrok(reg, prof, cwd, p, timeoutSec, o);
   if (prof.engine === "antigravity") return runAntigravity(reg, prof, cwd, p, timeoutSec, o);
   if (prof.engine === "opencode") return runOpencode(reg, prof, cwd, p, timeoutSec, o);
+  if (prof.engine === "muse") return runMuse(reg, prof, cwd, p, timeoutSec, o);
   if (prof.engine !== "codex") fail(`profile ${prof.name}: no sealed runner for engine ${String(prof.engine)}`);
   const spec = codexSpec(reg, prof);
   const model = o.model ?? prof.model;
@@ -967,7 +970,7 @@ const grokMaxTurns = (): string => {
 };
 
 /** The only limits on a run with no dollar cap, for a message that is running or has a recorded run: grok's `bound: N turns · T s`,
- *  antigravity's `bound: T s (no turn cap)`. Undefined for any other message. N is the --max-turns the run gets, T its timeout. */
+ *  muse's `bound: N model steps · T s`, antigravity's and opencode's `bound: T s (no turn cap)`. Undefined for any other message. N is the --max-turns the run gets, T its timeout. */
 export function runBound(m: Message): string | undefined {
   if (!m.claim && !m.result) return undefined;
   let engine: string | undefined;
@@ -976,6 +979,7 @@ export function runBound(m: Message): string | undefined {
     engine = name ? reg.profiles.get(name)?.engine : undefined;
   } catch { return undefined; }
   if (engine === "grok") return `bound: ${grokMaxTurns()} turns · ${dispatchTimeout()} s`;
+  if (engine === "muse") return `bound: ${museMaxSteps()} model steps · ${dispatchTimeout()} s`;
   if (engine === "antigravity" || engine === "opencode") return `bound: ${dispatchTimeout()} s (no turn cap)`;
   return undefined;
 }
@@ -1280,6 +1284,185 @@ export function opencodeResult(stdout: string | undefined, status: number | null
   else if (status !== 0) out.error = `exit ${status}: ${clip(stderr ?? "", 300) || "no output on stderr"}`;
   else if (error) out.error = error.message.trim() ? error.message : `process error ${code ?? error.name}`;
   else if (!text.trim()) out.error = "the last step has no text";
+  return out;
+}
+
+// ---------------------------------------------------------------- muse
+
+/** Most model steps a sealed muse run may take (--max-model-steps): muse has no dollar cap, so this is the only bound besides the timeout. */
+const museMaxSteps = (): string => {
+  const n = Number(process.env.GOVERN_MUSE_MAX_STEPS);
+  return String(Number.isInteger(n) && n > 0 ? n : 25);
+};
+
+/** Where a dispatcher run of muse keeps its private HOME: beside its stream file, so a dispatcher that dies leaves the session log
+ *  (what the run had spent) where the dead-claim path finds it. A run without a stream file (a self-test) gets a temporary folder. */
+const museBase = (stream: string): string => `${stream}.muse`;
+
+/** The login a muse run may use: the user's own auth.json, linked into the private HOME, never copied (a refreshed token lands in
+ *  the user's file). Undefined when there is none: META_API_KEY, which muse prefers to the account login, may still sign the run in. */
+function museAuth(): string | undefined {
+  const f = join(process.env.XDG_CONFIG_HOME || join(process.env.HOME || homedir(), ".config"), "muse", "auth.json");
+  return existsSync(f) ? f : undefined;
+}
+
+/** The environment half of a muse seal: HOME, and every XDG folder, is the run's private folder, so the user's ~/.config/muse
+ *  (settings, hooks, MCP servers, permission profiles, agents, skills) and their session store are not read. Every MUSE_ variable
+ *  is dropped (MUSE_FLAGS, MUSE_MODEL, MUSE_ENABLE_WEB_TOOLS and MUSE_PERMISSION_PROFILE_FAIL_OPEN would change the run; a muse
+ *  shell's MUSE_SESSION_ID and MUSE_THREAD_ID would make it look nested), and so are the markers of an agy, grok or OpenCode shell;
+ *  MUSE_NO_AUTO_UPDATE=1 keeps the run from updating muse itself. META_API_KEY stays: it is a way to sign muse in. */
+export function museEnv(privateHome: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...childEnv(), HOME: privateHome };
+  for (const k of Object.keys(env)) if (k.startsWith("MUSE_") || k.startsWith("ANTIGRAVITY_") || k.startsWith("OPENCODE") || k === "GROK_AGENT" || k === "GROK_SESSION_ID") delete env[k];
+  env.XDG_CONFIG_HOME = join(privateHome, ".config");
+  env.XDG_DATA_HOME = join(privateHome, ".local", "share");
+  env.XDG_STATE_HOME = join(privateHome, ".local", "state");
+  env.XDG_CACHE_HOME = join(privateHome, ".cache");
+  env.MUSE_NO_AUTO_UPDATE = "1";
+  return env;
+}
+
+/** Prepare a private muse HOME at `home`: the login linked in, and settings.json naming `gate`, when given, as the PreToolUse hook
+ *  of every tool (doctor's login check runs no tool and gives none). */
+export function prepareMuseHome(home: string, gate?: string): void {
+  const config = join(home, ".config", "muse");
+  mkdirSync(config, { recursive: true, mode: 0o700 });
+  const auth = museAuth();
+  if (auth) symlinkSync(auth, join(config, "auth.json"));
+  writeFileSync(join(config, "settings.json"), JSON.stringify({ schema_version: 1, ...(gate ? { hooks: { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: gate }] }] } } : {}) }));
+}
+
+/** One sealed `muse exec`. Its private HOME holds only the linked login and govern's settings.json, whose PreToolUse hook is
+ *  lib/muse-gate.ts with this run's gate config (the profile's read and write tools, the task's folder, the protected folders). Muse's
+ *  own flags switch off the shell, web tools, reminders (a child run whose usage the run does not count) and personal context, and
+ *  writing when the profile has no write tool; the workspace is not trusted, so its skills, rules and MCP servers do not load. The
+ *  prompt goes in a file (a command-line prompt is capped at 128 KiB on Linux).
+ * ARCHITECTURAL REQUIREMENT: LLMs will always produce some form of error.
+ * Absence of output verification is a design defect, not a runtime bug.
+ * All LLM output must be treated as untrusted and validated explicitly.
+ */
+function runMuse(reg: Registry, prof: Profile, cwd: string, p: string, timeoutSec: number, o: SealedOpts): RunOut {
+  const base = o.stream ? museBase(o.stream) : mkdtempSync(join(tmpdir(), "govern-muse-"));
+  rmSync(base, { recursive: true, force: true }); // never read a stale session log as this run's
+  mkdirSync(base, { recursive: true, mode: 0o700 });
+  try {
+    const home = join(base, "home"), spec = museSpec(reg, prof), gateFile = join(base, "gate.json"), gateLog = join(base, "gate.log"), promptFile = join(base, "prompt.txt");
+    writeFileSync(gateFile, JSON.stringify({ read: spec.read, write: spec.write, root: realpathSync(cwd), protect: [...MUSE_PROTECTED], log: gateLog }));
+    prepareMuseHome(home, [process.execPath, "--disable-warning=ExperimentalWarning", join(HERE, "muse-gate.ts"), gateFile].map(shq).join(" "));
+    writeFileSync(promptFile, p);
+    const model = o.model || prof.model || process.env.GOVERN_QUEUE_MUSE_MODEL;
+    const args = ["exec", "--json", "--prompt-file", promptFile, "--approval-mode", "never", "--disable-shell", "--disable-web-tools", ...(spec.write.length ? [] : ["--disable-write"]),
+      "--disable-reminders", "--no-foreign-personal-context", "--max-model-steps", museMaxSteps(), ...(model ? ["--model", model] : []), ...(o.schema ? ["--output-schema", o.schema] : []),
+      ...(o.sessionId ? ["--session-id", o.sessionId] : [])];
+    const bin = process.env.GOVERN_MUSE_BIN ?? "muse";
+    const out = o.stream ? openSync(o.stream, "w") : undefined;
+    let r;
+    try { r = spawnSync(bin, args, { cwd, encoding: "utf8", killSignal: MODEL_TIMEOUT_SIGNAL, timeout: timeoutSec * 1000, maxBuffer: 64 << 20, env: museEnv(home), ...(out !== undefined ? { stdio: ["ignore", out, "pipe"] as const } : { stdio: ["ignore", "pipe", "pipe"] as const }) }); }
+    finally { if (out !== undefined) closeSync(out); }
+    if (o.stream && statSync(o.stream).size > STREAM_LIMIT) return { error: "muse: stream exceeds 64 MiB limit", spendUnknown: true, command: [bin, ...args] };
+    const stdout = o.stream ? readFileSync(o.stream, "utf8") : r.stdout;
+    let res: RunOut = { ...museResult(stdout, r.status, r.stderr, r.error, timeoutSec), command: [bin, ...args] };
+    // Ended without its usage (killed, timed out): its session log has every model call it finished.
+    if (res.spendUnknown && !res.usage) { const spent = museSessionSpent(home); if (spent) res = { ...res, usage: spent, usagePartial: true }; }
+    const ungated = museUngated(stdout ?? "", existsSync(gateLog) ? readFileSync(gateLog, "utf8") : "");
+    // The work may already be done, so the run fails whatever it replied; its spend stands as measured.
+    if (ungated.length) return { ...res, error: `muse: tools ran that govern's gate never allowed (${ungated.join(", ")}): the gate did not run or was not asked, and muse lets a call through when its hook fails; check the task's folder by hand` };
+    return res.error ? { ...res, error: `muse: ${res.error}` } : res;
+  } finally { rmSync(base, { recursive: true, force: true }); }
+}
+
+/** Tools muse 1.4.28 runs without asking its PreToolUse hooks (probed: the gate logged nothing, the stream showed it done), which act
+ *  on no file, command or URL: write_todos keeps the session's own todo list. The after-check lets them through by name. */
+export const MUSE_UNHOOKED = ["write_todos"] as const;
+
+/** The tools a muse run's stream shows run that govern's gate never allowed, as "name ×n", or [] when every one was allowed. The
+ *  gate logs each decision with the call's id (tool_use_id), and the stream answers each call with a tool.result of that call_id,
+ *  so the two are matched one to one. A call the gate blocked has a result too ("tool blocked by hook", with no outcome) and is not
+ *  counted, unless its result has an outcome: then it ran although the gate blocked it. */
+export function museUngated(stream: string, gateLog: string): string[] {
+  const allowed = new Set<string>(), denied = new Set<string>();
+  for (const line of gateLog.split("\n")) {
+    try { const d = JSON.parse(line) as { id?: unknown; decision?: unknown }; if (typeof d.id === "string") (d.decision === "allow" ? allowed : denied).add(d.id); } catch { continue; }
+  }
+  const n = new Map<string, number>();
+  for (const line of stream.split("\n")) {
+    if (!line.includes('"tool.result"')) continue;
+    let ev: ReturnType<typeof museEvent>;
+    try { ev = museEvent(JSON.parse(line)); } catch { continue; }
+    if (!ev.tool || allowed.has(ev.tool.id) || (denied.has(ev.tool.id) && !ev.tool.ran)) continue;
+    if (!denied.has(ev.tool.id) && (MUSE_UNHOOKED as readonly string[]).includes(ev.tool.name ?? "")) continue;
+    const name = ev.tool.name ?? "an unnamed tool";
+    n.set(name, (n.get(name) ?? 0) + 1);
+  }
+  return [...n].map(([name, k]) => `${name} ×${k}`);
+}
+
+/** govern's usage of muse token counts (docs/ENGINES.md): cached tokens are part of input, reasoning tokens part of output. */
+const museUsage = (t: MuseTokens): Usage => ({ input: t.input_tokens, cached: t.cached_tokens, cacheWrite: t.cache_write_tokens ?? 0, output: t.output_tokens, reasoning: t.reasoning_tokens });
+
+/** What a muse run had spent, from the session logs in its private HOME (`.local/share/muse/sessions/YYYY/MM/DD/<id>/session.jsonl`):
+ *  every finished model call, once. The HOME is the run's own, so every session in it is the run's. A lower bound when the run was
+ *  killed: a call still running logs nothing. Undefined when no call is logged. */
+export function museSessionSpent(home: string): Usage | undefined {
+  const root = join(home, ".local", "share", "muse", "sessions");
+  const logs: string[] = [];
+  const walk = (d: string, depth: number): void => {
+    let names: string[];
+    try { names = readdirSync(d); } catch { return; }
+    for (const x of names) {
+      const f = join(d, x);
+      if (depth === 4) { if (x === "session.jsonl") logs.push(f); } else walk(f, depth + 1);
+    }
+  };
+  walk(root, 0);
+  let sum: Usage | undefined;
+  for (const f of logs) {
+    if (statSync(f).size > STREAM_LIMIT) continue;
+    for (const line of readFileSync(f, "utf8").split("\n")) {
+      if (!line.includes("model_completed")) continue;
+      let t: MuseTokens | undefined;
+      try { t = museCallTokens(JSON.parse(line)); } catch { continue; }
+      if (!t) continue;
+      const u = museUsage(t);
+      sum = sum ? { input: sum.input + u.input, cached: sum.cached + u.cached, cacheWrite: sum.cacheWrite + u.cacheWrite, output: sum.output + u.output, reasoning: sum.reasoning + u.reasoning } : u;
+    }
+  }
+  return sum && validUsage(sum) ? sum : undefined;
+}
+
+/**
+ * ⚠ ARCHITECTURAL CONTRACT (LLM output verification) — LLM OUTPUT IS UNVERIFIED BY DEFAULT
+ *
+ * ARCHITECTURAL REQUIREMENT: LLMs will always produce some form of error.
+ * Absence of output verification is a design defect, not a runtime bug.
+ * All LLM output must be treated as untrusted and validated explicitly.
+ * Here: every JSONL line must parse as a muse record, and the run must end in a run.terminal record whose terminal is "completed".
+ * Only that record's text is transport text; parseReply and the reply check validate it. A run that ended otherwise (failed,
+ * cancelled) settles as reserved, with its run.usage, when it has one, as a lower bound.
+ */
+export function museResult(stdout: string | undefined, status: number | null, stderr: string | undefined, error: Error | undefined, timeoutSec: number): RunOut {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  if (code === "ETIMEDOUT") return { error: `timed out after ${timeoutSec}s`, spendUnknown: true };
+  // muse never started: nothing was spent
+  if (code === "ENOENT" || code === "EACCES") return { error: error!.message.trim() ? error!.message : code };
+  if (Buffer.byteLength(stdout ?? "", "utf8") > STREAM_LIMIT) return { error: "stream exceeds 64 MiB limit", spendUnknown: true };
+  let terminal: ReturnType<typeof museEvent>["terminal"], usage: ReturnType<typeof museEvent>["usage"];
+  for (const [i, line] of (stdout ?? "").split("\n").entries()) {
+    if (!line.trim()) continue;
+    try { const ev = museEvent(JSON.parse(line)); if (ev.terminal) terminal = ev.terminal; if (ev.usage) usage = ev.usage; }
+    catch (e) { return { error: `invalid JSON on line ${i + 1}: ${e instanceof ShapeError ? e.path + ": " + e.message : (e as Error).message}`, spendUnknown: true }; }
+  }
+  const u = usage?.tokens ? museUsage(usage.tokens) : undefined;
+  if (u && !validUsage(u)) return { error: "invalid muse usage: counters overflow", spendUnknown: true };
+  const measured = { ...(usage?.calls !== undefined ? { turns: usage.calls } : {}), ...(u ? { usage: u } : {}) };
+  if (!terminal) return { error: `no terminal record (exit ${status}): ${clip(stderr || stdout || "", 300)}`, spendUnknown: true, ...measured, ...(u ? { usagePartial: true as const } : {}) };
+  if (terminal.kind !== "completed")
+    return { error: `the run ended ${terminal.kind}${terminal.reason ? `: ${clip(terminal.reason, 300)}` : ""}`, spendUnknown: true, ...measured, ...(u ? { usagePartial: true as const } : {}) };
+  const out: RunOut = { text: terminal.text, ...measured, ...(u ? {} : { spendUnknown: true }) };
+  // Never an empty message: an empty error string would read as success.
+  if (status !== 0) out.error = `exit ${status}: ${clip(stderr ?? "", 300) || "no output on stderr"}`;
+  else if (error) out.error = error.message.trim() ? error.message : `process error ${code ?? error.name}`;
+  else if (typeof terminal.text !== "string" || !terminal.text.trim()) out.error = "the run completed with no text";
   return out;
 }
 
