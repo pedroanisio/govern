@@ -9,6 +9,11 @@ All notable changes to govern are documented here, following Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed
+
+- A lock guard, session or dispatcher record holding a pid that is not a positive integer (such as `-1` in a malformed guard) was read as a live process where govern reads the process table through `ps` (macOS): `ps` refuses the pid, and the signal-0 fallback succeeds for `-1` (every process) and `0` (the caller's group). A lock waiting on such a guard waited its whole timeout. Such a pid now names no process (#41).
+- Tests that failed on macOS because of the test, not of govern: the tests resolve their temp folders (`/var` is a link to `/private/var`, and govern resolves the paths it is given), and the tests that need systemd units, `/proc`, or GNU tar and `sha256sum` are skipped elsewhere, saying why (#41).
+
 ### Changed
 
 - govern has no hosted CI: the GitHub Actions workflow is gone, so a push runs nothing on GitHub. `npm run check` runs what it ran (the type check, the suite under the coverage floors, the package build) on your machine, and `npm run release` publishes the GitHub Release of a pushed, tagged release commit, refusing an unclean tree, a missing or unpushed tag, or a release that exists (docs/DEVELOPING.md, Releasing).

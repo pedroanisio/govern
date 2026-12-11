@@ -5,6 +5,9 @@ import { mkdirSync, readFileSync, readdirSync, chmodSync } from "node:fs";
 import { join } from "node:path";
 import { makeEnv, write, reply, jsonl, tempDir, parentEnv, govern, GOVERN, HERE, present } from "./helpers.ts";
 
+/** Skips a test that cannot hold on this platform, saying why (#41). */
+const SYSTEMD_ONLY = process.platform === "darwin" && "on macOS install-service writes a launchd agent, which its own test covers";
+
 const NODE = ["--disable-warning=ExperimentalWarning", GOVERN];
 const TOOL = join(HERE, "..");
 
@@ -149,7 +152,7 @@ test("a {paths.NAME} in a command is the config's path; an unset name is named i
   assert.match(bad.err, /govern\.config\.json has no paths\.missing/);
 });
 
-test("install-service sets GOVERN_REPO, so the dispatcher needs no particular cwd", () => {
+test("install-service sets GOVERN_REPO, so the dispatcher needs no particular cwd", { skip: SYSTEMD_ONLY }, () => {
   const ws = audit();
   const home = tempDir("home");
   const r = gov(ws, ["task", "install-service"], { HOME: home });

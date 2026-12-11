@@ -6,6 +6,9 @@ import { join } from "node:path";
 import { makeEnv, govern, childEnv, jsonl, write, present, GOVERN, setConfig, type Env } from "./helpers.ts";
 import { sleepSync } from "../lib/util.ts";
 
+/** Skips a test that cannot hold on this platform, saying why (#41). */
+const SYSTEMD_ONLY = process.platform === "darwin" && "on macOS install-service writes a launchd agent, which its own test covers";
+
 // A fake provider CLI: "instances" are lines "id tag" in $CLOUD, every call is logged to $CALLS, $PROV_MODE picks a failure.
 const PROV = `#!/bin/sh
 echo "$1 $2 tag=$GOVERN_TAG lane=$GOVERN_LANE res=$GOVERN_RESOURCE count=$GOVERN_COUNT id=$GOVERN_ID" >> "$CALLS"
@@ -377,7 +380,7 @@ test("a start that fails after printing ids leaves them unconfirmed: reap does n
   assert.doesNotMatch(a.out, /nothing to reap/);
 });
 
-test("the generated systemd unit quotes Environment and ExecStart and passes GOVERN_STATE and GOVERN_PROJECTS through", () => {
+test("the generated systemd unit quotes Environment and ExecStart and passes GOVERN_STATE and GOVERN_PROJECTS through", { skip: SYSTEMD_ONLY }, () => {
   const r = rig();
   const state = join(r.e.root, "my state");
   const a = g(r, ["task", "install-service", "--reap-every", "60"], { PATH: '/opt/Program Files/bin:/x"y:/p%q', GOVERN_STATE: state, GOVERN_QUEUE: join(r.e.root, "q ueue") });

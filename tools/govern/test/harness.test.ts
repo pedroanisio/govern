@@ -3,12 +3,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
-import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, statSync, existsSync, realpathSync } from "node:fs";
 import { join, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import { makeEnv, govern, write, HERE, parentEnv } from "./helpers.ts";
 
-test("a govern child sees none of the parent's GOVERN_* variables and a HOME inside the test's root", () => {
+/** Skips a test that cannot hold on this platform, saying why (#41). */
+const SYSTEMD_ONLY = process.platform === "darwin" && "on macOS install-service writes a launchd agent, which its own test covers";
+
+test("a govern child sees none of the parent's GOVERN_* variables and a HOME inside the test's root", { skip: SYSTEMD_ONLY }, () => {
   const e = makeEnv();
   const was = process.env.GOVERN_QUEUE;
   process.env.GOVERN_QUEUE = join(e.root, "leaked"); // as if exported by the developer's shell
@@ -34,7 +37,7 @@ test("parentEnv drops every GOVERN_* but the sandbox's ceiling, and the compacti
   try {
     const p = parentEnv();
     assert.deepEqual(Object.keys(p).filter((k) => k.startsWith("GOVERN_") || k === "CLAUDE_CODE_AUTO_COMPACT_WINDOW"), ["GOVERN_CEILING"]);
-    assert.equal(p.GOVERN_CEILING, tmpdir());
+    assert.equal(p.GOVERN_CEILING, realpathSync(tmpdir()));
     assert.equal(p.PATH, process.env.PATH);
   } finally {
     for (const [k, v] of Object.entries(was)) if (v === undefined) delete process.env[k]; else process.env[k] = v;

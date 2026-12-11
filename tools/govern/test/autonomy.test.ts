@@ -16,6 +16,9 @@ import { snapshot } from "../ext/peer/telemetry.ts";
 import { alertsFor } from "../ext/center/center.ts";
 import { makeEnv, use, task, write, setConfig, govern, jsonl, HERE, NOW, DAY } from "./helpers.ts";
 
+/** Skips a test that cannot hold on this platform, saying why (#41). */
+const SYSTEMD_ONLY = process.platform === "darwin" && "on macOS install-service writes a launchd agent, which its own test covers";
+
 const original = { ...process.env };
 afterEach(() => { process.env = { ...original }; });
 function setup() {
@@ -122,7 +125,7 @@ test("dispatch tick settles old holderless claims and expired mail without runni
   queue.dispatch(); assert.equal(queue.find(m.id)!.state, "failed"); assert.equal(queue.find(c.id)!.state, "failed");
 });
 
-test("install-service already quotes PATH and GOVERN_REPO with spaces", () => {
+test("install-service already quotes PATH and GOVERN_REPO with spaces", { skip: SYSTEMD_ONLY }, () => {
   const e = setup(); const r = govern(e, ["task", "install-service"], { PATH: "/mnt/c/Program Files/bin:/usr/bin", GOVERN_REPO: e.root + " space", GOVERN_QUEUE: join(e.root, "queue") });
   assert.equal(r.code, 0, r.err);
   const unit = readFileSync(join(e.env.HOME, ".config/systemd/user/govern-dispatch.service"), "utf8");

@@ -11,6 +11,9 @@ import { commands } from "../ext/slack/index.ts";
 import { GovernError, parseArgs } from "../lib/util.ts";
 import { unitGovern } from "../lib/systemd.ts";
 
+/** Skips a test that cannot hold on this platform, saying why (#41). */
+const SYSTEMD_ONLY = process.platform === "darwin" && "on macOS install-service writes a launchd agent, which its own test covers";
+
 test("service generation quotes binary and environment without copying secrets", () => {
   const units = serviceUnits('/opt/Program Files/a$bin%/govern', '/work space/%repo', '/opt/bin:/p%q:/a"b');
   assert.deepEqual(Object.keys(units).sort(), ["govern-slack-digest.service", "govern-slack-digest.timer", "govern-slack-listen.service", "govern-slack-notify.service"]);
@@ -52,7 +55,7 @@ test("service generation refuses invalid working directories with a typed error"
     assert.throws(() => serviceUnits("/bin/true", workspace, "/bin"), GovernError);
 });
 
-test("installer and CLI write private user units only, print instructions, and require configured channel", async t => {
+test("installer and CLI write private user units only, print instructions, and require configured channel", { skip: SYSTEMD_ONLY }, async t => {
   const e = makeEnv("slack-service space %repo"), before = process.env, output: string[] = [];
   process.env = childEnv(e); process.env.SLACK_BOT_TOKEN = "never-copy-this-secret";
   t.mock.method(process.stdout, "write", (s: string) => { output.push(s); return true; });

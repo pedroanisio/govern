@@ -142,3 +142,17 @@ test("where ps is refused (an agent's sandbox on macOS), a lock holder is judged
     if (was.proc === undefined) delete process.env.GOVERN_PROC; else process.env.GOVERN_PROC = was.proc;
   }
 });
+
+test("a pid that is not a positive integer names no process, from /proc or ps: a guard holding one is broken (#41)", () => {
+  const was = process.env.GOVERN_PROC;
+  try {
+    for (const source of ["proc", "ps"]) {
+      if (source === "ps") process.env.GOVERN_PROC = "ps"; else delete process.env.GOVERN_PROC;
+      // ps refuses these pids, and signal 0 to -1 (every process) or 0 (our own group) succeeds: asked, each would read as alive
+      for (const pid of [-1, 0, -2, 1.5, Number.NaN]) assert.equal(live({ pid }), false, `${source}: pid ${pid}`);
+      const dir = tempDir(`mutex-bad-pid-${source}`);
+      fs.writeFileSync(join(dir, "mutex"), JSON.stringify({ pid: -1 }));
+      assert.equal(withMutex(dir, () => "entered"), "entered", `${source}: a guard naming pid -1 is broken`);
+    }
+  } finally { if (was === undefined) delete process.env.GOVERN_PROC; else process.env.GOVERN_PROC = was; }
+});

@@ -63,3 +63,11 @@ test("desk counts grok queue runs and their cost in today's tokens, lists grok b
   assert.match(d, /film\s+long\s+\S+\s+plan\s+.*● grok/);
   assert.match(d, /TOKENS TODAY[\s\S]*film\s+1 runs\s+10k in\s+200 out\s+\$0\.01/);
 });
+
+test("a dispatcher record naming pid -1 or 0 is not a running dispatcher: signal 0 to those would succeed (#41)", () => {
+  const e = env();
+  for (const pid of [-1, 0]) {
+    write(join(e.root, "queue", "dispatcher.json"), JSON.stringify({ pid, started: new Date().toISOString(), interval: 30 }));
+    assert.doesNotMatch(govern(e, ["desk"]).out, /dispatcher: running/, `pid ${pid}`);
+  }
+});

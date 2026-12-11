@@ -1,10 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync, readFileSync } from "node:fs";
+import { writeFileSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { liveSessions, pidChain, resolveAs, parsePpid, isAlive } from "../lib/sessions.ts";
 import { tempDir, present } from "./helpers.ts";
+
+/** Skips a test that cannot hold on this platform, saying why (#41). */
+const NO_PROC = !existsSync("/proc/self/stat") && "this test reads a start time from /proc";
 
 const deadPid = () => spawnSync("true").pid!; // a pid that has just exited
 function registry(entries: Record<string, unknown>[]) {
@@ -47,7 +50,7 @@ test("resolveAs: --as wins, then GOVERN_AS, then the first pid of the parent cha
   assert.equal(resolveAs({ env: {}, dir: d2, chain: () => [dead] }), undefined);
 });
 
-test("a session whose recorded procStart differs from its pid's start time is a recycled pid, not the session", () => {
+test("a session whose recorded procStart differs from its pid's start time is a recycled pid, not the session", { skip: NO_PROC }, () => {
   const self = readFileSync("/proc/self/stat", "utf8");
   const procStart = self.slice(self.lastIndexOf(")") + 1).trim().split(/\s+/)[19];
   const dir = registry([
@@ -59,4 +62,8 @@ test("a session whose recorded procStart differs from its pid's start time is a 
   assert.equal(isAlive(process.pid, "1"), false);
   assert.equal(isAlive(process.pid, procStart), true);
   assert.equal(isAlive(process.pid), true);
+});
+
+test("a pid that is not a positive integer is no live session: signal 0 to -1 or 0 would say alive (#41)", () => {
+  for (const pid of [-1, 0]) assert.equal(isAlive(pid), false, `pid ${pid}`);
 });

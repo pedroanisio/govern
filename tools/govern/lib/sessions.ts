@@ -5,7 +5,7 @@ import { LEGACY_PROFILES } from "./caps.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { config, findRepo } from "./workspace.ts";
-import { fail, usage, procStat, hasProc, exited, procSource, psProcesses } from "./util.ts";
+import { fail, usage, procStat, hasProc, exited, procSource, psProcesses, isPid } from "./util.ts";
 
 /** procStart: the session process's start time as Claude Code recorded it (field 22 of /proc/<pid>/stat). */
 export interface Session { pid: number; name: string; sessionId?: string; cwd?: string; kind?: string; status?: string; procStart?: string }
@@ -13,8 +13,10 @@ export interface Session { pid: number; name: string; sessionId?: string; cwd?: 
 /** Claude Code's session registry folder: GOVERN_SESSIONS_DIR, else ~/.claude/sessions. */
 export const SESSIONS_DIR = () => process.env.GOVERN_SESSIONS_DIR ?? join(homedir(), ".claude", "sessions");
 
-/** The pid runs and, when a start time is recorded and /proc can tell, it is the same process (not a recycled pid). */
+/** The pid runs and, when a start time is recorded and /proc can tell, it is the same process (not a recycled pid). A pid
+ *  that is not a positive integer runs nothing: signal 0 to -1 or 0 would reach every process or our own group. */
 export function isAlive(pid: number, procStart?: string): boolean {
+  if (!isPid(pid)) return false;
   if (procStart && hasProc()) { const s = procStat(pid); return !!s && !exited(s) && s.start === procStart; }
   try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; }
 }

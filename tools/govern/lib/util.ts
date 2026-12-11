@@ -133,6 +133,8 @@ export function parseStat(stat: string): ProcStat | undefined {
 }
 /** Whether this system has /proc to read process identities from. */
 export const hasProc = () => existsSync("/proc/self/stat");
+/** Whether `pid` can name one process: a positive integer. A pid read from a file (a lock guard, a registry) may be anything. */
+export const isPid = (pid: unknown): pid is number => Number.isSafeInteger(pid) && (pid as number) > 0;
 /** /proc/<pid>/stat parsed, or undefined when the pid does not exist (or there is no /proc). */
 export function procStat(pid: number): ProcStat | undefined {
   try { return parseStat(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return undefined; }
@@ -192,8 +194,10 @@ export const procOf = (pid: number): ProcStat | undefined => (procSource() === "
 /** The process `pid` as the process table shows it ({start}), or undefined when it does not run (a zombie included).
  *  Where the table cannot be read (ps refused, as inside an agent's sandbox on macOS) only whether the pid exists is
  *  known, by signal 0, and the start is missing: a caller then judges the process by its pid alone (a lock holder is
- *  never taken for dead, a job reads as running until its exit file says otherwise). */
+ *  never taken for dead, a job reads as running until its exit file says otherwise). A pid that is not a positive integer
+ *  names no process: signal 0 to -1 reaches every process and to 0 the caller's own group, so asking would say "alive". */
 export function seen(pid: number): { start?: string } | undefined {
+  if (!isPid(pid)) return undefined;
   try {
     const s = procOf(pid);
     return s && !exited(s) ? { start: s.start } : undefined;

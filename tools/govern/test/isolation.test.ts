@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
@@ -137,7 +137,7 @@ test("the ceiling is the only limit: with none, the same folder finds the worksp
 });
 
 test("this file's own workspace is a temp folder", () => {
-  for (const p of [findRepo()!, stateDir(), queueDir(), projectsDir()]) assert.ok(p.startsWith(resolve(tmpdir()) + "/"), p);
+  for (const p of [findRepo()!, stateDir(), queueDir(), projectsDir()]) assert.ok(p.startsWith(realpathSync(tmpdir()) + "/"), p);
 });
 
 test("every test file imports the helpers: that import is what sandboxes it", () => {

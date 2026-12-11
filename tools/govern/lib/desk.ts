@@ -4,7 +4,7 @@ import { gateApproved } from './business.ts';
 // parsed (the full report is `govern usage`).
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { readJsonl, kTok, clip } from "./util.ts";
+import { readJsonl, kTok, clip, isPid } from "./util.ts";
 import { load, ledgerFile, stagesOf, laneState, driftWarning, laneSlugs, laneRows, openSegments } from "./project.ts";
 import { processOf } from "./process.ts";
 import * as queue from "./queue.ts";
@@ -32,7 +32,8 @@ export function dispatcherInfo(): { running: boolean; pid: number; started: stri
   if (!existsSync(f)) return undefined;
   const d = JSON.parse(readFileSync(f, "utf8"));
   let running = false;
-  try { process.kill(d.pid, 0); running = true; } catch { /* gone */ }
+  // a pid that is not a positive integer names no process (signal 0 to -1 or 0 would succeed)
+  if (isPid(d.pid)) try { process.kill(d.pid, 0); running = true; } catch { /* gone */ }
   return { running, pid: d.pid, started: d.started, interval: d.interval };
 }
 

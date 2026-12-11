@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, rmSync, mkdirSync, symlinkSync } from "node:fs";
+import { readFileSync, rmSync, mkdirSync, symlinkSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { userInfo } from "node:os";
@@ -8,6 +8,9 @@ import { makeEnv, govern, jsonl, write, asSession, typed, present, childEnv, HER
 import { normalize, typedText, findTyped, origin, ancestry, type Ancestry } from "../lib/approval.ts";
 import { pidChain } from "../lib/sessions.ts";
 import { parseProcess } from "../lib/process.ts";
+
+/** Skips a test that cannot hold on this platform, saying why (#41). */
+const NO_PROC_ENVIRON = !existsSync("/proc/self/stat") && "without /proc another process's environment cannot be read (lib/approval.ts says so)";
 
 const SID = "11111111-2222-3333-4444-555555555555";
 const state = (e: ReturnType<typeof makeEnv>, slug: string) => JSON.parse(readFileSync(join(e.projects, slug, "govern.json"), "utf8"));
@@ -193,7 +196,7 @@ process.stdout.write(JSON.stringify({code: r.status, err: r.stderr}));`);
   return JSON.parse(r.stdout);
 }
 
-test("an approval is refused when grok's variables were removed from the shell but a parent process is grok (by its environ or by its name)", () => {
+test("an approval is refused when grok's variables were removed from the shell but a parent process is grok (by its environ or by its name)", { skip: NO_PROC_ENVIRON }, () => {
   for (const how of ["environ", "comm"] as const) {
     const e = lane();
     asSession(e, SID, [typed("approved")]);

@@ -15,6 +15,9 @@ import { policyVote, rejectRoute, humanAction } from "../lib/business.ts";
 import { GovernError } from "../lib/util.ts";
 import * as al from "../lib/allowances.ts";
 
+/** Skips a test that cannot hold on this platform, saying why (#41). */
+const SYSTEMD_ONLY = process.platform === "darwin" && "on macOS install-service writes a launchd agent, which its own test covers";
+
 const agent = (o: Record<string, unknown> = {}) => ({
   to: "codex", task: "analisar", summary: "Analyze ticket {data.ticketId}",
   body: "Lane {lane}, stage {stage}, title {title}. Client: {data.cliente}. Reply with HANDOFF whose body is JSON {\"outrosCards\": boolean}.",
@@ -918,7 +921,7 @@ test("drive --retry sends a stage left to the operator again, on a person's own 
   assert.equal(tasksOf(e).length, 2);
 });
 
-test("drive --install-service writes the drive loop as a user service and starts nothing", () => {
+test("drive --install-service writes the drive loop as a user service and starts nothing", { skip: SYSTEMD_ONLY }, () => {
   const e = setup();
   const r = govern(e, ["drive", "--install-service", "--interval", "45", "--lane", "t1"]);
   assert.equal(r.code, 0, r.err);

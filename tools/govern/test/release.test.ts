@@ -9,6 +9,11 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import './helpers.ts'; // every test file runs in the sandbox
 
+/** The package is built with GNU tar (`--sort=name`, `--mtime`) and `sha256sum`, as on the Linux machine releases are made
+ *  on; macOS ships bsdtar and no sha256sum, so there the build is not tested (#41). */
+const gnuTools = /GNU tar/.test(spawnSync('tar', ['--version'], { encoding: 'utf8' }).stdout ?? '') && spawnSync('sha256sum', ['--version']).status === 0;
+const NO_GNU_TOOLS = !gnuTools && 'the package build needs GNU tar and sha256sum, as on the Linux machine releases are made on';
+
 const home = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const root = resolve(home, '../..');
 const pkg = JSON.parse(readFileSync(join(home, 'package.json'), 'utf8'));
@@ -41,7 +46,7 @@ test('changelog contains the current package version', () => {
   assert.ok(text.split('\n').some(line => line.startsWith(`## [${pkg.version}] - `)));
 });
 
-test('package builds reproducibly with private artifacts, excludes non-runtime files, and runs alone', (t) => {
+test('package builds reproducibly with private artifacts, excludes non-runtime files, and runs alone', { skip: NO_GNU_TOOLS }, (t) => {
   const scratch = mkdtempSync(join(tmpdir(), 'govern-release-test-'));
   t.after(() => rmSync(scratch, { recursive: true, force: true }));
   const output = join(scratch, 'out');

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:net";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, cpSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, cpSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,9 +54,13 @@ export function present<T>(v: T | undefined, what: string): T {
 const roots: string[] = [];
 after(() => { for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true, maxRetries: 3 }); });
 
+/** The system temp dir with its symlinks resolved: on macOS it is under /var, a link to /private/var, and govern resolves
+ *  the paths it is given, so a test comparing them must start from the resolved one (#41). */
+const TMP = realpathSync(tmpdir());
+
 /** A fresh dir under the system temp dir (govern-<name>-XXXXXX), removed when the test file finishes. */
 export function tempDir(name: string): string {
-  const d = mkdtempSync(join(tmpdir(), `govern-${name}-`));
+  const d = mkdtempSync(join(TMP, `govern-${name}-`));
   roots.push(d);
   return d;
 }
@@ -67,7 +71,7 @@ export function tempDir(name: string): string {
  *  from leaving the temp folder when that folder sits inside a real workspace. */
 function isolate(): void {
   for (const k of Object.keys(process.env)) if (k.startsWith("GOVERN_") && !k.startsWith("GOVERN_TEST_")) delete process.env[k];
-  process.env.GOVERN_CEILING = tmpdir();
+  process.env.GOVERN_CEILING = TMP;
   const root = tempDir("sandbox"), home = join(root, "home"), projects = join(root, "projects");
   mkdirSync(home); mkdirSync(projects);
   writeFileSync(join(root, "govern.config.json"), JSON.stringify({ projects: "projects", queue: "queue", processes: "processes", state: "state" }));
