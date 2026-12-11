@@ -9,6 +9,12 @@ All notable changes to govern are documented here, following Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed
+
+- `scripts/migrate-workspace.ts` gave every workspace process the language field with `"en"` by default, so a new lane of a process whose lanes are all `pt-BR` started in English. A process now gets the language its own manual tells `govern new` to give (`--lang X`, or `--data '{"lang":"X"}'` in a manual already updated), else the one most of its lanes have, else `en`. A workspace 0.4.0 already migrated is not changed again: set `"default"` under `fields.lang` in its process files by hand.
+- The migration left `govern new … --lang X` in a process's manuals, which 0.4.0 refuses. It now rewrites that line in the processes folder to `--data '{"lang":"X"}'`, and lists under "check by hand" every other `--lang` it finds: a line that already passes `--data`, a program in a process folder, and the workspace's own documents beside it (its README is never rewritten).
+- The migration rewrote a process a person had adopted with `govern process adopt` without saying so: its file no longer matches the adopted SHA-256. The dry run now says so, so its owner can adopt the migrated text again.
+
 ## [0.4.0] - 2026-12-11
 
 ### Upgrading

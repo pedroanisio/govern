@@ -144,8 +144,8 @@ test("migrate-workspace keeps a lane's language as data.lang when its process is
   assert.equal(dry.status, 0, dry.stderr);
   assert.match(dry.stdout, /essay\/govern\.json: "lang": "pt-BR" is now data\.lang/);
   assert.match(dry.stdout, /odd\/govern\.json: "lang": "en" is now data\.lang/);
-  assert.match(dry.stdout, /PALS-Notes\/processes\/writer\.json: declares the field "lang"/);
-  assert.match(dry.stdout, /PALS-Notes\/processes\/notes\.json: declares the field "lang"/, "a process with no lanes whose prompts used {{lang}}");
+  assert.match(dry.stdout, /PALS-Notes\/processes\/writer\.json: declares the field "lang", "pt-BR" by default/, "most of its lanes are pt-BR");
+  assert.match(dry.stdout, /PALS-Notes\/processes\/notes\.json: declares the field "lang", "en" by default/, "a process with no lanes whose prompts used {{lang}}");
   assert.match(dry.stdout, /writer\/prompts\/outline\.md: \{\{lang\}\} is now \{\{data\.lang\}\}/);
   assert.match(dry.stdout, /check by hand: PALS-Notes\/processes\/writer\/contract\.py:3 names "lang"/);
   assert.doesNotMatch(dry.stdout, /node_modules/);
@@ -158,9 +158,9 @@ test("migrate-workspace keeps a lane's language as data.lang when its process is
   assert.deepEqual(readLane(e, "frozen").data, { lang: "pt-BR" });
   assert.equal(readLane(e, "task").lang, undefined);
   const writer = JSON.parse(readFileSync(join(e.root, "PALS-Notes", "processes", "writer.json"), "utf8")) as Json;
-  assert.deepEqual((writer.fields as Json).lang, { type: "string", default: "en" });
+  assert.deepEqual((writer.fields as Json).lang, { type: "string", default: "pt-BR" });
   const snap = readLane(e, "frozen").processSnapshot as Json;
-  assert.deepEqual(((JSON.parse(snap.definition as string) as Json).fields as Json).lang, { type: "string", default: "en" });
+  assert.deepEqual(((JSON.parse(snap.definition as string) as Json).fields as Json).lang, { type: "string", default: "pt-BR" });
   assert.equal(readFileSync(join(e.root, "PALS-Notes", "processes", "writer", "prompts", "outline.md"), "utf8"), "---\nschema: s.json\n---\nWrite in {{data.lang}} for {{data.lang}}.\n");
   for (const slug of ["essay", "odd", "frozen", "task"]) assert.equal(govern(e, ["brief", slug]).code, 0, slug);
   assert.match(govern(e, ["brief", "essay"]).out, /case data: \{"lang":"pt-BR"\}/);
@@ -182,4 +182,43 @@ test("migrate-workspace writes nothing when a built-in process's lane has a lang
   assert.equal(r.status, 1);
   assert.match(r.stderr, /nothing written: .*task\/govern\.json/);
   assert.equal(readFileSync(laneFile(e, "essay"), "utf8"), before);
+});
+
+test("migrate-workspace gives a process the language its manual tells govern new to give, rewrites that line, and names every other --lang", () => {
+  const e = makeEnv("migrate-manual");
+  const procs = join(e.root, "PALS-Notes", "processes");
+  write(join(procs, "news.json"), JSON.stringify({ version: 1, name: "news", manual: "news/MANUAL.md", stages: [{ name: "draft" }] }));
+  write(join(procs, "news", "MANUAL.md"), "# News\n\n```sh\ngovern new news/<slug> --process news --lang pt-BR\ngovern new news/<slug> --process news --lang=pt-BR --data '{\"x\":1}'\n```\nThe ElevenLabs `--language pt` flag is another thing.\n");
+  write(join(procs, "news", "run.py"), "subprocess.run(['govern', 'new', slug, '--lang', 'pt-BR'])\nsubprocess.run(['tts', '--language', 'pt'])\n");
+  write(join(procs, "tie.json"), JSON.stringify({ version: 1, name: "tie", stages: [{ name: "draft" }] }));
+  write(join(procs, "said.json"), JSON.stringify({ version: 1, name: "said", stages: [{ name: "draft" }] }));
+  write(join(procs, "said", "MANUAL.md"), "govern new said/<slug> --process said --data '{\"lang\":\"pt-BR\"}'\n");
+  write(join(e.root, "README.md"), "Start one: govern new news/x --process news --lang pt-BR\n");
+  write(join(e.root, "state", "process-adoptions.jsonl"), JSON.stringify({ at: "2026-12-09T00:00:00Z", process: "news", sha256: "0".repeat(64), quote: "adopt" }) + "\n");
+  setConfig(e, { state: "state" });
+  for (const [slug, proc] of [["news/a", "news"], ["tie/a", "tie"], ["tie/b", "tie"], ["said/a", "said"]] as const) assert.equal(govern(e, ["new", slug, "--process", proc]).code, 0, slug);
+  legacy(e, "news/a", (l) => { l.lang = "en"; });
+  legacy(e, "tie/a", (l) => { l.lang = "pt-BR"; });
+  legacy(e, "tie/b", (l) => { l.lang = "en"; });
+  legacy(e, "said/a", (l) => { l.lang = "en"; });
+
+  const dry = migrate(e);
+  assert.equal(dry.status, 0, dry.stderr);
+  assert.match(dry.stdout, /processes\/news\.json: declares the field "lang", "pt-BR" by default; it was adopted \(state\/process-adoptions\.jsonl\), and the rewritten file's sha256 is not the one adopted/, "the manual wins over the one en lane");
+  assert.match(dry.stdout, /processes\/tie\.json: declares the field "lang", "en" by default/, "a tie keeps en");
+  assert.match(dry.stdout, /processes\/said\.json: declares the field "lang", "pt-BR" by default/, "a manual already saying --data");
+  assert.match(dry.stdout, /news\/MANUAL\.md: govern new's --lang is now --data '\{"lang":…\}' \(1 line\)/);
+  assert.match(dry.stdout, /check by hand: PALS-Notes\/processes\/news\/MANUAL\.md:5 names --lang/, "a line that already passes --data");
+  assert.match(dry.stdout, /check by hand: PALS-Notes\/processes\/news\/run\.py:1 names --lang/);
+  assert.match(dry.stdout, /check by hand: README\.md:1 names --lang/);
+  assert.doesNotMatch(dry.stdout, /run\.py:2|MANUAL\.md:6/, "--language is not --lang");
+
+  assert.equal(migrate(e, "--apply").status, 0);
+  const manual = readFileSync(join(procs, "news", "MANUAL.md"), "utf8");
+  assert.match(manual, /govern new news\/<slug> --process news --data '\{"lang":"pt-BR"\}'\n/);
+  assert.match(manual, /--lang=pt-BR --data/, "left to a person");
+  assert.equal(readFileSync(join(e.root, "README.md"), "utf8"), "Start one: govern new news/x --process news --lang pt-BR\n", "never rewritten");
+  assert.equal(govern(e, ["new", "news/b", "--process", "news"]).code, 0);
+  assert.deepEqual(readLane(e, "news/b").data, { lang: "pt-BR" });
+  assert.deepEqual(readLane(e, "news/a").data, { lang: "en" }, "a lane keeps its own");
 });

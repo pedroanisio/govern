@@ -23,14 +23,19 @@ export const EXAMPLES = resolve(HERE, "..", "examples", "processes");
 const MOVED = ["video", "infographic"];
 /** The video process's language field, as examples/processes/video.json declares it. */
 const LANG_FIELD = { type: "string", enum: ["en", "pt-BR"], default: "en" };
-/** The language field another process is given: any text, "en" by default as an older govern's lanes had. */
-const ANY_LANG_FIELD = { type: "string", default: "en" };
+/** The language field another process is given: any text, by default the language its process uses (see langDefault). */
+const anyLangField = (dflt: string): Json => ({ type: "string", default: dflt });
 /** Program files in a process folder, which may read a lane's top-level "lang" from its govern.json. */
 const CODE = /\.(py|ts|mts|js|mjs|cjs|sh|bash|rb|pl)$/;
 const READS_LANG = /["']lang["']/;
 /** Folders of installed dependencies and caches, never a process's own files. */
 const SKIP_DIRS = new Set(["node_modules", ".venv", "venv", "__pycache__", ".git"]);
 const PROMPT_LANG = /\{\{\s*lang\s*\}\}/g;
+/** `--lang X` (or `--lang=X`) as an older govern's `new` took it; `--language` and the like are not it. */
+const LANG_FLAG = /--lang(?:[ =]+)(['"]?)([A-Za-z][A-Za-z0-9-]*)\1(?![\w-])/g;
+const HAS_LANG_FLAG = /--lang(?![\w-])/;
+/** The language a `govern new … --data '{"lang":"X"}'` line gives, as a manual already updated by hand says it. */
+const DATA_LANG = /--data\s+['"][^'"]*\\?"lang\\?"\s*:\s*\\?"([A-Za-z][A-Za-z0-9-]*)\\?"/g;
 
 type Json = Record<string, unknown>;
 /** One change: the file it touches and what it does there. */
@@ -63,7 +68,7 @@ function laneFiles(dir: string): string[] {
 }
 
 /** The workspace at `root`: its config file (which a .govern/ workspace need not have), the config, and its folders. */
-function workspace(root: string): { configFile: string; config: Json; base: string; projects: string; processes?: string } {
+function workspace(root: string): { configFile: string; config: Json; base: string; projects: string; processes?: string; state: string } {
   const cfgFile = join(root, "govern.config.json"), dot = join(root, ".govern");
   const dotted = !existsSync(cfgFile) && existsSync(dot);
   if (!dotted && !existsSync(cfgFile)) throw new Error(`${root} is not a govern workspace: it has no govern.config.json and no .govern/`);
@@ -73,7 +78,8 @@ function workspace(root: string): { configFile: string; config: Json; base: stri
   const folder = (key: string, env: string): string | undefined =>
     process.env[env] || (typeof config[key] === "string" ? resolve(base, config[key] as string) : dotted ? join(base, key) : undefined);
   const projects = folder("projects", "GOVERN_PROJECTS") ?? (() => { throw new Error(`${configFile} names no "projects"`); })();
-  return { configFile, config, base, projects, processes: folder("processes", "GOVERN_PROCESSES") };
+  return { configFile, config, base, projects, processes: folder("processes", "GOVERN_PROCESSES"),
+    state: folder("state", "GOVERN_STATE") ?? join(dirname(projects), "govern-state") };
 }
 
 /** The "Exit when" cell of each numbered row of a workflow document's table, by the row's number. */
@@ -89,7 +95,7 @@ function workflowExits(file: string): Map<number, string> {
 }
 
 /** The changes that bring the workspace at `root` up to date; written only with `apply`. */
-export function migrate(root: string, o: { apply: boolean }): { changes: Change[]; reads: string[]; blocked: boolean } {
+export function migrate(root: string, o: { apply: boolean }): { changes: Change[]; reads: string[]; flags: string[]; blocked: boolean } {
   const ws = workspace(resolve(root)), changes: Change[] = [];
   const rel = (f: string) => relative(resolve(root), f) || ".";
   const note = (file: string, what: string) => changes.push({ file: rel(file), what });
@@ -132,8 +138,9 @@ export function migrate(root: string, o: { apply: boolean }): { changes: Change[
       what.push("{packages} is now {paths.packages}");
     }
     if (langField && !Object.hasOwn((def.fields ?? {}) as Json, "lang")) {
-      def.fields = { ...((def.fields ?? {}) as Json), lang: def.name === "video" ? LANG_FIELD : ANY_LANG_FIELD };
-      what.push(`declares the field "lang"`);
+      const dflt = langDefault(def.name as string);
+      def.fields = { ...((def.fields ?? {}) as Json), lang: def.name === "video" ? LANG_FIELD : anyLangField(dflt) };
+      what.push(def.name === "video" ? `declares the field "lang"` : `declares the field "lang", "${dflt}" by default`);
     }
     return what;
   };
@@ -147,6 +154,32 @@ export function migrate(root: string, o: { apply: boolean }): { changes: Change[
   const ownNames = new Set(files.map((f) => f.def.name as string));
 
   const lanes = laneFiles(ws.projects).map((file) => ({ file, lane: readJson(file), changed: false }));
+  // The language a process's new lanes get: the one its own documents tell `govern new` to give (`--lang X`, or the
+  // `--data '{"lang":"X"}'` a manual updated by hand says), else the
+  // one most of its lanes have, else "en", as an older govern gave a lane named with no language.
+  const told = new Map<string, Set<string>>(), had = new Map<string, Map<string, number>>();
+  for (const f of files) {
+    const name = f.def.name as string, docs = [join(processes, name), ...(typeof f.def.manual === "string" ? [resolve(processes, f.def.manual)] : [])];
+    for (const d of docs) for (const m of (existsSync(d) && statSync(d).isDirectory() ? filesUnder(d) : existsSync(d) ? [d] : []).filter((x) => x.endsWith(".md")))
+      for (const line of readFileSync(m, "utf8").split("\n")) if (/govern new\b/.test(line))
+        for (const v of [...[...line.matchAll(LANG_FLAG)].map((x) => x[2]!), ...[...line.matchAll(DATA_LANG)].map((x) => x[1]!)]) {
+          if (!told.has(name)) told.set(name, new Set());
+          told.get(name)!.add(v);
+        }
+  }
+  for (const { lane } of lanes) {
+    const v = typeof lane.lang === "string" ? lane.lang : undefined, name = typeof lane.process === "string" ? lane.process : lane.kind === "ops" ? "ops" : "video";
+    if (v === undefined) continue;
+    if (!had.has(name)) had.set(name, new Map());
+    had.get(name)!.set(v, (had.get(name)!.get(v) ?? 0) + 1);
+  }
+  const langDefault = (name: string): string => {
+    const said = [...(told.get(name) ?? [])];
+    if (said.length === 1) return said[0]!;
+    const counts = [...(had.get(name) ?? new Map<string, number>())].sort((a, b) => b[1] - a[1] || (a[0] === "en" ? -1 : b[0] === "en" ? 1 : a[0].localeCompare(b[0])));
+    return counts[0]?.[0] ?? "en";
+  };
+
   const used = new Set<string>(), withLang = new Set<string>(), blocked: string[] = [];
   for (const l of lanes) {
     const lane = l.lane;
@@ -194,27 +227,53 @@ export function migrate(root: string, o: { apply: boolean }): { changes: Change[
   }
 
   // A prompt's {{lang}} is {{data.lang}} now; a program that reads "lang" from a lane's govern.json needs a person.
-  const prompts: { file: string; text: string }[] = [], reads: string[] = [];
+  // A manual's `govern new … --lang X` is `--data '{"lang":"X"}'` now (a line that already passes --data is left to a
+  // person, as is any other mention of --lang: a program that runs govern, or a document outside the processes folder).
+  const prompts: { file: string; text: string }[] = [], reads: string[] = [], flags: string[] = [];
+  const newLine = (line: string): string | undefined =>
+    /govern new\b/.test(line) && !/--data\b/.test(line) ? line.replace(LANG_FLAG, (_a, _q, v: string) => `--data '{"lang":"${v}"}'`) : undefined;
   for (const f of filesUnder(processes)) {
     if (f.endsWith(".md")) {
       const text = readFileSync(f, "utf8");
-      if (PROMPT_LANG.test(text)) {
-        prompts.push({ file: f, text: text.replace(PROMPT_LANG, "{{data.lang}}") });
-        note(f, "{{lang}} is now {{data.lang}}");
-      }
+      let out = text, what: string[] = [];
+      if (PROMPT_LANG.test(out)) { out = out.replace(PROMPT_LANG, "{{data.lang}}"); what.push("{{lang}} is now {{data.lang}}"); }
       PROMPT_LANG.lastIndex = 0;
-    } else if (CODE.test(f) && withLang.size) {
-      readFileSync(f, "utf8").split("\n").forEach((line, i) => { if (READS_LANG.test(line)) reads.push(`${rel(f)}:${i + 1}`); });
+      let flagged = 0;
+      out = out.split("\n").map((line, i) => {
+        if (!HAS_LANG_FLAG.test(line)) return line;
+        const fixed = newLine(line);
+        if (fixed !== undefined && !HAS_LANG_FLAG.test(fixed)) { flagged++; return fixed; }
+        flags.push(`${rel(f)}:${i + 1}`);
+        return line;
+      }).join("\n");
+      if (flagged) what.push(`govern new's --lang is now --data '{"lang":…}' (${flagged} ${flagged === 1 ? "line" : "lines"})`);
+      if (out !== text) { prompts.push({ file: f, text: out }); note(f, what.join("; ")); }
+    } else if (CODE.test(f)) {
+      readFileSync(f, "utf8").split("\n").forEach((line, i) => {
+        if (withLang.size && READS_LANG.test(line)) reads.push(`${rel(f)}:${i + 1}`);
+        if (HAS_LANG_FLAG.test(line)) flags.push(`${rel(f)}:${i + 1}`);
+      });
     }
   }
+  // The workspace's own documents beside it (README.md, CLAUDE.md, AGENTS.md…): only named, never rewritten.
+  const top = resolve(root);
+  for (const f of readdirSync(top).filter((n) => n.endsWith(".md")).sort().map((n) => join(top, n)))
+    readFileSync(f, "utf8").split("\n").forEach((line, i) => { if (HAS_LANG_FLAG.test(line)) flags.push(`${rel(f)}:${i + 1}`); });
 
   // A process whose prompts used {{lang}} declares the field too, so a lane it starts later still has a language.
   for (const f of files) {
     const dir = typeof f.def.prompts === "string" ? resolve(processes, f.def.prompts) : undefined;
     if (dir && prompts.some((pr) => pr.file.startsWith(dir + "/"))) withLang.add(f.def.name as string);
   }
+  // A process a person adopted (govern process adopt) was adopted as its text then: rewriting it is worth saying.
+  const adoptions = join(ws.state, "process-adoptions.jsonl"), adopted = new Set<string>();
+  if (existsSync(adoptions)) for (const line of readFileSync(adoptions, "utf8").split("\n")) {
+    try { const a = JSON.parse(line) as Json; if (typeof a.process === "string") adopted.add(a.process); } catch { /* a torn line names nothing */ }
+  }
   for (const f of files) {
     f.what = fixDefinition(f.def, withLang.has(f.def.name as string));
+    if (f.what.length && adopted.has(f.def.name as string))
+      f.what.push(`it was adopted (${rel(adoptions)}), and the rewritten file's sha256 is not the one adopted; its owner may adopt it again`);
     if (f.what.length) note(f.file, f.what.join("; "));
   }
 
@@ -251,7 +310,7 @@ export function migrate(root: string, o: { apply: boolean }): { changes: Change[
     }
     for (const l of lanes) if (l.changed) writeJson(l.file, l.lane);
   }
-  return { changes, reads, blocked: blocked.length > 0 };
+  return { changes, reads, flags, blocked: blocked.length > 0 };
 }
 
 if (import.meta.main) {
@@ -262,9 +321,10 @@ if (import.meta.main) {
     process.exit(2);
   }
   try {
-    const { changes, reads, blocked } = migrate(rest[0] ?? process.cwd(), { apply });
+    const { changes, reads, flags, blocked } = migrate(rest[0] ?? process.cwd(), { apply });
     for (const c of changes) process.stdout.write(`${c.file}: ${c.what}\n`);
     for (const r of reads) process.stdout.write(`check by hand: ${r} names "lang": a lane's language is "data": {"lang": …} in its govern.json now, no longer "lang" at the top\n`);
+    for (const f of flags) process.stdout.write(`check by hand: ${f} names --lang: govern new takes --data '{"lang":"…"}' now\n`);
     process.stdout.write(changes.length === 0 ? "the workspace is up to date\n"
       : blocked ? `${changes.length} changes; the ones marked "cannot migrate" must be resolved before --apply\n`
       : apply ? `${changes.length} changes written\n` : `${changes.length} changes; run again with --apply to write them\n`);
