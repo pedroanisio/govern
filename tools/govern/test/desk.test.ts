@@ -33,7 +33,7 @@ test("desk shows lanes, the open work segment, the owner's inbox, the queue and 
   assert.match(d, /film\s+long\s+1\/8 plan\s+needs final/);
   assert.match(d, /ops\/engine\s+ops\s+2\/4 doing\s+● claude 0m\s+0m: v0\.5\.0 waits for CI/);
   assert.match(d, /YOUR INBOX \(1\)[\s\S]*REVIEW\s+from codex \[film\] all supported/);
-  assert.match(d, /codex: 0 waiting, running 0\/1 · claude: 1 waiting, running 0\/1 · grok: 0 waiting, running 0\/1 · failed: 0 \(govern task triage\) · dispatcher: not running/);
+  assert.match(d, /codex: 0 waiting, running 0\/1 · claude: 1 waiting, running 0\/1 · grok: 0 waiting, running 0\/1 · antigravity: 0 waiting, running 0\/1 · failed: 0 \(govern task triage\) · dispatcher: not running/);
   assert.match(d, /TOKENS TODAY[\s\S]*film\s+1 runs\s+20k in\s+300 out/);
 });
 

@@ -27,6 +27,7 @@ export const HERE = dirname(fileURLToPath(import.meta.url));
 export const GOVERN = join(HERE, "..", "govern.ts");
 export const FAKE = join(HERE, "fake-codex.ts");
 export const FAKE_GROK = join(HERE, "fake-grok.ts");
+export const FAKE_AGY = join(HERE, "fake-agy.ts");
 export const fixture = (name: string) => join(HERE, "fixtures", name);
 
 export interface Env { root: string; projects: string; env: { HOME: string; [name: string]: string } }
@@ -92,6 +93,9 @@ export function makeEnv(name = "test"): Env {
   // The fake grok: a test never reaches the real binary, whatever is on PATH.
   const fakeGrok = join(root, "fake-grok.sh");
   writeFileSync(fakeGrok, `#!/bin/sh\nexec ${process.execPath} --disable-warning=ExperimentalWarning ${FAKE_GROK} "$@"\n`, { mode: 0o755 });
+  // The fake agy: likewise, the real Antigravity CLI is never reached.
+  const fakeAgy = join(root, "fake-agy.sh");
+  writeFileSync(fakeAgy, `#!/bin/sh\nexec ${process.execPath} --disable-warning=ExperimentalWarning ${FAKE_AGY} "$@"\n`, { mode: 0o755 });
   return {
     root, projects,
     env: {
@@ -99,6 +103,7 @@ export function makeEnv(name = "test"): Env {
       GOVERN_EXTENSIONS: EXTENSION_NAMES.join(","), // every subsystem test runs with every extension enabled; test/ext.test.ts runs without
 
       GOVERN_GROK_BIN: fakeGrok, GOVERN_GROK_SESSIONS: join(root, "grok-sessions"), FAKE_GROK_ARGV_OUT: join(root, "grok.log"),
+      GOVERN_ANTIGRAVITY_BIN: fakeAgy, FAKE_AGY_ARGV_OUT: join(root, "agy.log"),
       GOVERN_CLAUDE_PROJECTS: join(root, "claude"), GOVERN_CODEX_SESSIONS: join(root, "codex-sessions"),
       FAKE_CODEX_ARGV_OUT: join(root, "argv.log"), FAKE_CODEX_STDIN_OUT: join(root, "stdin.log"), FAKE_CODEX_COUNTER: join(root, "count"),
       CLAUDE_CODE_SESSION_ID: "",

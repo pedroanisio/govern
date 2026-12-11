@@ -40,19 +40,19 @@ The dispatcher starts one fresh headless agent session per message:
 govern task send --to codex --project <slug> --task <name> --kind TASK --summary "…" --body "…" --file <repo-relative path>
 ```
 
-- `--to` is a runner (`codex`, `claude`, `grok`), a profile, `auto`, `owner`, a live session name or `NAME@PEER` on another host. Prefer `codex` for checks. `--write` lets the runner change files in the project folder; the default is read-only.
+- `--to` is a runner (`codex`, `claude`, `grok`, `antigravity`), a profile, `auto`, `owner`, a live session name or `NAME@PEER` on another host. Prefer `codex` for checks. `--write` lets the runner change files in the project folder; the default is read-only.
 - Your mail: `govern task inbox`. Answer with `govern task reply <id> --kind ACK|REVIEW|HANDOFF|BLOCKED|… --summary … --body …`; `govern task close <id> --note …` when nothing needs saying. Read replies once, when the owner asks or the work needs them, never in a loop. Do not send as `owner`; the owner has no inbox.
 - Every reply carries one of three marks: `[checked: …]` (a content check passed), `[unverified]` (the check failed or could not run: read the reply yourself before acting on it) and `[shape only]` (no check for the kind: form only).
 - Ask for checks: `--check commit-refs|claims-cited|file-refs` and `--verify -- <test command>` make govern verify the reply (every HANDOFF's commits are checked anyway); a reply that does not parse gets one repair call before it fails (`[repaired]`).
 - `--timeout S` sets one run's limit; `govern task triage` lists failed tasks with the cause, and `govern task retry <id> --note "<what was fixed>"` resends one (never automatic).
 - No profile runs unchecked: the dispatcher self-tests a profile once per definition before its first run (`govern caps --check`). A message that asks for file changes is refused for a read profile: add `--write`, or `--read-only` to confirm it needs no edits.
-- The `claude-write` and `grok-write` profiles have no shell: run the suite yourself and check each new test fails without the fix. A thread stops after `maxRuns` (4) runs, `--reply-to` included: send the next review as a new task.
+- Write profiles other than `codex-write` have no shell: run the suite yourself and check each new test fails without the fix. A thread stops after `maxRuns` (4) runs, `--reply-to` included: send the next review as a new task.
 - **Never message other sessions and never start subagents** (no Agent tool, no Workflow). Sessions are not woken by the queue.
 
 ## The owner's gates
 
 - Without standing delegation, approvals come only from the owner's own words, verbatim: `govern approve <slug> <gate> --quote "<exactly what the owner said>"`. Never infer an approval, never approve for the owner, never rephrase a quote until it passes: ask the person. The same holds for `govern check <slug> <stage> --accept --quote "…"` and `govern allow`.
-- The owner grants standing gate authority with `govern delegate`; see [REFERENCE.md](REFERENCE.md#standing-gate-delegation) for its commands. Codex and Grok cannot grant or revoke; owner gates and policy votes are excluded.
+- The owner grants standing gate authority with `govern delegate`; see [REFERENCE.md](REFERENCE.md#standing-gate-delegation) for its commands. Codex, Grok and Antigravity cannot grant or revoke; owner gates and policy votes are excluded.
 - With active authority, `govern approve <slug> <gate> --by PERSON --note "<decision evidence>"` records the delegate's decision. Never infer it. An explicit `--quote` still requires verification.
 - The owner sees complete drafts, not intermediate passes.
 - Setup that grants access (pairing a phone, `peer`, `mesh`, `remote`) is the owner's alone: never run it, never ask for a code.
@@ -60,7 +60,7 @@ govern task send --to codex --project <slug> --task <name> --kind TASK --summary
 
 ## Never, in production work
 
-- No subagents, Agent tool or Workflow. One session works one lane. An engine or tool bug goes to its owner as a queue request.
+- No subagents, Agent tool or Workflow. An engine or tool bug goes to its owner as a queue request.
 - No messages to other sessions. State lives in `govern.json`; `govern status` answers "where is it".
 - No heavy work on the machine the owner works on: builds and renders run where the lane's commands say.
 - No long logs or whole files pasted into the chat.

@@ -25,6 +25,8 @@ function fakeBins(): string {
   // A JSON default inside ${VAR-…} would end at its first }, so each fake picks its default in a separate step.
   sh("fake-claude", 'case "$1" in --version) echo "2.1.0 (Claude Code)";; auth) if [ -n "${FAKE_CLAUDE_STATUS+set}" ]; then printf "%s\\n" "$FAKE_CLAUDE_STATUS"; else echo \'{"loggedIn": true, "authMethod": "claude.ai"}\'; fi;; esac');
   sh("fake-grok", 'case "$1" in --version) echo "1.0.52";; esac');
+  // FAKE_AGY_LOGIN=home: signed in only with HOME=$FAKE_AGY_HOME, as a login the desktop keyring does not carry
+  sh("fake-agy", 'case "$1" in --version) echo "1.5.28";; login) { [ "${FAKE_AGY_LOGIN:-0}" = 0 ] || { [ "$FAKE_AGY_LOGIN" = home ] && [ "$HOME" = "$FAKE_AGY_HOME" ]; }; } && echo "Signed in as someone@example.com (Google OAuth)." || { echo "Not signed in" >&2; exit 1; };; esac');
   sh("fake-codex", 'case "$1" in --version) echo "codex-cli 0.50.0";; login) [ "${FAKE_CODEX_LOGIN:-0}" = 0 ] && echo "Logged in using ChatGPT" || { echo "Not logged in" >&2; exit 1; };; esac');
   return d;
 }
@@ -39,7 +41,7 @@ function box(over: Record<string, string> = {}): { e: Env; bins: string; units: 
   writeFileSync(join(units, "govern-x-deliver.timer"), ACTIVE("timer"));
   const env = childEnv(e, {
     PATH: `${bins}:${process.env.PATH}`, FAKE_UNITS: units, FAKE_IMAGES: "govern-squad-flutter:1",
-    GOVERN_CLAUDE_BIN: join(bins, "fake-claude"), GOVERN_CODEX_BIN: join(bins, "fake-codex"), GOVERN_GROK_BIN: join(bins, "fake-grok"), GOVERN_BIN: join(bins, "fake-govern"), ...over,
+    GOVERN_CLAUDE_BIN: join(bins, "fake-claude"), GOVERN_CODEX_BIN: join(bins, "fake-codex"), GOVERN_GROK_BIN: join(bins, "fake-grok"), GOVERN_ANTIGRAVITY_BIN: join(bins, "fake-agy"), GOVERN_BIN: join(bins, "fake-govern"), ...over,
   });
   return { e, bins, units, env };
 }
@@ -144,17 +146,19 @@ test("engines: installed and logged in passes; a missing binary is the agent's, 
   assert.equal(one(g, "engines:codex:login").status, "skip", "no login probe without the binary");
 });
 
-test("engines: without engines in the manifest grok is checked too, but only as optional; a manifest's engines are just those", async () => {
+test("engines: without engines in the manifest grok and antigravity are checked too, but only as optional; a manifest's engines are just those", async () => {
   const b = box();
   const found = await run(b, { schema: BOX_SCHEMA }, { only: ["engines"] });
-  assert.deepEqual(found.map((f) => f.id), ["engines:claude:installed", "engines:claude:login", "engines:codex:installed", "engines:codex:login", "engines:grok:installed", "engines:grok:login"]);
+  assert.deepEqual(found.map((f) => f.id), ["engines:claude:installed", "engines:claude:login", "engines:codex:installed", "engines:codex:login", "engines:grok:installed", "engines:grok:login",
+    "engines:antigravity:installed", "engines:antigravity:login"]);
   assert.equal(one(found, "engines:grok:installed").status, "ok");
   assert.match(one(found, "engines:grok:installed").evidence, /fake-grok: 1\.0\.52/);
   assert.equal(one(found, "engines:grok:login").status, "skip", "grok has no login probe");
 
   // 2026-12-11: doctor said nothing about grok on a box without it; "what about grok?" had to be answered by hand.
-  const none = box({ GOVERN_GROK_BIN: "/nonexistent/grok" });
+  const none = box({ GOVERN_GROK_BIN: "/nonexistent/grok", GOVERN_ANTIGRAVITY_BIN: "/nonexistent/agy" });
   const missing = await run(none, { schema: BOX_SCHEMA }, { only: ["engines"] });
+  assert.match(one(missing, "engines:antigravity").evidence, /\/nonexistent\/agy: not found; optional/);
   const g = one(missing, "engines:grok");
   assert.equal(g.status, "skip", "optional: a box without grok still passes");
   assert.match(g.evidence, /\/nonexistent\/grok: not found; optional \(name grok in the box manifest's engines to require it\)/);
@@ -168,6 +172,27 @@ test("engines: without engines in the manifest grok is checked too, but only as 
 
   const named = await run(b, manifest(b.e), { only: ["engines"] });
   assert.equal(named.some((f) => f.id.startsWith("engines:grok")), false, "a manifest's engines are the only ones checked");
+});
+
+test("engines: antigravity is signed in when agy login --status exits 0; the finding names the method, never the account", async () => {
+  const b = box();
+  const ok = one(await run(b, manifest(b.e, {}, { engines: ["antigravity"] }), { only: ["engines"] }), "engines:antigravity:login");
+  assert.equal(ok.status, "ok");
+  assert.equal(ok.evidence, "signed in (Google OAuth)");
+  assert.doesNotMatch(ok.evidence, /@/, "the account's address stays out of the report");
+  assert.match(one(await run(b, manifest(b.e, {}, { engines: ["antigravity"] }), { only: ["engines"] }), "engines:antigravity:installed").evidence, /fake-agy: 1\.5\.28/);
+
+  const out = box({ FAKE_AGY_LOGIN: "1" });
+  const f = one(await run(out, manifest(out.e, {}, { engines: ["antigravity"] }), { only: ["engines"] }), "engines:antigravity:login");
+  assert.equal(f.status, "fail");
+  assert.equal(f.actor, "operator");
+  assert.equal(f.command, "agy login --no-browser");
+
+  const homeOnly = box({ FAKE_AGY_LOGIN: "home" });
+  homeOnly.env.FAKE_AGY_HOME = homeOnly.env.HOME; // signed in for the user's own HOME only
+  const h = one(await run(homeOnly, manifest(homeOnly.e, {}, { engines: ["antigravity"] }), { only: ["engines"] }), "engines:antigravity:login");
+  assert.equal(h.status, "fail", "asked as a sealed run asks, with an empty private HOME");
+  assert.match(h.evidence, /^signed in, but not where a sealed run looks/);
 });
 
 test("engines: an auth status that is not the JSON object claude prints fails, never counts as logged in", async () => {

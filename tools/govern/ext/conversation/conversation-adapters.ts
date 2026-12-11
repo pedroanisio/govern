@@ -229,6 +229,10 @@ export function build(
       })
     };
   }
+  if (p.engine !== "grok") {
+    finish();
+    fail(`conversation adapter ${s.adapter.name}: a ${p.engine} profile cannot hold a conversation yet (only claude, codex and grok profiles can); send it queue tasks instead`);
+  }
   mkdirSync(join(temp, "home"));
   writeFileSync(join(temp, "prompt.txt"), prompt);
   const home = prepareGrokHome(),

@@ -8,7 +8,7 @@
 #     govern version [--json]  |  govern --version [--json]
 #     govern init [DIR] [--nested]
 #     govern new SLUG (--process NAME | --kind long|short|ops) [--title T] [--lang L] [--parent SLUG] [--pin]
-#     govern work SLUG STAGE [--engine claude|codex|grok] [--open]  |  brief SLUG  |  status [SLUG]
+#     govern work SLUG STAGE [--engine claude|codex|grok|antigravity] [--open]  |  brief SLUG  |  status [SLUG]
 #     govern note SLUG TEXT  |  approve SLUG GATE --quote "owner's words"  |  done SLUG [--engine E]
 #     govern delegate PROCESS GATE|* --to PERSON --quote "owner's words" [--revoke]  |  delegate --list
 #     govern freeze SLUG --quote "owner's words" [--continued-as TEXT]  |  unfreeze SLUG --quote "owner's words"
@@ -30,7 +30,7 @@
 #     govern caps [PROFILE]  |  caps --check PROFILE  |  caps --check --all
 #     govern help [COMMAND]  |  help --topics  |  COMMAND --help  |  manual [PROCESS | --full | --size]  |  install-skill [SKILLS-DIR] [--check] [--replace]
 #     govern ext list  |  ext enable NAME  |  ext disable NAME
-#     govern task send --to codex|claude|grok|RUNNER|PROFILE|auto|owner|SESSION|NAME@PEER --project P --task T --kind K --summary S
+#     govern task send --to codex|claude|grok|antigravity|RUNNER|PROFILE|auto|owner|SESSION|NAME@PEER --project P --task T --kind K --summary S
 #                      (--body B | --body-file F) [--file PATH]... [--reply-to ID] [--write | --profile P | --read-only]
 #                      [--lane SLUG] [--from NAME] [--estimate-usd N] [--timeout S] [--check NAME]... [--verify -- ARGV...]
 #     govern task list [--to X] [--state S] [--project P]  |  show ID  |  inbox [--as NAME] [--all] [--hook]
@@ -83,9 +83,9 @@
 #     overrides any of them. A govern.config.json there instead ({"projects", "queue", "processes"}, relative to the
 #     file) names every path itself; a folder with both is refused. Either way govern runs any group of agents, itself
 #     included.
-#     The task queue carries messages between agents. `task send --to` accepts a runner (codex, claude, grok or one
-#     named in QUEUE/config.json), a profile other than the six legacy ones (govern caps), auto, owner or the name of a
-#     live Claude Code session (~/.claude/sessions); the dispatcher runs codex, claude, grok, the profiles and the
+#     The task queue carries messages between agents. `task send --to` accepts a runner (codex, claude, grok, antigravity
+#     or one named in QUEUE/config.json), a profile other than the eight legacy ones (govern caps), auto, owner or the name
+#     of a live Claude Code session (~/.claude/sessions); the dispatcher runs codex, claude, grok, antigravity, the profiles and the
 #     runners named in QUEUE/config.json ({"name", "maxRuns" (default 4 runs per thread, then BLOCKED to the owner),
 #     "runners": {NAME: {"argv": [...], "format": "text"|"json-result"}}}), and the prompt goes on stdin. A
 #     reply that fails verification is kept whole in QUEUE/failed/<id>.reply.txt, named in the BLOCKED notice. A
@@ -128,7 +128,8 @@
 #     folder's codex-home): the login and a minimal config.toml, not ~/.codex. `task send` refuses (exit 4) a message to a profile that cannot write
 #     whose summary or body asks for file changes (an edit verb within six words of file, test, module, function, branch, commit, .ts, .py or .md);
 #     --write or --profile P with a write profile fixes it, --read-only sends it and records readOnlyConfirmed. `task show` and `desk` print
-#     `bound: N turns · T s` for a running or recorded grok run: grok has no dollar cap, so that is its only limit.
+#     `bound: N turns · T s` for a running or recorded grok run, `bound: T s (no turn cap)` for an antigravity one: neither
+#     has a dollar cap, so that is its only limit.
 #     `doctor` says whether this box (a host or a container) can run its lanes, from a box manifest (default
 #     ~/.config/govern/box.json; without one, the workspace here): govern's version and Node, each engine installed and
 #     logged in, each workspace's config, processes and profile self-tests, its systemd user units and linger, its Slack
@@ -161,9 +162,9 @@
 #     --caption C             artifact add: a caption shown with the artifact
 #     --lang L                new: the lane's language, en (default) or pt-BR
 #     --parent SLUG           new: the lane this one comes from (shown in its brief)
-#     --engine E              work, done: claude, codex or grok (default: claude inside a Claude Code session, grok inside a
-#                             grok session, else codex)
-#     --open                  work: launch a fresh interactive claude, codex or grok session for this lane
+#     --engine E              work, done: claude, codex, grok or antigravity (default: claude inside a Claude Code session, grok
+#                             inside a grok session, antigravity inside an agy session, else codex)
+#     --open                  work: launch a fresh interactive claude, codex, grok or antigravity (agy) session for this lane
 #     --quote Q               approve, delegate, allow, process adopt, process migrate, check, advance, freeze, unfreeze, export: the decision owner's own words (in
 #                             a Claude session, from a message the person typed; a Codex or Grok session is refused); allow: it must contain N
 #     --continued-as TEXT     freeze: a free-text pointer to where the work continued (e.g. workspace-b:ops/new-slug); on
@@ -223,7 +224,7 @@
 #                             pass; the reply is [checked] only on exit 0
 #     --against DIR           ledger verify: also check that each ledger still begins with the copy govern ledger export made in DIR
 #     --to X                  delegate, ledger export, task send, task list, task triage, task retry, task forward: ledger export: the append-only folder; send:
-#                             codex, claude, grok, a queue config runner, a profile, auto, owner, a live session or NAME@PEER; list, triage: only messages to X; retry: send to X
+#                             codex, claude, grok, antigravity, a queue config runner, a profile, auto, owner, a live session or NAME@PEER; list, triage: only messages to X; retry: send to X
 #                             instead of the original recipient; forward: the new recipient; delegate: the person the standing authority goes to
 #     --project P             task send, task list, task triage: the message's project; list, triage: only that project's messages
 #     --task T                task send: the task the message belongs to
@@ -249,7 +250,7 @@
 #                             caps --check: every profile without a current passing check
 #     --hook                  task inbox: the UserPromptSubmit hook form, silent when empty
 #     --max N                 task dispatch: run at most N messages
-#     --only E                task dispatch, doctor: task dispatch: only messages to that runner (codex, claude, grok or a queue config
+#     --only E                task dispatch, doctor: task dispatch: only messages to that runner (codex, claude, grok, antigravity or a queue config
 #                             runner); doctor: only these probe groups, comma-separated (govern, engines, workspaces, services, slack, checks)
 #     --manifest FILE         doctor, onboard: the box manifest to check against (default ~/.config/govern/box.json)
 #     --port N                onboard: the port the setup page listens on (default 5020)
@@ -293,13 +294,14 @@
 #     the login is read from; default ~/.codex).
 #     Programs: GOVERN_BIN (an absolute path: the govern that task install-service and slack install write into units,
 #     instead of this copy's bin/govern; an installed release sets it to its stable command) ·
-#     SCENE_RENDER (the scene-render engine bpmn --png runs) · GOVERN_CODEX_BIN (codex) · GOVERN_CLAUDE_BIN (claude) · GOVERN_GROK_BIN (grok) · GOVERN_PYTHON (python3;
+#     SCENE_RENDER (the scene-render engine bpmn --png runs) · GOVERN_CODEX_BIN (codex) · GOVERN_CLAUDE_BIN (claude) · GOVERN_GROK_BIN (grok) · GOVERN_ANTIGRAVITY_BIN (agy) · GOVERN_PYTHON (python3;
 #     fills {python}). SCENE_RENDER_BIN (scene-render; the engine the infographic process's pipeline.py render stage runs).
 #     Limits and models: GOVERN_CTX_WARN (150000) · GOVERN_TARGET_CTX (150000, tune) · GOVERN_MAX_INLINE (60000, ask)
 #     · GOVERN_QUEUE_MAX_INLINE (40000) · GOVERN_QUEUE_CLAUDE_MODEL (sonnet) · GOVERN_QUEUE_CODEX_EFFORT (medium)
 #     · GOVERN_QUEUE_REPAIR (1; 0 turns off the one envelope-repair call) · GOVERN_QUEUE_REPAIR_EFFORT (low, codex repair)
 #     · GOVERN_CAPS_CHECK_MODEL (haiku, caps --check) · GOVERN_GROK_CHECK_MODEL (the profile's model, caps --check)
 #     · GOVERN_QUEUE_GROK_MODEL (grok's default) · GOVERN_GROK_MAX_TURNS (25; grok has no dollar cap)
+#     · GOVERN_QUEUE_ANTIGRAVITY_MODEL (agy's default) · GOVERN_ANTIGRAVITY_CHECK_MODEL (the profile's model, caps --check)
 #     · GOVERN_QUEUE_TIMEOUT_SEC (900, one dispatched run); a message's --timeout replaces it for that run; holderless claims fail after twice the run's limit, at least 3600 s.
 #     Conversation workers: GOVERN_CONVERSATION_RUN (set by the runtime; model-origin approvals are refused).
 #     Drive: GOVERN_DRIVE_RAN (set by govern drive on the advance it runs after a stage's agent or command ran; without it a
@@ -320,12 +322,15 @@
 #     CLAUDE_CODE_ variables. A sealed grok run (a queued one, or a conversation worker on grok) gets HOME (a private
 #     empty folder), GROK_HOME (govern's private grok home), GROK_MEMORY=0 and
 #     GROK_(CLAUDE|CURSOR)_(AGENTS|HOOKS|MCPS|RULES|SKILLS)_ENABLED=0, and loses GROK_CONFIG, GROK_CONFIG_PATH, GROK_AGENT
-#     and GROK_SESSION_ID. ps (GOVERN_PROC=ps) runs with LC_ALL=C and TZ=UTC so its start times parse the same everywhere.
+#     and GROK_SESSION_ID. A sealed antigravity run gets HOME (a private folder holding only govern's hooks.json, whose
+#     PreToolUse gate is lib/antigravity-gate.ts) and loses every ANTIGRAVITY_ variable. ps (GOVERN_PROC=ps) runs with LC_ALL=C and TZ=UTC so its start times parse the same everywhere.
 #     Read from Claude Code and Codex: CLAUDE_CODE_SESSION_ID (the session work, done, ctx and approve act for)
 #     · CLAUDE_CODE_AUTO_COMPACT_WINDOW (the compact window; tune reads and sets it in the Claude settings file) · CLAUDECODE, CLAUDE_CODE_ENTRYPOINT
 #     (mark a Claude session) · CODEX_THREAD_ID, CODEX_SESSION_ID, CODEX_SANDBOX, CODEX_SANDBOX_NETWORK_DISABLED (mark a
 #     Codex session, whose approve and allow are refused) · GROK_AGENT, GROK_SESSION_ID (mark a grok session, whose
-#     approve is refused; a grok process among the callers refuses it too).
+#     approve is refused; a grok process among the callers refuses it too) · ANTIGRAVITY_AGENT, ANTIGRAVITY_CONVERSATION_ID,
+#     ANTIGRAVITY_TRAJECTORY_ID (mark an agy session, whose approve is refused; an agy process among the callers refuses it
+#     too; work reads ANTIGRAVITY_CONVERSATION_ID as the segment's session).
 # FILES
 #     .govern/                a workspace by the convention (govern init); the folder holding it is the workspace root
 #     .govern/config.json     optional: the govern.config.json keys, relative to .govern/, overriding the defaults below
@@ -348,7 +353,7 @@
 #     govern advance --help                # advance's usage and flags
 #     govern advance ops/govern            # runs the test check; moves to review only when it passes
 # KEYWORDS
-#     lanes process workflow video codex claude grok tokens usage orchestration checks approvals
+#     lanes process workflow video codex claude grok antigravity tokens usage orchestration checks approvals
 # EXTENSIONS
 #     Peer, mesh, agents, center, remote, decide, conversation, slack and the business event commands are extensions: a workspace enables each
 #     with `govern ext enable NAME` ("extensions" in .govern/config.json, or GOVERN_EXTENSIONS), and `govern help COMMAND` prints an enabled

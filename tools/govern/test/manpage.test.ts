@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, existsSync, statSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve, relative } from "node:path";
 import { HERE, tempDir, fullTable } from "./helpers.ts";
-import { CLAUDE_MARKERS, CODEX_MARKERS } from "../lib/approval.ts";
+import { CLAUDE_MARKERS, CODEX_MARKERS, ANTIGRAVITY_MARKERS } from "../lib/approval.ts";
 import { VAR as COMPACT_WINDOW_VAR } from "../lib/tune.ts";
 import { EXTENSIONS } from "../lib/ext-registry.ts";
 
@@ -189,7 +189,7 @@ test("drift: MANPAGE OPTIONS has one entry per flag the command table declares, 
 });
 
 test("drift: MANPAGE ENVIRONMENT names every variable the code reads or sets, and no other", () => {
-  const code = new Set<string>([...CLAUDE_MARKERS, ...CODEX_MARKERS, COMPACT_WINDOW_VAR]);
+  const code = new Set<string>([...CLAUDE_MARKERS, ...CODEX_MARKERS, ...ANTIGRAVITY_MARKERS, COMPACT_WINDOW_VAR]);
   const texts = sources().map((f) => readFileSync(f, "utf8")), consts = constNames(texts.join("\n"));
   for (const t of texts) for (const n of envNames(t, consts)) code.add(n);
   for (const n of ["GOVERN_REPO", "GOVERN_JOB_DIR", "CLAUDE_CODE_SESSION_ID", "PATH", "GROK_MEMORY", "GROK_CONFIG_PATH", "GROK_*_*_ENABLED",

@@ -8,9 +8,9 @@
 // to an AI agent it starts ONE fresh headless session (codex exec or claude -p) with only that message, its thread and
 // the files it names, verifies the reply, files it as a new message to the sender and closes the original.
 import { ShapeError } from "./shape.ts";
-import { transportEvent, transportResult, STREAM_LIMIT, type TransportResult, type TransportEvent, type TransportUsage } from "./model-transport.ts";
+import { transportEvent, transportResult, antigravityEvent, STREAM_LIMIT, type TransportResult, type TransportEvent, type TransportUsage } from "./model-transport.ts";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync, openSync, closeSync } from "node:fs";
+import { mkdtempSync, rmSync, openSync, closeSync, realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir, homedir } from "node:os";
 import { existsSync, statSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync, appendFileSync } from "node:fs";
@@ -29,7 +29,7 @@ import { parseEvents, execArgs, validate, validUsage, type Usage } from "./codex
 import { type CheckDef, type ConfigChecks, configChecks, declared, verify, resolveNamed, checkNames, verifyDeclared, type Verification } from "./replycheck.ts";
 import { obj, arr, str, bool, posInt, record, literal, parseFile, keyPath, reject, type Shape } from "./shape.ts";
 import { checkProfile } from "./capcheck.ts";
-import { registry, getProfile, writes, guardProblem, checkProblem, checkState, readCheck, checkFile, failing, profileHash, claudeArgs, claudeSpec, codexSpec, grokArgs, LEGACY_PROFILES, type Profile, type Registry } from "./caps.ts";
+import { registry, getProfile, writes, guardProblem, checkProblem, checkState, readCheck, checkFile, failing, profileHash, claudeArgs, claudeSpec, codexSpec, grokArgs, antigravitySpec, ANTIGRAVITY_PROTECTED, LEGACY_PROFILES, type Profile, type Registry } from "./caps.ts";
 
 import * as agents from "./agents.ts";
 import { liveSessions } from "./sessions.ts";
@@ -40,7 +40,7 @@ export const QUEUE = queueDir;
 export const KINDS = ["TASK", "ACK", "PROGRESS", "BLOCKED", "HANDOFF", "REVIEW", "DECISION", "NOTICE"] as const;
 export const REPLY_KINDS = ["ACK", "PROGRESS", "BLOCKED", "HANDOFF", "REVIEW", "DECISION", "NOTICE"] as const;
 /** Agents the dispatcher always knows. A workspace adds its own in the queue's config.json (`runners`). */
-export const BUILTIN_RUNNERS = ["codex", "claude", "grok"] as const;
+export const BUILTIN_RUNNERS = ["codex", "claude", "grok", "antigravity"] as const;
 /** A runner named in config.json: any command that reads the prompt on stdin and prints the reply.
  *  `{repo}`, `{dir}` (the project folder) and `{paths.NAME}` are expanded in argv. format "text": stdout is the reply;
  *  "json-result": stdout is a `claude -p --output-format json` result. */
@@ -451,7 +451,7 @@ export function claudeSpentSoFar(session: string): Usage | undefined {
   return validUsage(u) ? u : undefined;
 }
 
-/** Where the dispatcher has a grok run write its stream: a file, so what the run reported outlives the run and its dispatcher. */
+/** Where the dispatcher has a grok or antigravity run write its stream: a file, so what the run reported outlives the run and its dispatcher. */
 const streamFile = (m: Pick<Message, "id">): string => join(QUEUE(), "claimed", `${m.id}.stream.ndjson`);
 
 /** What a Grok run had spent by the end of its stream: each assistant message's usage, once per message id (a finished run's
@@ -476,13 +476,64 @@ export function grokStreamSpent(text: string): Usage | undefined {
   return validUsage(usage) ? usage : undefined;
 }
 
-/** What message m's run had spent when it ended without reporting it, from what its engine left behind: the grok stream file,
+/** What an Antigravity run had spent by the end of its stream: each finished model step's usage, once per step (agy 1.5.28 reports
+ *  usage per step_update, and a finished run's result reports their sum: 10083 + 2466 = 12549 input tokens in the captured run).
+ *  A lower bound when the run ended without its result; a line cut off by the kill is skipped. */
+export function antigravityStreamSpent(text: string): Usage | undefined {
+  const bySteps = new Map<number, { input_tokens?: unknown; output_tokens?: unknown; thinking_tokens?: unknown; cache_read_tokens?: unknown }>();
+  for (const line of text.split("\n")) {
+    if (!line.includes('"step_update"')) continue;
+    let ev: unknown;
+    try { ev = JSON.parse(line); } catch { continue; }
+    const st = (ev as { step_update?: { step_index?: unknown; usage?: unknown } } | null)?.step_update;
+    if (st && typeof st.step_index === "number" && st.usage && typeof st.usage === "object") bySteps.set(st.step_index, st.usage as never);
+  }
+  if (!bySteps.size) return undefined;
+  const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : NaN);
+  let input = 0, cached = 0, output = 0, reasoning = 0;
+  for (const u of bySteps.values()) { input += n(u.input_tokens); cached += n(u.cache_read_tokens); output += n(u.output_tokens); reasoning += n(u.thinking_tokens); }
+  // as in antigravityResult: cache reads are outside input_tokens
+  const usage = { input: input + cached, cached, cacheWrite: 0, output, reasoning };
+  return validUsage(usage) ? usage : undefined;
+}
+
+/** The tools an Antigravity run's stream shows done that govern's gate never allowed, as "name ×n", or [] when every one was.
+ *  agy lets a call through when its PreToolUse hook fails to run (probed with agy 1.5.28: a hook that exits 1, or one whose
+ *  command does not exist, and read_file and search_web went ahead), so the gate's own log of its allows is compared with the
+ *  stream: each step in state DONE that names a tool, or is of type tool or subagent (once per step_index), must be matched by
+ *  an allow of that tool. Steps a
+ *  subagent takes are gated too but not in the parent's stream, so the log may hold more allows than the stream shows. */
+export function antigravityUngated(stream: string, gateLog: string): string[] {
+  const done = new Map<number, string>();
+  for (const line of stream.split("\n")) {
+    if (!line.includes('"step_update"')) continue;
+    let ev: unknown;
+    try { ev = JSON.parse(line); } catch { continue; }
+    const st = (ev as { step_update?: { step_index?: unknown; step_type?: unknown; state?: unknown; tool_name?: unknown } } | null)?.step_update;
+    if (!st || typeof st.step_index !== "number" || st.state !== "DONE") continue;
+    // any finished step that names a tool, whatever its type (agy has browser, image and other tool families); model,
+    // user-input and system steps name none
+    const named = typeof st.tool_name === "string" && st.tool_name !== "";
+    if (named || st.step_type === "tool" || st.step_type === "subagent") done.set(st.step_index, named ? st.tool_name as string : "(unnamed tool)");
+  }
+  const allowed = new Map<string, number>();
+  for (const line of gateLog.split("\n")) {
+    let d: { name?: unknown; decision?: unknown };
+    try { d = JSON.parse(line); } catch { continue; }
+    if (d?.decision === "allow" && typeof d.name === "string") allowed.set(d.name, (allowed.get(d.name) ?? 0) + 1);
+  }
+  const ran = new Map<string, number>();
+  for (const name of done.values()) ran.set(name, (ran.get(name) ?? 0) + 1);
+  return [...ran].filter(([name, n]) => n > (allowed.get(name) ?? 0)).map(([name, n]) => `${name} ×${n - (allowed.get(name) ?? 0)}`);
+}
+
+/** What message m's run had spent when it ended without reporting it, from what its engine left behind: the grok or antigravity stream file,
  *  the transcript of its Claude session, or the Codex session file that names it (only for codex, or an engine not known: a
  *  later prompt of the thread names the task too). Undefined when none has a count. */
 function spentSoFar(m: Message, since: number, engine: string | undefined): Usage | undefined {
   const stream = streamFile(m);
   const size = existsSync(stream) ? statSync(stream).size : 0;
-  const fromStream = size && size <= STREAM_LIMIT ? grokStreamSpent(readFileSync(stream, "utf8")) : undefined;
+  const fromStream = size && size <= STREAM_LIMIT ? (engine === "antigravity" ? antigravityStreamSpent : grokStreamSpent)(readFileSync(stream, "utf8")) : undefined;
   if (fromStream) return fromStream;
   const session = runSession(m);
   const fromTranscript = session ? claudeSpentSoFar(session) : undefined;
@@ -836,6 +887,8 @@ export function runSealed(reg: Registry, prof: Profile, cwd: string, p: string, 
     return res.error ? { ...res, error: `claude: ${res.error}` } : res;
   }
   if (prof.engine === "grok") return runGrok(reg, prof, cwd, p, timeoutSec, o);
+  if (prof.engine === "antigravity") return runAntigravity(reg, prof, cwd, p, timeoutSec, o);
+  if (prof.engine !== "codex") fail(`profile ${prof.name}: no sealed runner for engine ${String(prof.engine)}`);
   const spec = codexSpec(reg, prof);
   const model = o.model ?? prof.model;
   const args = execArgs({ cwd, lastMessage: o.lastMessage, effort: o.effort ?? process.env.GOVERN_QUEUE_CODEX_EFFORT ?? "medium", sandbox: spec.sandbox, config: spec.config, addDirs: spec.addDirs, ...(o.schema ? { schema: o.schema } : {}), ...(model ? { model } : {}) });
@@ -872,15 +925,18 @@ const grokMaxTurns = (): string => {
   return String(Number.isInteger(n) && n > 0 ? n : 25);
 };
 
-/** The only limit on a grok run, for a message that is running or has a recorded run: `bound: N turns · T s` (grok has no dollar cap).
- *  Undefined for any other message. N is the --max-turns the run gets, T the dispatch timeout. */
-export function grokBound(m: Message): string | undefined {
+/** The only limits on a run with no dollar cap, for a message that is running or has a recorded run: grok's `bound: N turns · T s`,
+ *  antigravity's `bound: T s (no turn cap)`. Undefined for any other message. N is the --max-turns the run gets, T its timeout. */
+export function runBound(m: Message): string | undefined {
   if (!m.claim && !m.result) return undefined;
+  let engine: string | undefined;
   try {
     const reg = registry(), name = m.result?.profile ?? m.profile ?? defaultProfile(m, reg);
-    if (!name || reg.profiles.get(name)?.engine !== "grok") return undefined;
+    engine = name ? reg.profiles.get(name)?.engine : undefined;
   } catch { return undefined; }
-  return `bound: ${grokMaxTurns()} turns · ${dispatchTimeout()} s`;
+  if (engine === "grok") return `bound: ${grokMaxTurns()} turns · ${dispatchTimeout()} s`;
+  if (engine === "antigravity") return `bound: ${dispatchTimeout()} s (no turn cap)`;
+  return undefined;
 }
 
 /** One sealed `grok --prompt-file` run with private homes.
@@ -963,6 +1019,119 @@ export function grokResult(stdout: string | undefined, status: number | null, st
   else if (status !== 0) out.error = `exit ${status}: ${clip(stderr ?? "", 300)}`;
   else if (error) out.error = `process error ${code ?? error.name}`;
   else if (typeof o.result !== "string") out.error = "result must be a string";
+  return out;
+}
+
+// ---------------------------------------------------------------- antigravity (agy)
+
+/** The files of a repository's customization folder that make agy run commands of the repository's own (hooks, MCP servers, plugins,
+ *  automations). Probed with agy 1.5.28: a `.agents/hooks.json` in the task's folder ran its SessionStart and PreToolUse commands inside a
+ *  sealed run, private HOME and all. govern refuses such a run rather than let a repository's files start processes. */
+export const ANTIGRAVITY_RUNS = ["hooks.json", "mcp_config.json", "mcp.json", "plugins.json", "plugins", "sidecars.json"];
+/** Why an antigravity run may not start in `cwd` (or undefined): a customization folder (.agents, .agent, _agents, _agent) in `cwd` or
+ *  any folder above it holds a file that would make agy run the repository's commands. Every ancestor up to / is looked at, since agy
+ *  walks up to the repository root and a folder outside a repository has none to stop at. */
+export function antigravityRefusal(cwd: string): string | undefined {
+  let d = resolve(cwd);
+  for (;;) {
+    for (const c of ANTIGRAVITY_PROTECTED.filter((x) => x !== ".gemini")) for (const f of ANTIGRAVITY_RUNS) {
+      const hit = join(d, c, f);
+      if (existsSync(hit)) return `${hit} would make agy run commands of the repository's own inside the sealed run (hooks, MCP servers or plugins); send this task to another engine, or remove the file`;
+    }
+    const up = dirname(d);
+    if (up === d) return undefined;
+    d = up;
+  }
+}
+
+/** The environment half of an antigravity seal: HOME is the run's private folder, so the user's ~/.gemini (settings, permission
+ *  grants, hooks, MCP servers, plugins, skills, GEMINI.md) is not found; the login is read from the OS keyring, not HOME (probed: agy
+ *  1.5.28 signs in with an empty HOME and no D-Bus variables, through /run/user/UID/bus). The markers of an agy, grok or Claude shell are dropped. */
+export function antigravityEnv(privateHome: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...childEnv(), HOME: privateHome };
+  for (const k of Object.keys(env)) if (k.startsWith("ANTIGRAVITY_") || k === "GROK_AGENT" || k === "GROK_SESSION_ID") delete env[k];
+  return env;
+}
+
+const shq = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`;
+
+/** One sealed agy run. Its private HOME holds only govern's hooks.json, whose PreToolUse hook is lib/antigravity-gate.ts with this run's
+ *  gate config (the profile's read and write tools, the task's folder, the protected folders); `--settings` adds agy's own deny rules
+ *  (antigravitySpec), which win over any allow. The prompt goes on stdin as one stream-json user message (a command-line prompt is
+ *  capped at 128 KiB on Linux). Refused before it starts when the repository carries hooks, MCP servers or plugins for agy.
+ * ARCHITECTURAL REQUIREMENT: LLMs will always produce some form of error.
+ * Absence of output verification is a design defect, not a runtime bug.
+ * All LLM output must be treated as untrusted and validated explicitly.
+ */
+function runAntigravity(reg: Registry, prof: Profile, cwd: string, p: string, timeoutSec: number, o: SealedOpts): RunOut {
+  const refused = antigravityRefusal(cwd);
+  if (refused) return { error: `antigravity: refused: ${refused}` };
+  const base = mkdtempSync(join(tmpdir(), "govern-agy-"));
+  try {
+    const home = join(base, "home"), config = join(home, ".gemini", "config");
+    mkdirSync(config, { recursive: true, mode: 0o700 });
+    const spec = antigravitySpec(reg, prof), gateFile = join(base, "gate.json"), settings = join(base, "settings.json");
+    const gateLog = join(base, "gate.log");
+    writeFileSync(gateFile, JSON.stringify({ read: spec.read, write: spec.write, root: realpathSync(cwd), protect: [...ANTIGRAVITY_PROTECTED], log: gateLog }));
+    const gate = [process.execPath, "--disable-warning=ExperimentalWarning", join(HERE, "antigravity-gate.ts"), gateFile].map(shq).join(" ");
+    writeFileSync(join(config, "hooks.json"), JSON.stringify({ "govern-gate": { PreToolUse: [{ hooks: [{ type: "command", command: gate, timeout: 10 }] }] } }));
+    writeFileSync(settings, JSON.stringify({ permissions: { deny: spec.deny } }));
+    const model = o.model || prof.model || process.env.GOVERN_QUEUE_ANTIGRAVITY_MODEL;
+    const args = ["--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands", "--settings", settings,
+      "--print-timeout", `${timeoutSec}s`, ...(model ? ["--model", model] : []), ...(o.schema ? ["--json-schema", o.schema] : [])];
+    const bin = process.env.GOVERN_ANTIGRAVITY_BIN ?? "agy";
+    const input = JSON.stringify({ event: "user", message: { role: "user", content: p } }) + "\n";
+    const out = o.stream ? openSync(o.stream, "w") : undefined;
+    let r;
+    // agy stops itself at --print-timeout and reports it; the spawn timeout is the backstop.
+    try { r = spawnSync(bin, args, { cwd, input, encoding: "utf8", killSignal: MODEL_TIMEOUT_SIGNAL, timeout: (timeoutSec + 30) * 1000, maxBuffer: 64 << 20, env: antigravityEnv(home), ...(out !== undefined ? { stdio: ["pipe", out, "pipe"] as const } : {}) }); }
+    finally { if (out !== undefined) closeSync(out); }
+    if (o.stream && statSync(o.stream).size > STREAM_LIMIT) return { error: "antigravity: stream exceeds 64 MiB limit", spendUnknown: true, command: [bin, ...args] };
+    const stdout = o.stream ? readFileSync(o.stream, "utf8") : r.stdout;
+    const res = { ...antigravityResult(stdout, r.status, r.stderr, r.error, timeoutSec), command: [bin, ...args] };
+    const ungated = antigravityUngated(stdout ?? "", existsSync(gateLog) ? readFileSync(gateLog, "utf8") : "");
+    // The work may already be done, so the run fails whatever it replied; its spend stands as measured.
+    if (ungated.length) return { ...res, error: `antigravity: tools ran that govern's gate never allowed (${ungated.join(", ")}): the gate did not run or was not asked, and agy lets a call through when its hook fails; check the task's folder by hand` };
+    return res.error ? { ...res, error: `antigravity: ${res.error}` } : res;
+  } finally { rmSync(base, { recursive: true, force: true }); }
+}
+
+/**
+ * ⚠ ARCHITECTURAL CONTRACT (LLM output verification) — LLM OUTPUT IS UNVERIFIED BY DEFAULT
+ *
+ * ARCHITECTURAL REQUIREMENT: LLMs will always produce some form of error.
+ * Absence of output verification is a design defect, not a runtime bug.
+ * All LLM output must be treated as untrusted and validated explicitly.
+ * Here: every NDJSON line must parse as an agy event, and the result must report status SUCCESS. Only its structured_output (the
+ * reply schema was enforced) or else its response string is transport text; parseReply and the reply check validate it. A result
+ * other than SUCCESS (agy's own print timeout reports ERROR with all-zero usage although tokens were spent) settles as reserved.
+ */
+export function antigravityResult(stdout: string | undefined, status: number | null, stderr: string | undefined, error: Error | undefined, timeoutSec: number): RunOut {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  if (code === "ETIMEDOUT") return { error: `timed out after ${timeoutSec}s`, spendUnknown: true };
+  // agy never started: nothing was spent
+  if (code === "ENOENT" || code === "EACCES") return { error: error!.message.trim() ? error!.message : code };
+  if (Buffer.byteLength(stdout ?? "", "utf8") > STREAM_LIMIT) return { error: "stream exceeds 64 MiB limit", spendUnknown: true };
+  let res: ReturnType<typeof antigravityEvent>["result"];
+  for (const [i, line] of (stdout ?? "").split("\n").entries()) {
+    if (!line.trim()) continue;
+    try { const ev = antigravityEvent(JSON.parse(line)); if (ev.result) res = ev.result; }
+    catch (e) { return { error: `invalid JSON on line ${i + 1}: ${e instanceof ShapeError ? e.path + ": " + e.message : (e as Error).message}`, spendUnknown: true }; }
+  }
+  if (!res) return { error: `no result line (exit ${status}): ${clip(stderr || stdout || "", 300)}`, spendUnknown: true };
+  if (res.status !== "SUCCESS")
+    return { error: res.error?.trim() ? res.error : `status ${res.status}${res.finished_reason ? ` (${res.finished_reason})` : ""}`, spendUnknown: true, ...(res.num_turns !== undefined ? { turns: res.num_turns } : {}) };
+  // agy 1.5.28 (captured 2026-12-11): cache_read_tokens is outside input_tokens (one run: 2630 in, 7806 cache read), and
+  // total_tokens = input + output, so thinking_tokens is part of output_tokens (reasoning is informational, never priced twice).
+  const u = res.usage;
+  const usage = u ? { input: u.input_tokens + u.cache_read_tokens, cached: u.cache_read_tokens, cacheWrite: 0, output: u.output_tokens, reasoning: u.thinking_tokens } : undefined;
+  if (usage && !validUsage(usage)) return { error: "invalid antigravity usage: counters overflow", spendUnknown: true };
+  const text = res.structured_output !== undefined && res.structured_output !== null ? JSON.stringify(res.structured_output) : res.response;
+  const out: RunOut = { text, ...(res.num_turns !== undefined ? { turns: res.num_turns } : {}), ...(usage ? { usage } : { spendUnknown: true }) };
+  // Never an empty message: an empty error string would read as success.
+  if (status !== 0) out.error = `exit ${status}: ${clip(stderr ?? "", 300) || "no output on stderr"}`;
+  else if (error) out.error = error.message.trim() ? error.message : `process error ${code ?? error.name}`;
+  else if (typeof text !== "string") out.error = "result has neither structured_output nor a response string";
   return out;
 }
 

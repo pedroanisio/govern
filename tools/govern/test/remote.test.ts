@@ -180,7 +180,7 @@ test("desk and lane views carry the lanes, their gates and today's telemetry", a
     assert.deepEqual(lane.gates.map((g: any) => [g.name, g.owner, g.policy, g.approved]),
       [["final", "owner", false, false], ["publish", "owner", false, false], ["legal", "counsel", false, false], ["board", "owner", true, false]]);
     assert.deepEqual(Object.keys(desk.telemetry).sort(), ["allowances", "day", "dispatcher", "inbox", "machines", "queue", "tokens"]);
-    assert.deepEqual(desk.telemetry.queue.runners.map((r: any) => r.runner), ["codex", "claude", "grok"]);
+    assert.deepEqual(desk.telemetry.queue.runners.map((r: any) => r.runner), ["codex", "claude", "grok", "antigravity"]);
     const detail = await (await fetch(`${base}/v1/lane?slug=r1`, { headers: auth(phone) })).json() as any;
     assert.deepEqual(detail.stages, ["draft", "ship"]);
     assert.deepEqual(detail.ledger.map((x: any) => x.kind), ["cmd-set"]);

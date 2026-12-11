@@ -180,6 +180,30 @@ export function transportEvent(engine: "codex" | "claude" | "grok", raw: unknown
   return { type };
 }
 
+/** The result event of an agy stream-json run, as {@link antigravityEvent} returns it. */
+export interface AntigravityResult { status: string; response?: string; structured_output?: unknown; num_turns?: number; error?: string; finished_reason?: string;
+  usage?: { input_tokens: number; output_tokens: number; thinking_tokens: number; cache_read_tokens: number; total_tokens?: number } }
+const agyUsage = obj({ input_tokens: count, output_tokens: count, thinking_tokens: count, cache_read_tokens: count }, { total_tokens: count });
+const agyResult = openObj({ status: nonempty }, {
+  response: text, structured_output: opaque, num_turns: count, error: text, finished_reason: text, usage: opaque,
+  conversation_id: opaque, duration_seconds: opaque, json_schema: opaque,
+});
+/** One line of `agy --output-format stream-json` (agy 1.5.28, docs/ENGINES.md): events key on `event`, not `type`. Only the
+ *  result is read; init and step_update carry no field govern reads, so they are checked to be objects naming their event.
+ *  The result is open (agy adds run metadata), its read fields checked: status, response, structured_output, num_turns,
+ *  error, finished_reason and usage. Usage that fails its shape reads as absent (the run's spend is unknown), never as zero. */
+export function antigravityEvent(raw: unknown): { event: string; result?: AntigravityResult } {
+  if (Buffer.byteLength(JSON.stringify(raw) ?? "", "utf8") > STREAM_LIMIT) reject("$", "event exceeds 64 MiB limit");
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) reject("$", "event must be an object");
+  const event = nonempty((raw as Record<string, unknown>).event, "$.event");
+  if (event !== "result") return { event };
+  const r = agyResult((raw as Record<string, unknown>).result, "$.result");
+  let usage: AntigravityResult["usage"];
+  try { usage = r.usage === undefined ? undefined : agyUsage(r.usage, "$.result.usage"); } catch (e) { if (!(e instanceof ShapeError)) throw e; }
+  const { usage: _u, conversation_id: _c, duration_seconds: _d, json_schema: _j, ...rest } = r;
+  return { event, result: { ...rest, ...(usage ? { usage } : {}) } as AntigravityResult };
+}
+
 /** Closed govern-conversation-v1 events; unknown types are errors, unlike provider metadata events. */
 export function commandEvent(raw: unknown) {
   const type = eventType(raw);

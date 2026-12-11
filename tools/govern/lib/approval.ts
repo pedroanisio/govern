@@ -3,9 +3,9 @@ import { obj, str, literal, reject } from "./shape.ts";
 // message the person typed in that session's transcript; from a plain terminal the OS user approves for themselves; a Codex
 // shell cannot be verified and is refused. This raises the bar from "any string" to "words in the person's own turn".
 // It is NOT tamper-proof: an agent that can write the transcript file (or the registry) can forge a message.
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, readlinkSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fail, procSource, psProcesses } from "./util.ts";
 import { callingSession, chainOf, pidChain } from "./sessions.ts";
 
@@ -32,6 +32,11 @@ export const CODEX_MARKERS = ["CODEX_THREAD_ID", "CODEX_SESSION_ID", "CODEX_SAND
 /** Variables a Grok Build shell sets: GROK_AGENT and GROK_SESSION_ID, observed in a live grok 1.0.52 shell (`env` run through its shell tool,
  *  2026-10-14, probe repeated 2026-10-14 with a private GROK_HOME: grok itself sets GROK_AGENT, so it stays a marker). */
 export const GROK_MARKERS = ["GROK_AGENT", "GROK_SESSION_ID"];
+
+/** Variables an Antigravity (agy) shell sets, observed in a live agy 1.5.28 shell (`env` run through its run_command tool,
+ *  2026-12-11). A shell that removed them is still known by its parents: an agy process among them, by name, executable or
+ *  command line (a live chain held agy itself, named "agy"; an earlier probe saw a PID namespace whose PID 1 was agy named "exe"). */
+export const ANTIGRAVITY_MARKERS = ["ANTIGRAVITY_AGENT", "ANTIGRAVITY_CONVERSATION_ID", "ANTIGRAVITY_TRAJECTORY_ID"];
 
 /** Variables Claude Code sets in its shells (seen in a live session, 2026-10-14). Any one of them means "inside a session". */
 export const CLAUDE_MARKERS = ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT"];
@@ -105,7 +110,8 @@ function readLines(file: string): unknown[] {
 
 /** What can be read of a process up the caller's chain: its name (comm), its environment (NUL-separated, /proc only) and its
  *  command line (ps only). Each is undefined where the system does not show it. */
-export interface ProcReader { comm(pid: number): string | undefined; environ(pid: number): string | undefined; command(pid: number): string | undefined }
+export interface ProcReader { comm(pid: number): string | undefined; environ(pid: number): string | undefined; command(pid: number): string | undefined;
+  /** The executable's path (/proc/PID/exe), where it can be read. */ exe?(pid: number): string | undefined }
 /** The caller's process chain and a reader for it. `readable` is false when no parent of the caller could be read (ps missing
  *  or refused, as inside the Codex sandbox on macOS): then nothing tells a person's terminal from an agent's shell. */
 export interface Ancestry { chain: number[]; read: ProcReader; readable: boolean }
@@ -113,7 +119,8 @@ export interface Ancestry { chain: number[]; read: ProcReader; readable: boolean
 function procText(pid: number, file: "comm" | "environ"): string | undefined {
   try { return readFileSync(`/proc/${pid}/${file}`, "utf8"); } catch { return undefined; }
 }
-const procReader: ProcReader = { comm: (pid) => procText(pid, "comm"), environ: (pid) => procText(pid, "environ"), command: () => undefined };
+const procExe = (pid: number): string | undefined => { try { return readlinkSync(`/proc/${pid}/exe`); } catch { return undefined; } };
+const procReader: ProcReader = { comm: (pid) => procText(pid, "comm"), environ: (pid) => procText(pid, "environ"), command: () => undefined, exe: procExe };
 /** The caller's ancestry from /proc where it exists, else from one ps listing. ps shows no other process's environment, so on
  *  macOS a parent is known by its name and command line only. */
 export function ancestry(): Ancestry {
@@ -142,6 +149,17 @@ const named = (re: RegExp, markers: readonly string[]) => (name: string, env: st
   const m = env.find((k) => markers.includes(k));
   return re.test(name) ? `is ${name}` : m ? `has ${m} in its environment` : undefined;
 };
+/** An agy process among the ancestors: one named agy, one whose executable (or, from ps, whose command) is agy, or one whose environ
+ *  carries an Antigravity marker. */
+export const antigravityAncestor = (a: Ancestry = ancestry()) => {
+  for (const pid of a.chain) {
+    const name = a.read.comm(pid)?.trim() ?? "", exe = a.read.exe?.(pid) ?? "", cmd = (a.read.command(pid) ?? "").trim().split(/\s+/)[0] ?? "";
+    const marker = markersOf(a.read, pid).find((k) => ANTIGRAVITY_MARKERS.includes(k));
+    const why = name === "agy" ? "is agy" : basename(exe) === "agy" ? `runs ${exe}` : basename(cmd) === "agy" ? `runs ${cmd}` : marker ? `has ${marker} in its environment` : undefined;
+    if (why) return `a parent process (pid ${pid}) ${why}`;
+  }
+  return undefined;
+};
 /** A grok process among the ancestors: a process named grok, or one whose environ carries a Grok marker. */
 export const grokAncestor = (a: Ancestry = ancestry()) => ancestor(a, named(/^grok$/, GROK_MARKERS));
 /** A conversation model runtime among the ancestors: GOVERN_CONVERSATION_RUN in a parent's environment, or the runtime's host
@@ -160,6 +178,9 @@ export function origin(o: { env?: NodeJS.ProcessEnv; dir?: string; chain?: () =>
     fail(`an approval from a conversation model runtime cannot be verified (${runtime}): the human must approve from their own terminal or a verified Claude session`, 1);
   const grok = GROK_MARKERS.find((k) => env[k]) ? `${GROK_MARKERS.find((k) => env[k])} is set` : grokAncestor(a);
   if (grok) fail(`an approval from a Grok session cannot be verified (${grok}, and govern does not read grok's session store as a record of the person's words): ` +
+    "ask the person to approve from their own terminal or a Claude session", 1);
+  const agy = ANTIGRAVITY_MARKERS.find((k) => env[k]) ? `${ANTIGRAVITY_MARKERS.find((k) => env[k])} is set` : antigravityAncestor(a);
+  if (agy) fail(`an approval from an Antigravity session cannot be verified (${agy}, and govern does not read agy's conversation store as a record of the person's words): ` +
     "ask the person to approve from their own terminal or a Claude session", 1);
   const codex = CODEX_MARKERS.find((k) => env[k]);
   if (codex) fail(`an approval from a Codex session cannot be verified (${codex} is set, and Codex has no transcript format govern can rely on): ` +

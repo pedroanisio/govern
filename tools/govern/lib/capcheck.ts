@@ -121,14 +121,16 @@ function probeAbsent(reg: Registry, prof: Profile, c: Capability, dir: string, m
 }
 
 /** Run the self-test of `profile` and record it under `<queue>/checks/`. The probe model is GOVERN_CAPS_CHECK_MODEL, else haiku (claude);
- *  for grok GOVERN_GROK_CHECK_MODEL, else the profile's model, else grok's own default (Claude's model names mean nothing to grok). */
+ *  for grok GOVERN_GROK_CHECK_MODEL and for antigravity GOVERN_ANTIGRAVITY_CHECK_MODEL, else the profile's model, else the engine's own
+ *  default (Claude's model names mean nothing to grok or agy). */
 export function checkProfile(queueDir: string, reg: Registry, profile: string, timeoutSec = 300): CheckRecord {
   const prof = getProfile(profile, reg);
-  const model = prof.engine === "claude" ? process.env.GOVERN_CAPS_CHECK_MODEL ?? "haiku" : prof.engine === "grok" ? process.env.GOVERN_GROK_CHECK_MODEL ?? prof.model ?? "default" : prof.model ?? "default";
+  const model = prof.engine === "claude" ? process.env.GOVERN_CAPS_CHECK_MODEL ?? "haiku" : prof.engine === "grok" ? process.env.GOVERN_GROK_CHECK_MODEL ?? prof.model ?? "default"
+    : prof.engine === "antigravity" ? process.env.GOVERN_ANTIGRAVITY_CHECK_MODEL ?? prof.model ?? "default" : prof.model ?? "default";
   const root = join(queueDir, "checks", prof.name, `run-${nowIso().replace(/[-:.]/g, "")}-${randomBytes(3).toString("hex")}`);
-  const pm = prof.engine === "claude" ? model : prof.engine === "grok" ? (model === "default" ? "" : model) : prof.model ?? "";
+  const pm = prof.engine === "claude" ? model : prof.engine === "grok" || prof.engine === "antigravity" ? (model === "default" ? "" : model) : prof.model ?? "";
   const results = capsOf(reg, prof).map((c) => probeOne(reg, prof, c, join(root, c.name), pm, timeoutSec));
-  // Negative probe (claude and grok; codex has no per-tool grant to deny): one capability the profile lacks, whose tools no held
+  // Negative probe (claude, grok and antigravity; codex has no per-tool grant to deny): one capability the profile lacks, whose tools no held
   // capability grants (caps.ts negativeCandidate), asked for, must be refused. When none exists the record says so; it is never a leak.
   const absent = negativeCandidate(reg, prof);
   if (absent) results.push(probeAbsent(reg, prof, absent, join(root, `not-${absent.name}`), pm, timeoutSec));

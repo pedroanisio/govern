@@ -152,7 +152,7 @@ export function desk(extensionLines: readonly string[] = []): { text: string; fa
   const perRunner = data.queue.runners.map((r) => `${r.name}: ${r.waiting} waiting, running ${r.running}/${r.limit}`);
   data.queue.failed = count("failed"); data.queue.dispatcher = dispatcherInfo() ?? null; data.queue.repliesToday = repliesTodayCounts(day);
   L.push("", `QUEUE  ${perRunner.join(" · ")} · failed: ${data.queue.failed} (govern task triage) · ${dispatcherState()} · ${repliesToday(day)}`);
-  for (const { m, holder } of claims) if (holder === "live" && queue.grokBound(m)) L.push(`  ${m.id}: running · ${queue.grokBound(m)}`);
+  for (const { m, holder } of claims) if (holder === "live" && queue.runBound(m)) L.push(`  ${m.id}: running · ${queue.runBound(m)}`);
   data.queue.stuckClaims = claims.filter((x) => x.holder !== "live").map(({ m, holder }) => ({ id: m.id, holder, by: holder === "dead" ? m.claim!.by : null }));
   data.queue.unverifiedReplies = bad;
   for (const { m, holder } of claims) if (holder !== "live")

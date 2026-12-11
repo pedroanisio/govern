@@ -550,7 +550,7 @@ test("work and done: grok is a third engine, detected from its shell markers, op
   assert.deepEqual(argv.slice(1, 3), ["--session-id", opened.session]);
   assert.match(argv[3] ?? "", /govern brief /);
   assert.equal(ledger(e, slug).pop().kind, "done");
-  assert.match(govern(e, ["work", slug, "script", "--engine", "gemini"]).err, /--engine must be claude, codex or grok/);
+  assert.match(govern(e, ["work", slug, "script", "--engine", "gemini"]).err, /--engine must be claude, codex, grok or antigravity/);
 });
 
 test("work --open: the first prompt names the lane's process, not always video", () => {

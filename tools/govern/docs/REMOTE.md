@@ -68,7 +68,7 @@ emulator reaches the host's loopback server as `http://10.0.2.2:5002`; both stay
 ## Identity: pairing a device
 
 A device is paired once, either by requesting confirmation from the host or with a one-time code the owner creates.
-`govern remote pair`, `requests`, `confirm`, `refuse` and `link` refuse agent sessions (Claude Code, Codex or Grok,
+`govern remote pair`, `requests`, `confirm`, `refuse` and `link` refuse agent sessions (Claude Code, Codex, Grok or Antigravity,
 detected as `govern approve` detects them), because a paired device approves gates.
 
 For phone-initiated pairing, `govern remote link --url URL [--tls-cert F] [--lane S]` prints a QR and a

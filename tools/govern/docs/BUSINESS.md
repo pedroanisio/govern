@@ -185,7 +185,7 @@ A draft is `<processes>/<name>.draft.json`. It is parsed like any process, so wh
 process: `govern process list` does not show it and `govern new --process` refuses it. `--rm` drops one.
 
 `govern process adopt` makes it the process `<name>`. The quote is checked as an approval's is: at a terminal it is the OS
-user's, in a Claude session it must be in a message the person typed, and a Codex or Grok session or a conversation's
+user's, in a Claude session it must be in a message the person typed, and a Codex, Grok or Antigravity session or a conversation's
 model (the Squad Lead) is refused. So an agent may draft a process and cannot adopt one. Each adoption is a line of
 `<state>/process-adoptions.jsonl`: when, the process, the SHA-256 of the adopted text, the words and their source.
 

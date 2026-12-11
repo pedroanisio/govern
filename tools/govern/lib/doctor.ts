@@ -4,8 +4,8 @@
 // Each finding says who can fix a failure: the agent (a command it can run) or the operator (a login, a secret, a sudo step).
 // `govern onboard` drives a lane through these groups; a model fixes, this module alone decides what passes.
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { homedir, userInfo } from "node:os";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { homedir, tmpdir, userInfo } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { arr, bool, check, literal, name, obj, parseFile, posInt, reject, str, type Shape } from "./shape.ts";
@@ -13,7 +13,7 @@ import { clip, fail, GovernError, usage } from "./util.ts";
 import { config, findRepo, inRepo, FOLDER_OVERRIDES, CONFIG_FILE } from "./workspace.ts";
 import { processes } from "./process.ts";
 import { registry, checkProblem, extraDir, readCheck, checkState, profileHash } from "./caps.ts";
-import { QUEUE } from "./queue.ts";
+import { QUEUE, antigravityEnv } from "./queue.ts";
 import { classify, unitProperties } from "./services.ts";
 import { enabledNames, loadExtension } from "./ext.ts";
 
@@ -37,7 +37,7 @@ export type Action =
 /** `fix` says in words what to do; `command`, when there is one, is the exact shell command to run (what the page copies). */
 export interface Finding { id: string; group: Group; status: Status; actor: Actor; evidence: string; fix?: string; command?: string; action?: Action }
 
-export type Engine = "claude" | "codex" | "grok";
+export type Engine = "claude" | "codex" | "grok" | "antigravity";
 export interface BoxCheck { name: string; argv: [string, ...string[]]; timeoutSec?: number; actor?: Actor }
 export interface BoxWorkspace { path: string; name?: string; units?: string[]; slack?: boolean; images?: string[]; checks?: BoxCheck[] }
 export interface Box {
@@ -56,7 +56,7 @@ export const defaultBoxFile = (): string => join(homedir(), ".config", "govern",
 const DEFAULT_ENGINES: Engine[] = ["claude", "codex"];
 /** Engines checked as well when the manifest names none, but never required: a missing one is a skip, not a failure (as
  *  `--to auto` takes grok only where its binary resolves, lib/tune.ts). A manifest that names its engines checks just those. */
-const OPTIONAL_ENGINES: Engine[] = ["grok"];
+const OPTIONAL_ENGINES: Engine[] = ["grok", "antigravity"];
 const CHECK_TIMEOUT_SEC = 120, PROBE_MS = 15_000, STABLE_MS = 60_000;
 
 const semver1: Shape<string> = (v, p) => { const s = str(v, p); if (!/^1\.\d+\.\d+$/.test(s)) reject(p, `must be a 1.x.y version (this govern reads box manifest ${BOX_SCHEMA})`); return s; };
@@ -65,7 +65,7 @@ const version: Shape<string> = (v, p) => { const s = str(v, p); if (!/^\d+\.\d+\
 const actor = literal<Actor>("agent", "operator");
 const BOX = obj({ schema: semver1 }, {
   govern: obj({ version }),
-  engines: arr(literal<Engine>("claude", "codex", "grok")),
+  engines: arr(literal<Engine>("claude", "codex", "grok", "antigravity")),
   supervisor: literal("systemd-user", "none"),
   workspaces: arr(obj({ path: name }, {
     name, units: arr(unit), slack: bool, images: arr(name),
@@ -106,8 +106,8 @@ export const remedy = (o: Remedy): Pick<Finding, "fix" | "command" | "action"> =
 
 /** A program's run: its exit code (null when it did not start or was stopped), its output, and why it did not run. */
 interface Ran { code: number | null; out: string; err: string; error?: string }
-function runProgram(cmd: string, args: string[], o: { cwd?: string; timeoutMs?: number } = {}): Ran {
-  const r = spawnSync(cmd, args, { cwd: o.cwd, encoding: "utf8", timeout: o.timeoutMs ?? PROBE_MS, maxBuffer: 8 << 20 });
+function runProgram(cmd: string, args: string[], o: { cwd?: string; timeoutMs?: number; env?: NodeJS.ProcessEnv } = {}): Ran {
+  const r = spawnSync(cmd, args, { cwd: o.cwd, encoding: "utf8", timeout: o.timeoutMs ?? PROBE_MS, maxBuffer: 8 << 20, ...(o.env ? { env: o.env } : {}) });
   const code = (r.error as NodeJS.ErrnoException | undefined)?.code;
   const error = code === "ENOENT" ? "not found" : code === "ETIMEDOUT" || r.signal === "SIGTERM" ? `timed out after ${Math.round((o.timeoutMs ?? PROBE_MS) / 1000)} s`
     : r.error ? `could not run (${code ?? r.error.name})` : undefined;
@@ -157,8 +157,10 @@ const INSTALL: Record<Engine, Remedy> = {
   claude: { fix: "Install Claude Code (jumpserver: playbooks/ai-cli.yml does it on fleet hosts).", command: "npm install -g @anthropic-ai/claude-code" },
   codex: { fix: "Install the Codex CLI (jumpserver: playbooks/ai-cli.yml does it on fleet hosts).", command: "npm install -g @openai/codex" },
   grok: { fix: "Install the grok CLI and put it on PATH, or set GOVERN_GROK_BIN." },
+  antigravity: { fix: "Install the Antigravity CLI (agy) and put it on PATH, or set GOVERN_ANTIGRAVITY_BIN." },
 };
-const binOf = (e: Engine): string => ({ claude: process.env.GOVERN_CLAUDE_BIN, codex: process.env.GOVERN_CODEX_BIN, grok: process.env.GOVERN_GROK_BIN })[e] ?? e;
+const binOf = (e: Engine): string => ({ claude: process.env.GOVERN_CLAUDE_BIN, codex: process.env.GOVERN_CODEX_BIN, grok: process.env.GOVERN_GROK_BIN, antigravity: process.env.GOVERN_ANTIGRAVITY_BIN })[e]
+  ?? (e === "antigravity" ? "agy" : e);
 
 /** claude auth status prints a JSON object with a boolean loggedIn; anything else is not evidence of a login. */
 function claudeLogin(r: Ran): { ok: boolean; evidence: string } {
@@ -185,6 +187,22 @@ function engineGroup(box: Box): Finding[] {
     const id = `engines:${e}:login`;
     if (!installed) { out.push(finding("engines", id, "skip", `${e} is not installed`)); continue; }
     if (e === "grok") { out.push(finding("engines", id, "skip", "grok has no login probe; caps --check of a grok profile proves it")); continue; }
+    if (e === "antigravity") {
+      // agy login --status exits 0 when signed in, 1 otherwise; its line names the account, which the finding leaves out. It is
+      // asked as a sealed run asks (lib/queue.ts runAntigravity): with an empty private HOME, where the login is found only through
+      // the desktop keyring (agy 1.5.28). A login only the user's own HOME can see is reported apart: the dispatcher's runs fail.
+      const home = mkdtempSync(join(tmpdir(), "govern-doctor-agy-"));
+      let l: Ran;
+      try { l = runProgram(bin, ["login", "--status"], { env: antigravityEnv(home) }); } finally { rmSync(home, { recursive: true, force: true }); }
+      const ok = !l.error && l.code === 0, how = /\(([^()]{1,40})\)\s*\.?\s*$/.exec(firstLine(l.out))?.[1];
+      const own = ok || l.error ? undefined : runProgram(bin, ["login", "--status"]);
+      const fix = { actor: "operator" as const, fix: `Sign agy in as ${userInfo().username}. On a box without a browser it falls back to a code to paste.`, command: "agy login --no-browser" };
+      if (own && !own.error && own.code === 0)
+        out.push(finding("engines", id, "fail", "signed in, but not where a sealed run looks: with a private HOME agy finds no login (it reads it from the desktop keyring; is the session bus running?)",
+          { actor: "operator", fix: `Run doctor in ${userInfo().username}'s desktop session, or sign agy in where its keyring is reachable without HOME.` }));
+      else out.push(finding("engines", id, ok ? "ok" : "fail", ok ? `signed in${how ? ` (${how})` : ""}` : `not signed in: ${l.error ?? `login --status exited ${l.code}`}`, fix));
+      continue;
+    }
     if (e === "claude") {
       const l = claudeLogin(runProgram(bin, ["auth", "status"]));
       out.push(finding("engines", id, l.ok ? "ok" : "fail", l.evidence, { actor: "operator", fix: `Sign Claude Code in as ${userInfo().username}: run this, or start claude and type /login.`, command: "claude auth login" }));
