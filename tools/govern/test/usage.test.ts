@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { rmSync } from "node:fs";
 import { makeEnv, govern, jsonl, write, present } from "./helpers.ts";
 import { claudeCalls, grokCalls, currentCtx, totals, behaviour, behaviourText, isPoll, BIG_READ_CHARS, cost } from "../lib/usage.ts";
+import { claudeResult } from "../lib/queue.ts";
 
 const u = { input_tokens: 10, cache_read_input_tokens: 1000, cache_creation_input_tokens: 0, output_tokens: 20 };
 const asst = (t: string, id: string, content: unknown) => ({ type: "assistant", timestamp: t, message: { id, model: "claude-opus-5-5", content, usage: u } });
@@ -308,4 +309,29 @@ test("a workspace price table is merged over the bundled one, and the longest mo
     process.env.GOVERN_PRICES = write(join(e.root, "bad-prices.json"), JSON.stringify({ models: { x: { in: -1, cw: 0, cr: 0, out: 0 } } }));
     assert.throws(() => call("x"), /bad-prices\.json: \$\.models\.x\.in: must be a non-negative number/);
   } finally { process.env = saved; }
+});
+
+test("Claude's 1-hour cache writes are kept apart and priced at cw1h (cw when a price has none); an old transcript index still loads", () => {
+  const e = makeEnv();
+  const f = write(join(e.root, "t.jsonl"), lines([
+    { type: "assistant", timestamp: "2026-12-10T10:00:00Z", message: { id: "a", model: "claude-opus-5-5", content: [], usage: { input_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 3e6, output_tokens: 0, cache_creation: { ephemeral_5m_input_tokens: 1e6, ephemeral_1h_input_tokens: 2e6 } } } },
+    { type: "assistant", timestamp: "2026-12-10T10:01:00Z", message: { id: "b", model: "claude-opus-5-5", content: [], usage: { input_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 1e6, output_tokens: 0 } } },
+  ]));
+  const [hourly, plain] = claudeCalls(f, false).calls;
+  assert.equal(hourly!.cacheWrite1h, 2e6);
+  assert.equal(plain!.cacheWrite1h, undefined);
+  const saved = { ...process.env };
+  try {
+    process.env.GOVERN_REPO = e.root;
+    process.env.GOVERN_PRICES = write(join(e.root, "p.json"), JSON.stringify({ models: { "claude-opus-5": { in: 5, cw: 6.25, cr: 0.5, out: 25, cw1h: 10 } } }));
+    assert.equal(cost(hourly!), 6.25 + 2 * 10, "1M at the 5-minute rate, 2M at the 1-hour rate");
+    assert.equal(cost(plain!), 6.25);
+    process.env.GOVERN_PRICES = write(join(e.root, "p2.json"), JSON.stringify({ models: { "claude-opus-5": { in: 5, cw: 6.25, cr: 0.5, out: 25 } } }));
+    assert.equal(cost(hourly!), 3 * 6.25, "no cw1h: every write at cw");
+  } finally { process.env = saved; }
+  // a queue run's usage keeps them too
+  const run = claudeResult(JSON.stringify({ type: "result", subtype: "success", result: "ok", num_turns: 1, total_cost_usd: 0.5,
+    usage: { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 300, cache_creation: { ephemeral_1h_input_tokens: 200, ephemeral_5m_input_tokens: 100 } } }), 0, "");
+  assert.equal(run.usage?.cacheWrite1h, 200);
+  assert.equal(run.usage?.cacheWrite, 300);
 });

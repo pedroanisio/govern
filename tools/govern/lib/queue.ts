@@ -20,7 +20,7 @@ import { repo, projectsDir, queueDir, config as workspaceConfig, expandPlacehold
 import { frozenOf, frozenMessage } from "./project.ts";
 import * as allowances from "./allowances.ts";
 import * as jobs from "./jobs.ts";
-import { cost, codexTotals } from "./usage.ts";
+import { cost, codexTotals, cacheWrite1h } from "./usage.ts";
 import { identity, live, withMutex } from "./locks.ts";
 import { prepareGrokHome, syncBackAuth } from "./grokhome.ts";
 import { prepareCodexHome, syncBackCodexAuth, codexHome } from "./codexhome.ts";
@@ -146,7 +146,7 @@ export interface Repair { engine: string; model?: string; seconds: number; usage
 /** Finite stored measurements, including zero costs, token counts and durations. */
 const number: Shape<number> = (v, p) => typeof v === "number" && Number.isFinite(v) ? v : reject(p, "must be a finite number");
 const yes: Shape<true> = (v, p) => v === true ? true : reject(p, "must be true");
-const USAGE: Shape<Usage & { costUsd?: number }> = obj({ input: number, cached: number, cacheWrite: number, output: number, reasoning: number }, { costUsd: number });
+const USAGE: Shape<Usage & { costUsd?: number }> = obj({ input: number, cached: number, cacheWrite: number, output: number, reasoning: number }, { costUsd: number, cacheWrite1h: number });
 const REPAIR: Shape<Repair> = obj({ engine: str, seconds: number }, { model: str, usage: USAGE, turns: number });
 const VERIFICATION: Shape<Verification> = obj({ state: literal("checked", "unverified", "shape only") }, {
   reason: str, ran: (v, p) => (v === false ? false as const : reject(p, `must be false, got ${JSON.stringify(v)}`)), label: str, argv: arr(str), exit: number, seconds: number, log: str, source: str,
@@ -912,8 +912,9 @@ export function claudeResult(stdout: string | undefined, status: number | null, 
   const cached = u?.cache_read_input_tokens === undefined ? 0 : u.cache_read_input_tokens;
   const cacheWrite = u?.cache_creation_input_tokens === undefined ? 0 : u.cache_creation_input_tokens;
   const counters = { input, cached, cacheWrite, output, reasoning: 0 };
+  const hour = typeof cacheWrite === "number" ? Math.min(cacheWrite1h(u), cacheWrite) : 0;
   const usage = typeof input === "number" && typeof output === "number" && Object.values(counters).every((n) => typeof n === "number" && Number.isFinite(n) && n >= 0)
-    ? { ...counters, input: input + cached + cacheWrite } : undefined;
+    ? { ...counters, input: input + cached + cacheWrite, ...(hour ? { cacheWrite1h: hour } : {}) } : undefined;
   const known = usage && validUsage(usage);
   // a run that exited nonzero is a failure even when it printed a result
   const exit = error || o.is_error || status === 0 ? undefined : `exit ${status}: ${clip(stderr ?? "", 300)}`;
@@ -962,7 +963,7 @@ export function usdOf(r: RunOut, model: string | undefined): allowances.Actual {
   if (r.spendUnknown) return {};
   const u = r.usage;
   if (u?.costUsd != null) return { usd: u.costUsd };
-  const priced = u && model ? cost({ model, input: Math.max(0, u.input - u.cached - u.cacheWrite), cacheRead: u.cached, cacheWrite: u.cacheWrite, output: u.output }) : undefined;
+  const priced = u && model ? cost({ model, input: Math.max(0, u.input - u.cached - u.cacheWrite), cacheRead: u.cached, cacheWrite: u.cacheWrite, ...(u.cacheWrite1h ? { cacheWrite1h: u.cacheWrite1h } : {}), output: u.output }) : undefined;
   if (priced !== undefined) return { usd: priced };
   return r.error && !u ? { usd: 0 } : {};
 }

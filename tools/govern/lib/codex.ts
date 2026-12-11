@@ -16,7 +16,7 @@ import { loadRules, applyRules } from "./rules.ts";
 
 const codexBin = () => process.env.GOVERN_CODEX_BIN ?? "codex";
 
-export interface Usage { input: number; cached: number; cacheWrite: number; output: number; reasoning: number }
+export interface Usage { input: number; cached: number; cacheWrite: number; output: number; reasoning: number; /** Claude: the part of cacheWrite kept for 1 hour (priced higher) */ cacheWrite1h?: number }
 export interface Events { thread?: string; usage: Usage; spendUnknown?: boolean; turns: number; message?: string; invalid?: string; errors: string[] }
 
 /** Token counters are measurements only when finite, non-negative and the cache partitions fit inside input. */
@@ -314,7 +314,7 @@ export function ask(p: Project, name: string, o: { files?: string[]; vars?: Reco
     calls++;
     const ev = parseEvents(r.stdout ?? "");
     turns += ev.turns;
-    for (const k of Object.keys(total) as (keyof Usage)[]) total[k] += ev.usage[k];
+    for (const k of ["input", "cached", "cacheWrite", "output", "reasoning"] as const) total[k] += ev.usage[k];
     writeFileSync(join(callDir, `${attempt}.events.jsonl`), r.stdout ?? "");
     errors = [];
     if (ev.invalid) errors.push(ev.invalid);

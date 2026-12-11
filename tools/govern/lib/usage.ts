@@ -28,11 +28,13 @@ const CODEX_DIR = () => process.env.GOVERN_CODEX_SESSIONS ?? join(homedir(), ".c
 const GROK_DIRS = (): string[] => process.env.GOVERN_GROK_SESSIONS ? [process.env.GOVERN_GROK_SESSIONS] : [...new Set([join(grokHome(), "sessions"), join(realGrokHome(), "sessions")])];
 export const CTX_WARN = Number(process.env.GOVERN_CTX_WARN ?? 150000);
 
-interface Price { in: number; cw: number; cr: number; out: number }
+/** USD per million tokens: input, cache write (5-minute TTL), cache read, output, and the 1-hour cache write (Claude prices it
+ *  above the 5-minute one; absent: cw). */
+interface Price { in: number; cw: number; cr: number; out: number; cw1h?: number }
 const rate: Shape<number> = (v, p) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : reject(p, "must be a non-negative number (USD per million tokens)"));
-/** A price file: {"models": {"<model prefix>": {"in", "cw", "cr", "out"}}}, any other top-level key (a note) ignored. */
+/** A price file: {"models": {"<model prefix>": {"in", "cw", "cr", "out", "cw1h"?}}}, any other top-level key (a note) ignored. */
 const priceTable = (f: string): Record<string, Price> => {
-  const table = parseFile(f, readFileSync(f, "utf8"), obj({}, { note: str, models: record(obj({ in: rate, cw: rate, cr: rate, out: rate })) }));
+  const table = parseFile(f, readFileSync(f, "utf8"), obj({}, { note: str, models: record(obj({ in: rate, cw: rate, cr: rate, out: rate }, { cw1h: rate })) }));
   return table.models ?? {};
 };
 let pricesMemo: { key: string; table: Record<string, Price> } | undefined;
@@ -46,7 +48,7 @@ export function prices(): Record<string, Price> {
   return table;
 }
 
-export interface Call { t: number; model: string; input: number; cacheRead: number; cacheWrite: number; output: number; ctx: number; sub: boolean; /** the engine's own dollar figure, when it reports one */ usd?: number; /** when the call began, if the engine records it (grok turns); absent: only its end is known */ t0?: number }
+export interface Call { t: number; model: string; input: number; cacheRead: number; cacheWrite: number; /** the part of cacheWrite kept for 1 hour (Claude), priced at cw1h */ cacheWrite1h?: number; output: number; ctx: number; sub: boolean; /** the engine's own dollar figure, when it reports one */ usd?: number; /** when the call began, if the engine records it (grok turns); absent: only its end is known */ t0?: number }
 /** One tool_use block: `sig` is its name plus canonical input, `bigRead` a Read with no offset/limit whose result is over BIG_READ_CHARS. */
 export interface Tool { t: number; id: string; name: string; sig: string; poll: boolean; agent: boolean; bigRead: boolean }
 export interface Segment { /** some grok turns in `calls` have no start time and were placed by their end only */ coarse?: boolean; slug: string; stage: string; engine: string; session?: string; start: number; end: number; calls: Call[]; ownerTurns: number; tools: Tool[] }
@@ -194,6 +196,8 @@ export function claudeCalls(file: string, sub: boolean): Data {
       t, model: o.message.model ?? "?", input: u.input_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0,
       cacheWrite: u.cache_creation_input_tokens ?? 0, output: u.output_tokens ?? 0, ctx: 0, sub,
     };
+    const hour = cacheWrite1h(u);
+    if (hour) c.cacheWrite1h = hour;
     c.ctx = c.input + c.cacheRead + c.cacheWrite;
     byId.set(o.message.id ?? o.uuid, c); // one API call is logged once per content block: keep one
   }
@@ -341,11 +345,14 @@ export interface Stray { session: string; cwd?: string; calls: Call[] }
 /** Transcripts changed in the last 3 days keep their parsed calls in <state>/transcript-index.json, valid while the file's size and mtime match. */
 const CACHE_MS = 3 * 86400_000;
 const transcriptIndex = (): string => join(stateDir(), "transcript-index.json");
-type Row = [t: number, model: string, input: number, cacheRead: number, cacheWrite: number, output: number];
+type Row = [t: number, model: string, input: number, cacheRead: number, cacheWrite: number, output: number, cacheWrite1h?: number];
 const count: Shape<number> = (v, p) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : reject(p, `must be a number, 0 or more (got ${JSON.stringify(v)})`));
 const ROW: Shape<Row> = (v, p) => {
-  if (!Array.isArray(v) || v.length !== 6) return reject(p, "must be [t, model, input, cacheRead, cacheWrite, output]");
-  return [count(v[0], `${p}[0]`), str(v[1], `${p}[1]`), count(v[2], `${p}[2]`), count(v[3], `${p}[3]`), count(v[4], `${p}[4]`), count(v[5], `${p}[5]`)];
+  // the 7th, the 1-hour cache writes, is written only when there are any: an index written before it existed still loads
+  if (!Array.isArray(v) || (v.length !== 6 && v.length !== 7)) return reject(p, "must be [t, model, input, cacheRead, cacheWrite, output, cacheWrite1h?]");
+  const row: Row = [count(v[0], `${p}[0]`), str(v[1], `${p}[1]`), count(v[2], `${p}[2]`), count(v[3], `${p}[3]`), count(v[4], `${p}[4]`), count(v[5], `${p}[5]`)];
+  if (v.length === 7) row.push(count(v[6], `${p}[6]`));
+  return row;
 };
 const TRANSCRIPTS = obj({ version: literal(1), files: record(obj({ size: count, mtimeMs: count, calls: arr(ROW) })) });
 type Cached = ReturnType<typeof TRANSCRIPTS>["files"];
@@ -384,9 +391,9 @@ export function sessionUsage(o: { since: number; strayFrom?: number }): { used: 
   try { for (const s of registrySessions()) if (s.sessionId && s.cwd) registry.set(s.sessionId, s.cwd); } catch { /* no registry */ }
   const calls = (file: string, sub: boolean): Call[] => {
     const st = statSync(file), hit = index[file];
-    if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs) return hit.calls.map(([t, model, input, cacheRead, cacheWrite, output]) => ({ t, model, input, cacheRead, cacheWrite, output, ctx: input + cacheRead + cacheWrite, sub }));
+    if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs) return hit.calls.map(([t, model, input, cacheRead, cacheWrite, output, hour]) => ({ t, model, input, cacheRead, cacheWrite, ...(hour ? { cacheWrite1h: hour } : {}), output, ctx: input + cacheRead + cacheWrite, sub }));
     const parsed = claudeCalls(file, sub).calls.filter((c) => Number.isFinite(c.t));
-    if (Date.now() - st.mtimeMs < CACHE_MS) { index[file] = { size: st.size, mtimeMs: st.mtimeMs, calls: parsed.map((c) => [c.t, c.model, c.input, c.cacheRead, c.cacheWrite, c.output]) }; dirty = true; }
+    if (Date.now() - st.mtimeMs < CACHE_MS) { index[file] = { size: st.size, mtimeMs: st.mtimeMs, calls: parsed.map((c): Row => c.cacheWrite1h ? [c.t, c.model, c.input, c.cacheRead, c.cacheWrite, c.output, c.cacheWrite1h] : [c.t, c.model, c.input, c.cacheRead, c.cacheWrite, c.output]) }; dirty = true; }
     return parsed;
   };
   for (const proj of readdirSync(root)) {
@@ -467,11 +474,17 @@ export function unattributedLines(stray: Stray[], attributed: Set<string>, now =
 }
 
 /** The USD cost of a call by the longest model prefix in the price table (prices()), or undefined for a model with no price. */
-export const cost = (c: { model: string; input: number; cacheRead: number; cacheWrite: number; output: number }): number | undefined => {
+export const cost = (c: { model: string; input: number; cacheRead: number; cacheWrite: number; cacheWrite1h?: number; output: number }): number | undefined => {
   const p = Object.entries(prices()).filter(([k]) => c.model.startsWith(k)).sort(([a], [b]) => b.length - a.length)[0]?.[1];
   if (!p) return undefined;
-  return (c.input * p.in + c.cacheRead * p.cr + c.cacheWrite * p.cw + c.output * p.out) / 1e6;
+  const hour = Math.min(c.cacheWrite1h ?? 0, c.cacheWrite);
+  return (c.input * p.in + c.cacheRead * p.cr + (c.cacheWrite - hour) * p.cw + hour * (p.cw1h ?? p.cw) + c.output * p.out) / 1e6;
 };
+/** The 1-hour part of a Claude usage's cache writes (usage.cache_creation.ephemeral_1h_input_tokens), or 0. */
+export function cacheWrite1h(u: unknown): number {
+  const n = (u as { cache_creation?: { ephemeral_1h_input_tokens?: unknown } } | null | undefined)?.cache_creation?.ephemeral_1h_input_tokens;
+  return typeof n === "number" && Number.isFinite(n) && n > 0 ? n : 0;
+}
 
 export interface Totals { calls: number; inputSide: number; output: number; avgCtx: number; maxCtx: number; cacheShare: number; usd?: number; subCalls: number; owner: number }
 /** Sums over `calls`: count, input-side and output tokens, mean and max context, cache share, subagent calls, `owner`
