@@ -67,10 +67,19 @@ ops/q3-report: publish was the last stage — lane finished
 owner's inbox, the queue and today's tokens on one screen. Built in are the `dev`, `ops`, `video` and `infographic`
 processes; `govern process list` shows them.
 
+## Engines
+
+govern runs agent work on these CLIs, each sealed to what its task's profile grants
+([docs/ENGINES.md](tools/govern/docs/ENGINES.md)):
+
+| <img src="tools/govern/docs/engines/claude.svg" alt="Claude Code" height="48"> | <img src="tools/govern/docs/engines/codex.svg" alt="Codex" height="48"> | <picture><source media="(prefers-color-scheme: dark)" srcset="tools/govern/docs/engines/grok-dark.svg"><img src="tools/govern/docs/engines/grok.svg" alt="Grok" height="48"></picture> | <img src="tools/govern/docs/engines/antigravity.svg" alt="Antigravity" height="48"> |
+|:---:|:---:|:---:|:---:|
+| Claude Code (`claude`) | Codex (`codex`) | Grok (`grok`) | Antigravity (`agy`) |
+
 ## Install
 
-govern needs Node 24 or newer and nothing from npm. Agent commands use the harnesses you already have (Claude Code,
-Codex or Grok) with their own logins.
+govern needs Node 24 or newer and nothing from npm. Agent commands use the engines above that you already have, with
+their own logins.
 
 From a [release](https://github.com/pedroanisio/govern/releases) (tagged `govern-vX.Y.Z`), download the tarball and
 `SHA256SUMS`, then:

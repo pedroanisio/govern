@@ -109,3 +109,16 @@ has five parts.
 the account, so the finding keeps only the sign-in method in parentheses. The fix is `agy login --no-browser`. The
 status is asked with an empty private HOME, as a sealed run asks; a login that only the user's own HOME shows (no
 keyring reachable) fails with its own message, since every dispatched run would.
+
+## Rules for every engine
+
+- **Every engine govern supports has its logo in the repository README.** An engine in `BUILTIN_RUNNERS`
+  ([lib/queue.ts](../lib/queue.ts)) has its logo at `docs/engines/<engine>.svg`, shown in the Engines table of the
+  [repository README](../../../README.md) with the engine's name and binary. Adding an engine adds its logo and its
+  column; removing one removes both. A logo drawn in one dark colour also gets `<engine>-dark.svg` in white, which the
+  README shows on GitHub's dark theme (`<picture>` with `prefers-color-scheme: dark`). `test/docdrift.test.ts` fails when
+  the engines, the logo files and the README's logos differ.
+- **Where the logos come from.** [LobeHub Icons](https://github.com/lobehub/lobe-icons) (`@lobehub/icons-static-svg`
+  1.107.0, MIT): `claude-color`, `codex-color`, `grok` and `antigravity-color`, with only their `width`, `height` and
+  `style` removed and Grok's `currentColor` set to black (white in `grok-dark.svg`). The marks belong to their owners
+  (Anthropic, OpenAI, xAI, Google); the README shows them only to say which CLIs govern runs.

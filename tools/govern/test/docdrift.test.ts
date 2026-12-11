@@ -71,6 +71,20 @@ test("the engines govern work takes are the dispatcher's built-in runners", () =
   assert.deepEqual(sortedEngines(), [...BUILTIN_RUNNERS].sort());
 });
 
+test("drift: every built-in runner has its logo in docs/engines and in the repository README, and nothing else does (docs/ENGINES.md)", () => {
+  const dir = join(GOVERN_DIR, "docs", "engines");
+  const files = readdirSync(dir).filter((f) => f.endsWith(".svg"));
+  const shown = [...readFileSync(join(ROOT, "README.md"), "utf8").matchAll(/tools\/govern\/docs\/engines\/([a-z0-9-]+)\.svg/g)].map((m) => `${m[1]}.svg`);
+  const engineOf = (f: string) => f.replace(/(-dark)?\.svg$/, "");
+  for (const e of BUILTIN_RUNNERS) {
+    assert.ok(files.includes(`${e}.svg`), `docs/engines/${e}.svg is missing`);
+    assert.ok(shown.includes(`${e}.svg`), `the README does not show docs/engines/${e}.svg`);
+  }
+  for (const f of new Set([...files, ...shown])) assert.ok((BUILTIN_RUNNERS as readonly string[]).includes(engineOf(f)), `${f} is the logo of no built-in runner`);
+  for (const f of files) assert.ok(shown.includes(f), `the README does not show docs/engines/${f}`);
+  for (const f of shown) assert.ok(files.includes(f), `the README shows docs/engines/${f}, which does not exist`);
+});
+
 test("drift: every list of runners in the MANPAGE and SKILL.md names all the built-in runners", () => {
   for (const doc of ["MANPAGE", "SKILL.md"]) assert.deepEqual(partialRunnerLists(flat(doc), BUILTIN_RUNNERS), [], `${doc}: lists missing a runner`);
 });
