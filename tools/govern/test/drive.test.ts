@@ -929,3 +929,41 @@ test("drive --install-service writes the drive loop as a user service and starts
   assert.match(text, /"drive" "--loop" "--interval" "45" "--lane" "t1"/);
   assert.equal(govern(e, ["drive", "--install-service", "--loop"]).code, 2);
 });
+
+/** The dispatcher that ran the lane's open task died mid-run: its claim is dead, and the next dispatcher fails it. */
+function dispatcherDies(e: Env): string {
+  return inWorkspace(e, () => {
+    const open = queue.all().find((x) => x.state === "open" && x.m.kind === "TASK" && x.m.project === "t1")!;
+    assert.equal(queue.claim(open.m, "dispatcher"), true);
+    const claimed = queue.find(open.m.id)!.m;
+    claimed.claim = { ...claimed.claim!, start: `${claimed.claim!.start}-gone` };
+    queue.save(claimed, "claimed");
+    assert.match(queue.reclaimDead().join("\n"), /died during the run/);
+    return open.m.id;
+  });
+}
+
+test("a read-only task whose dispatcher died mid-run is sent again once, without using an attempt; a write task is left to a person", () => {
+  const e = setup(definition(agent({ attempts: 1 })));
+  drive(e);
+  const first = dispatcherDies(e);
+  const again = drive(e);
+  assert.equal(again.code, 0, again.out + again.err);
+  assert.match(again.out, /resent \(attempt 1 of 1, not used\): the dispatcher died during the run of a read-only task/);
+  const open = tasksOf(e).filter((t) => t.state === "open");
+  assert.equal(open.length, 1);
+  assert.notEqual(open[0]!.m.id, first);
+  assert.doesNotMatch(open[0]!.m.body, /previous attempt failed/, "the agent did nothing wrong");
+  // a second death of the same attempt is not resent: it is left to the operator, with the way back
+  dispatcherDies(e);
+  const left = drive(e);
+  assert.equal(left.code, 1);
+  assert.match(left.out, /failed after 1 attempt: the task failed: dispatcher died during the run; it was sent again and its run died again; govern drive --lane t1 --retry analisar --quote "…" sends the stage again/);
+
+  const w = setup(definition(agent({ attempts: 1, write: true })));
+  drive(w);
+  dispatcherDies(w);
+  const written = drive(w);
+  assert.equal(written.code, 1);
+  assert.match(written.out, /the task could write, so inspect what it changed; then govern drive --lane t1 --retry analisar/);
+});

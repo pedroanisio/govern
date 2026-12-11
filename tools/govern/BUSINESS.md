@@ -230,6 +230,10 @@ of a loop whose Node binary was removed by an upgrade, and prints the command th
   <stage> --quote "<their own words>"` (or Slack's **Retry stage** button); the ledger records a `drive-retry` with their words. For an unverified reply the reason is what the check said. A reply whose check could not run at all (not
   defined, not startable, or its checker threw) was not judged: it is not retried, since another paid run would meet the
   same environment, and the stage goes to the operator at once with the cause.
+- A task whose dispatcher died while it ran (killed, a power cut: a dead claim) is not the agent's failure. A read-only task
+  changed nothing, so the next `govern drive` sends it again once, without using an attempt. A task that could write
+  (`write: true`) may have changed files: it counts as a failed attempt, and when no attempt is left the reason says to
+  inspect what it changed before `govern drive --retry` sends the stage again.
 - `onExhausted: { "to": STAGE, "field": FIELD }` on an agent or service sends the case to `STAGE` instead, as an
   exception route (the lifecycle's `exception-route`: workflow state, human tasks, approvals and votes reset), with the
   reason in the string field `FIELD` when named. The lane is not left to the operator and `govern drive` does not exit 1

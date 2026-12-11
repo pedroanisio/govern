@@ -49,6 +49,8 @@ const GOVERN_TS = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "gov
  *  many times a probe answered for an uncertain outcome (each buys the service its attempts again). */
 export interface Run { task: string; round: number; attempt: number; state: "sent" | "running" | "done" | "failed"; reason?: string;
   notBefore?: string; transient?: number; routed?: string; recovered?: number;
+  /** An agent's read-only task was sent again because the dispatcher died while it ran: once per attempt, and no attempt used. */
+  resent?: true;
   /** A service's background job while its command runs (state "running"); a running run without one is interrupted. */
   job?: string;
   /** A money effect's amount: reserved for the attempt that runs, or charged once (it succeeded, or its outcome is
@@ -498,7 +500,27 @@ export function drive(o: { lanes?: string[] } = {}): DriveReport {
         };
         const task = queue.find(run.task);
         if (!task) { retryOrFail(`the task ${run.task} is no longer in the queue`); continue; }
-        if (task.state === "failed") { retryOrFail(`the task failed: ${task.m.result?.error ?? task.m.result?.note ?? "no reason recorded"}`); continue; }
+        if (task.state === "failed") {
+          const why = task.m.result?.error ?? task.m.result?.note ?? "no reason recorded";
+          if (queue.diedDuringRun(task.m)) {
+            // The dispatcher died while the task ran (killed, a power cut): nothing the agent said is at fault. A read-only task
+            // changed nothing, so it is sent again once, without using an attempt; one that could write may have changed files,
+            // which a person inspects before paying for the stage again.
+            if (a!.write !== true && !run.resent) {
+              runs[key] = { ...send(load(slug), stage, a!, round, run.attempt), resent: true };
+              writeRuns(runs);
+              line(`resent (attempt ${run.attempt} of ${attempts}, not used): the dispatcher died during the run of a read-only task`);
+              continue;
+            }
+            // Left to the operator (no attempt left), the reason says how to send the stage again.
+            const hint = run.attempt < attempts ? ""
+              : `; ${a!.write === true ? "the task could write, so inspect what it changed; then " : "it was sent again and its run died again; "}` +
+                `govern drive --lane ${slug} --retry ${stage} --quote "…" sends the stage again`;
+            retryOrFail(`the task failed: ${why}${hint}`);
+            continue;
+          }
+          retryOrFail(`the task failed: ${why}`); continue;
+        }
         const reply = queue.all().find((x) => x.state === "open" && x.m.replyTo === run!.task && x.m.to === DRIVER);
         if (!reply) { line(`waiting (${run.task})`); continue; }
         queue.close(reply.m.id, DRIVER, "consumed by govern drive");

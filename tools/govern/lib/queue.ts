@@ -493,6 +493,10 @@ export function expireMail(now = Date.now()): string[] {
 
 // ---------------------------------------------------------------- triage and retry of failed tasks
 
+/** The message failed because whoever ran it died during the run (a dispatcher killed or a power cut), not because of
+ *  its runner or its reply: a dead claim, failed by reclaim or by the next dispatcher. */
+export const diedDuringRun = (m: Message): boolean => /died during the run|unknown holder|no holder recorded/.test(m.result?.error ?? "");
+
 /** One failed message (or, with `all`, an unverified reply in done/) as `task triage` shows it. */
 export interface TriageRow {
   id: string; state: "failed" | "done"; to: string; from: string; project: string; task: string; kind: string; created: string; ageSec: number;
@@ -509,7 +513,7 @@ function causeOf(m: Message, state: "failed" | "done"): { cause: string; reason:
   if (state === "done") return { cause: "unverified reply", reason: one(m.verification?.reason ?? "content check failed") };
   const r = m.result, error = r?.error ?? "";
   if (r?.closedBy === "govern" && (r.note ?? "").startsWith("expired")) return { cause: "expired", reason: one(r.note!) };
-  if (/died during the run|unknown holder|no holder recorded/.test(error)) return { cause: "dead claim", reason: one(error) };
+  if (diedDuringRun(m)) return { cause: "dead claim", reason: one(error) };
   if (r?.closedBy === "dispatcher" && /refused|maxRuns/.test(error)) return { cause: "held", reason: one(error) };
   if (r?.failure === "reply" || /^(empty reply|reply is not JSON)/.test(error)) return { cause: "parse failure", reason: one(error) };
   return { cause: "dispatcher error", reason: one(error || "no result recorded") };
