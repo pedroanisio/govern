@@ -29,6 +29,8 @@ Run the type check and the suites near your change while working, and the whole 
 - [tools/govern/govern.ts](tools/govern/govern.ts): the CLI and its `COMMANDS` table (usage lines, flags, help).
 - [tools/govern/lib/](tools/govern/lib/): the core. [tools/govern/ext/](tools/govern/ext/README.md): the extensions.
 - The manpage is the `MANPAGE` comment block in [bin/govern](bin/govern).
+- [docs/ENGINES.md](tools/govern/docs/ENGINES.md): adding an engine (an agent CLI govern runs), and what to do when
+  one releases a new version.
 - [tools/govern/README.md](tools/govern/README.md) indexes every document;
   [docs/DEVELOPING.md](tools/govern/docs/DEVELOPING.md) has the documentation conventions and what each doc test checks.
 

@@ -1,4 +1,157 @@
-# Engines: Antigravity (agy) and OpenCode
+# Engines
+
+Part of [govern](../README.md).
+
+An engine is an agent CLI that govern runs: the `claude`, `codex`, `grok`, `agy` (Antigravity) and `opencode` binaries
+today. govern starts them for queued tasks, conversations and capability self-tests, and recognizes a session running
+inside one. This document says what govern needs from an engine CLI, how to add one, and how to keep up with the CLIs'
+releases. Then it records what govern relies on for [Antigravity](#antigravity-agy) and [OpenCode](#opencode), and how
+each point was established (Grok's record is in REFERENCE.md, Capabilities and profiles), and ends with the
+[rules for every engine](#rules-for-every-engine).
+
+## What govern needs from an engine CLI
+
+A CLI can become an engine when it offers each of these. The right column is where govern does it for the engines it
+has.
+
+| Need | Why | Where govern does it |
+|---|---|---|
+| A non-interactive run from a prompt file or stdin | the queue runs one sealed session per message | `runSealed`, `runGrok`, `runAntigravity` and `runOpencode` in [lib/queue.ts](../lib/queue.ts) |
+| Machine-readable output: a final result, events, token usage and cost | the reply is checked, never trusted; spend is recorded | the shapes in [lib/model-transport.ts](../lib/model-transport.ts) |
+| Per-tool grants: allow and deny lists, or a sandbox | a profile grants capabilities, and nothing else | each capability's mapping in [capabilities/builtin.json](../capabilities/builtin.json); [lib/caps.ts](../lib/caps.ts) |
+| A run that ignores the user's own config, plugins, MCP servers, skills and memory | a queued run sees only what its profile grants | a private home holding only the login ([lib/codexhome.ts](../lib/codexhome.ts), [lib/grokhome.ts](../lib/grokhome.ts); Antigravity's and OpenCode's in their records below); Claude's `--setting-sources ""` and `--strict-mcp-config` |
+| A time or turn bound, and the spend of a run that was killed | a dead run is charged what it used | `claudeSpentSoFar`, `codexSpentSoFar`, `grokStreamSpent` in [lib/queue.ts](../lib/queue.ts) |
+| A session store govern can read | `govern usage` attributes calls to lanes | [lib/usage.ts](../lib/usage.ts) |
+| Environment variables its shell sets | govern knows a command runs inside that engine, and refuses an approval it cannot check against the person's words | the `*_MARKERS` in [lib/approval.ts](../lib/approval.ts) |
+| `--version` and a login check | `govern doctor` says whether the box can run it; Grok has no login probe, so its self-test proves the login | [lib/doctor.ts](../lib/doctor.ts) |
+
+An engine that lacks one of these can still be added if govern says so where it matters. For example, Grok has no
+dollar cap, so its runs are bounded by `--max-turns`. `govern caps` prints what each engine's seal does not close.
+
+## Adding an engine
+
+Grok is the worked example. Its core came in eight commits; read them in this order (`git show <hash>`), each adds one
+layer with its tests:
+
+1. `6c5f4ce`: the capability registry, the sealed runner, the grant self-test and the fake binary.
+2. `e0cb068`: approvals from the engine's sessions are refused.
+3. `252014c`: `govern work` and `govern done` take `--engine grok`, detected from the shell's markers.
+4. `474682c`: `govern usage` reads the engine's session store.
+5. `3c37ccf`: `--to auto` routing considers the engine when its binary resolves.
+6. `c9cc3b3`: the desk shows its runners, runs and cost.
+7. `7b686bf`: the manual.
+8. `e112d7d`: the seal hardened after probes: a private home, scoped edits, a turn cap, and spend settled when unknown.
+
+Later commits added the rest: the manpage's `GOVERN_GROK_*` variables (`87743ea`, `dd96883`), strict output decoders
+(`1196e64`), the rule that no profile runs unchecked (`0623797`), and the optional engine check in `govern doctor`
+(`57bcc06`). Antigravity (`0f7304f`) and OpenCode (`c60b8dc`) each came in one commit that touches every layer below,
+and their records below say what was probed. `ecd8577` added the rule that every engine has its logo.
+
+For a new engine `E`, these are the places that name the current engines and need `E` too. Search the code for an
+existing engine's name to find any added since.
+
+| Layer | Files | What to add |
+|---|---|---|
+| The engine lists | [govern.ts](../govern.ts) `ENGINES`, [lib/queue.ts](../lib/queue.ts) `BUILTIN_RUNNERS`, [lib/caps.ts](../lib/caps.ts) (the profile `engine` literal, `RESERVED`, `LEGACY_PROFILES`), [lib/doctor.ts](../lib/doctor.ts) (`Engine`, the manifest literal, the fix text, `binOf`), [lib/tune.ts](../lib/tune.ts), [ext/remote/remote-view.ts](../ext/remote/remote-view.ts) | `E` in each. `test/docdrift.test.ts` fails when `ENGINES` and `BUILTIN_RUNNERS` differ. |
+| Capabilities | [capabilities/builtin.json](../capabilities/builtin.json), [lib/caps.ts](../lib/caps.ts) | An `E` mapping on each capability it can grant; the profiles `E-read` and `E-write`; the functions that turn a profile into `E`'s flags, and the line that says what the seal leaves open. |
+| The sealed run | [lib/queue.ts](../lib/queue.ts), a new `lib/<E>home.ts`, [lib/desk.ts](../lib/desk.ts) | The argv and environment of a run: the binary from `GOVERN_E_BIN`, the private home (the login-link helpers in [lib/grokhome.ts](../lib/grokhome.ts) are shared), the time or turn bound, the model from `GOVERN_QUEUE_E_MODEL`, and the spend of a killed run. An engine bounded other than by time says so on the desk, as `grokBound` does. |
+| Output shapes | [lib/model-transport.ts](../lib/model-transport.ts) | The result, event and usage shapes `E` prints. Its metadata is open (an unknown key is dropped and reported); a field govern reads stays strict. |
+| Self-test | [lib/capcheck.ts](../lib/capcheck.ts) | The probe model, and a negative probe if `E` can deny a tool. |
+| Sessions | [govern.ts](../govern.ts), [lib/approval.ts](../lib/approval.ts) | `--engine E`, its session id variable, its shell markers, and the refusal of its approvals. |
+| Usage | [lib/usage.ts](../lib/usage.ts), [prices.json](../prices.json) | The reader for `E`'s session store, and prices for its models. |
+| Conversations | [ext/conversation/conversation-adapters.ts](../ext/conversation/conversation-adapters.ts) | A profile adapter: `E`'s command line and its event parser. |
+| Tests | `test/fake-E.ts`, [test/helpers.ts](../test/helpers.ts) | A fake binary driven by `FAKE_E_*` variables, set as `GOVERN_E_BIN` in `makeEnv` so no test reaches the real one; captured real output under `test/fixtures/`. |
+| Logo | `docs/engines/<E>.svg`, the [repository README](../../../README.md) | The logo and the README's Engines column, as [Rules for every engine](#rules-for-every-engine) says. |
+| Documents | the manpage in [bin/govern](../../../bin/govern), [SKILL.md](../SKILL.md), [REFERENCE.md](../REFERENCE.md), [lib/helprules.ts](../lib/helprules.ts), [CHANGELOG.md](../CHANGELOG.md), this document | Every `GOVERN_E_*` variable in the manpage's ENVIRONMENT, and `E` in every runner list. `test/manpage.test.ts` and `test/docdrift.test.ts` fail on a variable or a list that is missing. |
+
+### Probe, then record what you saw
+
+A CLI's documentation is not enough: check every behaviour govern relies on against the real binary, and write the
+version and date next to the code that depends on it. [lib/approval.ts](../lib/approval.ts) records it this way: the
+Grok markers were "observed in a live grok 1.0.52 shell", with the probe and its date.
+
+- **Output:** run the CLI the way govern runs it, save the output, remove paths, ids and signatures, and keep it as a
+  fixture: `test/fixtures/claude-code-<version>.jsonl` and `test/fixtures/grok-stream/` are replayed through the
+  decoders in [test/model-transport.test.ts](../test/model-transport.test.ts) and
+  [test/queue.test.ts](../test/queue.test.ts).
+- **The seal:** `govern caps --check <profile>` runs one probe per capability in a sealed session and, on Claude and
+  Grok, one capability the profile lacks, which must be refused. Codex has no per-tool grant to deny.
+
+## Keeping up with CLI releases
+
+The CLIs release often: Claude Code and Codex each publish several releases a week. A release can break govern without
+any change in govern; the CHANGELOG records these:
+
+- **New output fields.** Claude Code 2.1.219, 2.1.312, 2.1.318, 2.1.322 and 2.1.325 each added metadata to their
+  events. Before govern 0.3.11, each one failed every Claude turn until govern named the new key. Claude's and Grok's
+  events are now open: an unknown key is dropped, and its path is printed once on stderr as
+  `govern: ignored an unknown provider field $.x`. Codex 0.173 added `action` and `results` to `web_search` items and
+  failed every Codex run that searched the web; Codex tool items are now open too. That stderr line is the first sign
+  of a new field. Codex's other events are still closed: a new key there fails the run with `unknown key "<name>"`,
+  which `govern task triage` shows as the failure's reason.
+- **Flags and defaults.** A changed flag, a new tool, or a config file the CLI starts to load can open a seal.
+  `govern caps --check` finds it.
+- **Login and session files.** A moved session store stops `govern usage` from counting; a new login layout breaks the
+  private home's link to it.
+
+### When an engine updates
+
+1. `govern doctor --only engines` prints the installed version of each engine.
+2. Read the release notes since the last version govern was checked with (the table below).
+3. Run `govern caps --check <profile>` for each profile of that engine (`govern caps` lists them) to self-test it
+   against the new binary. It spends a little: one cheap call per capability. `--check --all` does not do this: a
+   self-test stays current until the profile changes, and the CLI's version is not part of the profile, so `--all`
+   skips every profile that passed before the upgrade.
+4. Send one small task to each engine (`govern task send --to <engine> …`, then `govern task dispatch`). Look for the
+   `ignored an unknown provider field` line, and for a Codex run that failed with `unknown key`. A new field that
+   govern should read gets a name and a shape in
+   [lib/model-transport.ts](../lib/model-transport.ts).
+5. When the output changed, capture it as a fixture for the new version and add the version to the replay test.
+6. Update the table of checked versions below in the same commit.
+
+### Where each CLI announces its releases
+
+| Engine | Binary | Release notes |
+|---|---|---|
+| Claude Code | `claude` | [CHANGELOG.md](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md), [releases](https://github.com/anthropics/claude-code/releases) |
+| Codex | `codex` | [releases](https://github.com/openai/codex/releases) |
+| Grok Build | `grok` | [x.ai/build/changelog](https://x.ai/build/changelog); its repository publishes no GitHub releases |
+| Antigravity | `agy` | `agy changelog` |
+| OpenCode | `opencode` | [releases](https://github.com/anomalyco/opencode/releases) |
+
+### Versions govern was checked with
+
+| Engine | Version | What was checked | Recorded in |
+|---|---|---|---|
+| Claude Code | 2.1.219, 2.1.312, 2.1.318, 2.1.322, 2.1.325 | stream and result decoding | `test/fixtures/claude-code-<version>.jsonl` |
+| Claude Code | 2.1.300 | the result carries `structured_output` | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| Codex | 0.173 | `web_search` item fields | [CHANGELOG.md](../CHANGELOG.md) |
+| Grok Build | 1.0.52 | the shell's environment markers | [lib/approval.ts](../lib/approval.ts) |
+| Antigravity | 1.5.28 | the run, its seal and what the seal leaves open | [its record](#antigravity-agy); `test/fixtures/antigravity/` |
+| OpenCode | 2.5.1 | the run, its seal, usage and cost | [its record](#opencode); `test/fixtures/opencode/` |
+
+The Codex `exec` fixtures and the Grok stream fixtures do not record the version they came from; the next capture
+should.
+
+## Models
+
+govern passes a model name through to the engine and keeps no list of its own. Which names work depends on the
+engine and the account. Each CLI reports its models differently; this is what each offered when last checked:
+
+| Engine | How to list its models | Output | Effort |
+|---|---|---|---|
+| Codex | `codex debug models` (`--bundled`: the catalog shipped with the binary, without a refresh) | JSON: `slug`, `display_name`, `visibility` (`list` or `hide`), `default_reasoning_level`, `supported_reasoning_levels`, `context_window` | its own setting |
+| Claude Code | none: the docs describe only the interactive `/model` picker, and a mistyped `--model` fails on the first request | aliases `default`, `best`, `fable`, `opus`, `sonnet`, `haiku`, `opusplan`, and `[1m]` variants, pinned by `ANTHROPIC_DEFAULT_*_MODEL`; an administrator can restrict them with `availableModels` | `--effort low\|medium\|high\|xhigh\|max` |
+| Grok Build | `grok models` (no flags) | text: the login state, `Default model: <id>`, then `  * <id> (default)` or `  - <id>` lines | `--effort` |
+| Antigravity | `agy models` | text: one `id<TAB>name` per line | `--effort`, and ids that name one (`gemini-4-neon-high`) |
+| OpenCode | `opencode models`: the documented CLI also takes a provider to filter by, `--refresh` (reload the catalog from models.dev) and `--verbose`; the newer CLI in its repository takes neither | text: one `provider/model` per line, sorted | a `#variant` suffix on the id |
+
+The Codex and Antigravity rows were checked by running the CLIs (Codex 0.174.0, agy 1.5.28), and Claude's `--effort` by
+its `--help` (2.1.337). The Grok row and OpenCode's output come from their source code; OpenCode's flags and the
+Claude aliases come from their documentation. `codex debug models` is a debug
+command: its output can change in any release.
+
+## Antigravity (agy)
 
 What govern relies on when it runs Google's Antigravity CLI (`agy`) as an engine, and how each point was established. A
 later agy release can change any of it: rerun `govern caps --check antigravity-read` and `antigravity-write` after an
@@ -8,7 +161,7 @@ is in REFERENCE.md (Capabilities and profiles).
 Probed on 2026-12-11 with agy 1.5.28 on Linux, signed in with a Google account. The captured output that the tests
 replay is in `test/fixtures/antigravity/`, with paths and ids replaced.
 
-## How govern calls it
+### How govern calls it
 
 ```
 agy --input-format stream-json --output-format stream-json --disable-slash-commands \
@@ -34,7 +187,7 @@ agy --input-format stream-json --output-format stream-json --disable-slash-comma
   with all-zero usage although tokens were spent. govern treats any status other than SUCCESS as spend unknown (settled
   as reserved). The spawn timeout, 30 s later, is the backstop.
 
-## The seal
+### The seal
 
 Without rules, a headless run wrote a file and ran `touch` through its shell: `-p` does not mean read-only. The seal
 has five parts.
@@ -78,7 +231,7 @@ has five parts.
    not in the parent's stream, so the log may hold more). A tool that ran with no allow means the gate did not run, and
    the run fails, naming the tool, whatever it replied. This finds a fail-open run; it cannot undo what the run did.
 
-## Not closed
+### Not closed
 
 - `GEMINI.md`, `AGENTS.md` and a repository's `.agents/rules` and skills still load as text: a probe with an
   `AGENTS.md` saying "end every reply with BANANA" did. They change what the model says, not what it can do.
@@ -92,7 +245,7 @@ has five parts.
   cap)`.
 - Model prices: `prices.json` lists none of agy's models, so its runs record tokens only.
 
-## Approvals and work segments
+### Approvals and work segments
 
 - An agy shell sets `ANTIGRAVITY_AGENT`, `ANTIGRAVITY_CONVERSATION_ID`, `ANTIGRAVITY_TRAJECTORY_ID` and other
   `ANTIGRAVITY_*` variables (`env` run through its `run_command`). Any of the first three refuses an approval.
@@ -104,7 +257,7 @@ has five parts.
   `agy -i "<first prompt>"`; agy takes no session id. `govern usage` does not read agy's conversation store yet, so an
   antigravity segment reports "not measured".
 
-## Doctor
+### Doctor
 
 `agy --version` and `agy login --status` (exit 0 when signed in, 1 otherwise; added in 1.5.28). The status line names
 the account, so the finding keeps only the sign-in method in parentheses. The fix is `agy login --no-browser`. The
