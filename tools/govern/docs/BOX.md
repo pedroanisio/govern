@@ -64,7 +64,7 @@ Each failure carries a `fix` (what to do, in words) and an `actor`; most also ca
 to run, and some an `action` that `govern onboard` can run itself (below):
 
 - **agent:** a command the agent working the box can run, such as `systemctl --user enable --now …`,
-  `govern caps --check --all` or `chmod 600 …`.
+  `govern caps --check --all`, `chmod 600 …` or `ln -s` for an engine found off PATH.
 - **operator:** something only a person can do, such as a login, a Slack token, `sudo loginctl enable-linger` or a
   `/invite` in the channel.
 
@@ -80,7 +80,10 @@ It is a next-next-finish wizard: a welcome page, one page per group, then Finish
   that needs nothing from a person, and checks again. A fix can reveal another failure (turning Slack on reveals its
   token probe), so the pass repeats, at most 3 rounds, each finding's action at most once. The actions are starting a
   stopped unit (`systemctl --user enable --now`), making the Slack env file mode 600, turning the slack extension on,
-  and running the profiles' self-tests (`govern caps --check --all`, a few small model calls).
+  running the profiles' self-tests (`govern caps --check --all`, a few small model calls), and linking an engine its
+  installer left off PATH into `~/.local/bin` or `~/bin`. That link is offered only when the folder is already on PATH,
+  is writable and holds no file of that name (a dangling link is replaced, nothing else is); it is a symlink, so the
+  engine's own updates follow it. With no such folder, the step asks the operator to fix PATH or set `GOVERN_<E>_BIN`.
 - A step that passes says what was fixed and offers **Next**. A step that still fails lists only what needs a person,
   in words, with a copy button when there is a command to run: a login, `sudo loginctl enable-linger`, an `/invite`
   in Slack, or a field for the Slack bot token (written mode 600, other lines kept, never shown again). **Continue**

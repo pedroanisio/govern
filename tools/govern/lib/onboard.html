@@ -80,7 +80,7 @@ ul.summary li .what { flex: 1; } ul.summary .note { display: block; }
 // anything; it never chooses a command, it names findings by id.
 const STEPS = {
   govern:     { title: "Govern", what: "The engine that runs your squads", working: "Checking govern and Node.js…" },
-  engines:    { title: "AI assistants", what: "Claude and Codex, installed and signed in", working: "Checking Claude and Codex…" },
+  engines:    { title: "AI assistants", what: "Claude, Codex and the other AI assistants: installed, on PATH and signed in", working: "Checking the AI assistants…" },
   workspaces: { title: "Squads", what: "Each squad's settings, and a self-test of its AI profiles", working: "Checking your squads and self-testing their AI profiles. The first time this can take a few minutes…" },
   services:   { title: "Background services", what: "Dispatchers, drivers and timers that keep work moving", working: "Checking the background services and starting any that are stopped…" },
   slack:      { title: "Slack", what: "The bot token, the team, the channel and the listener", working: "Checking Slack…" },
@@ -88,7 +88,8 @@ const STEPS = {
 };
 const NAMES = { installed: "is installed", login: "is signed in", found: "exists", config: "settings", processes: "processes",
   profiles: "AI profiles", token: "bot token", auth: "Slack accepts the token", channel: "bot is in the channel",
-  listener: "listener is reading the channel", enabled: "Slack is turned on" };
+  listener: "listener is reading the channel", enabled: "Slack is turned on", dispatcher: "is reachable by the dispatcher",
+  "system-config": "has no machine-wide config" };
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 function label(id) {
   const p = id.split(":");
@@ -103,8 +104,9 @@ function label(id) {
   return cap(id.replace(/^[a-z]+:/, ""));
 }
 /** A failing finding as a thing to do. */
-function todoLabel(id) {
+function todoLabel(id, f) {
   const p = id.split(":"), who = cap(p[1] || "");
+  if (p[0] === "engines" && p[2] === "installed" && / is not on PATH; found /.test(f?.evidence || "")) return `Put ${who} on the PATH`;
   if (p[0] === "engines" && p[2] === "login") return `Sign in to ${who}`;
   if (p[0] === "engines" && p[2] === "installed") return `Install ${who}`;
   if (id === "services:linger") return "Keep services running after you log out";
@@ -117,6 +119,7 @@ const fixedText = (a) => {
   return a.id.startsWith("services:") && a.id !== "services:linger" ? `Started ${l.replace(/ is running$/, "")}`
     : a.id.endsWith(":profiles") ? `Self-tested ${l.split(":")[0]}'s AI profiles`
     : a.id.endsWith(":enabled") ? `Turned on Slack for ${a.id.split(":")[1]}`
+    : a.id.startsWith("engines:") && a.id.endsWith(":installed") ? `Put ${cap(a.id.split(":")[1])} on the PATH (${a.output})`
     : a.id.endsWith(":token") ? (a.saved ? "Saved the Slack bot token" : "Made the Slack token file private") : `Fixed: ${l}`;
 };
 
@@ -167,7 +170,7 @@ function copyButton(text) {
 }
 /** One thing left for a person. A failed automatic fix says what it tried. */
 function todoView(f, tried) {
-  const box = el("div", { class: "item" }, el("b", {}, todoLabel(f.id)));
+  const box = el("div", { class: "item" }, el("b", {}, todoLabel(f.id, f)));
   if (f.action?.kind === "slack-token") {
     box.append(el("p", {}, "Paste your Slack app's bot token (in Slack: your app → OAuth & Permissions → Bot User OAuth Token). It is saved on this box only, readable by you alone."),
       el("div", { class: "form" }, el("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: "xoxb-…", "aria-label": "Slack bot token", "data-token": f.id })));

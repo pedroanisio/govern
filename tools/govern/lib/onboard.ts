@@ -8,7 +8,7 @@
 import { createServer, type Server } from "node:http";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -64,6 +64,16 @@ export function apply(a: Action, value?: string): Applied {
       const govern = resolve(HERE, "..", "govern.ts");
       return run(process.execPath, ["--disable-warning=ExperimentalWarning", govern, "caps", "--check", "--all"],
         { env: { ...process.env, GOVERN_REPO: a.workspace }, timeout: SELF_TEST_MS });
+    }
+    case "link-engine": {
+      // A symlink, not a copy: the engine's own updater replaces the binary in place and the link follows. Nothing is replaced but a
+      // dangling link; the binary must still be an executable file now, whatever the doctor run saw.
+      const st = lstatSync(a.to, { throwIfNoEntry: false });
+      if (st && !(st.isSymbolicLink() && !existsSync(a.to))) return { ok: false, output: `${a.to} already exists; it was left alone` };
+      try { accessSync(a.from, constants.X_OK); if (!statSync(a.from).isFile()) throw new Error(); } catch { return { ok: false, output: `${a.from} is not an executable file` }; }
+      if (st) rmSync(a.to);
+      symlinkSync(a.from, a.to);
+      return { ok: true, output: `linked ${a.to} to ${a.from}` };
     }
     case "slack-token": {
       if (value === undefined || !BOT_TOKEN.test(value.trim())) return { ok: false, output: "that is not a Slack bot token (it starts with xoxb-)" };

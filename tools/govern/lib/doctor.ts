@@ -4,7 +4,7 @@
 // Each finding says who can fix a failure: the agent (a command it can run) or the operator (a login, a secret, a sudo step).
 // `govern onboard` drives a lane through these groups; a model fixes, this module alone decides what passes.
 import { spawnSync } from "node:child_process";
-import { accessSync, constants, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,7 +33,9 @@ export type Action =
   | { kind: "chmod-private"; file: string }
   | { kind: "enable-extension"; workspace: string; extension: "slack" }
   | { kind: "self-test"; workspace: string }
-  | { kind: "slack-token"; file: string; variable: string };
+  | { kind: "slack-token"; file: string; variable: string }
+  /** An engine its installer left off PATH: a symlink `to` (in a folder of HOME's that is on PATH) pointing at the binary `from`. */
+  | { kind: "link-engine"; from: string; to: string };
 /** `fix` says in words what to do; `command`, when there is one, is the exact shell command to run (what the page copies). */
 export interface Finding { id: string; group: Group; status: Status; actor: Actor; evidence: string; fix?: string; command?: string; action?: Action }
 
@@ -174,6 +176,18 @@ const INSTALL_DIRS: Record<Engine, string[]> = {
 /** HOME as the probes see it: the environment's (a test sets it in-process), else the OS's. */
 const home = (): string => process.env.HOME || homedir();
 const executable = (f: string): boolean => { try { accessSync(f, constants.X_OK); return statSync(f).isFile(); } catch { return false; } };
+const writableDir = (d: string): boolean => { try { accessSync(d, constants.W_OK); return statSync(d).isDirectory(); } catch { return false; } };
+/** Where onboard may link an engine found off PATH: ~/.local/bin or ~/bin, only when it is already a folder of PATH (so the link
+ *  is found by govern and copied into the dispatcher's unit by `task install-service`), is writable, and holds no `name` but a
+ *  dangling link. No other folder: a link outside HOME, or in a folder PATH does not name, would fix nothing or need root. */
+function linkFolder(name: string): string | undefined {
+  const path = (process.env.PATH ?? "").split(":");
+  return [join(home(), ".local", "bin"), join(home(), "bin")].find((d) => {
+    if (!path.includes(d) || !writableDir(d)) return false;
+    const st = lstatSync(join(d, name), { throwIfNoEntry: false });
+    return !st || (st.isSymbolicLink() && !existsSync(join(d, name)));
+  });
+}
 /** `name` as a PATH lookup finds it (a name with a slash is taken as it is): the file, or undefined. */
 function onPath(name: string, path: string): string | undefined {
   if (name.includes("/")) return executable(name) ? name : undefined;
@@ -222,8 +236,11 @@ function engineGroup(box: Box): Finding[] {
     }
     const installed = !v.error && v.code === 0;
     if (offPath) {
-      out.push(finding("engines", `engines:${e}:installed`, "fail", `${command(e)} is not on PATH; found ${offPath}: ${firstLine(v.out) || "answers --version"}`,
-        { actor: "operator", fix: `Put ${dirname(offPath)} on the PATH govern runs with (\`govern task install-service\` copies the PATH of the shell it runs in into the dispatcher's unit), or set ${BIN_VAR[e]}=${offPath}.` }));
+      // A folder of HOME's already on PATH can take a link to it: that is the box's own fix (govern onboard applies it); else the operator's.
+      const dir = linkFolder(command(e)), to = dir && join(dir, command(e));
+      out.push(finding("engines", `engines:${e}:installed`, "fail", `${command(e)} is not on PATH; found ${offPath}: ${firstLine(v.out) || "answers --version"}`, to
+        ? { fix: `Link it into ${dir}, which is on PATH (govern onboard does this), or set ${BIN_VAR[e]}=${offPath}.`, command: `ln -s ${offPath} ${to}`, action: { kind: "link-engine", from: offPath, to } }
+        : { actor: "operator", fix: `Put ${dirname(offPath)} on the PATH govern runs with (\`govern task install-service\` copies the PATH of the shell it runs in into the dispatcher's unit), or set ${BIN_VAR[e]}=${offPath}.` }));
     }
     if (!installed && optional.includes(e)) {
       out.push(finding("engines", `engines:${e}`, "skip", `${bin}: ${v.error ?? `--version exited ${v.code}`}; optional (name ${e} in the box manifest's engines to require it)`));

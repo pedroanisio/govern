@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { chmodSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, readFileSync, readlinkSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import { request } from "node:http";
@@ -207,6 +207,31 @@ test("apply: chmod-private makes a file 600; enable-unit runs systemctl --user e
   process.env.PATH = `${d}:${back}`;
   try { assert.deepEqual(apply(UNIT), { ok: true, output: "started" }); } finally { process.env.PATH = back; }
   assert.equal(readFileSync(log, "utf8").trim(), "--user enable --now govern-x-dispatch.service");
+});
+
+test("apply: link-engine makes a symlink to the binary; it replaces only a dangling link and needs an executable binary", () => {
+  const d = tempDir("onboard-link"), bin = join(d, "opencode-real"), to = join(d, "opencode");
+  writeFileSync(bin, "#!/bin/sh\n"); chmodSync(bin, 0o755);
+  assert.deepEqual(apply({ kind: "link-engine", from: bin, to }), { ok: true, output: `linked ${to} to ${bin}` });
+  assert.equal(readlinkSync(to), bin, "a link, so the engine's own updates follow");
+
+  const file = join(d, "taken");
+  writeFileSync(file, "mine");
+  assert.equal(apply({ kind: "link-engine", from: bin, to: file }).ok, false);
+  assert.equal(readFileSync(file, "utf8"), "mine", "a real file is never replaced");
+  assert.equal(apply({ kind: "link-engine", from: bin, to }).ok, false, "nor a live link");
+
+  const dangling = join(d, "dangling");
+  symlinkSync(join(d, "gone"), dangling);
+  assert.equal(apply({ kind: "link-engine", from: bin, to: dangling }).ok, true);
+  assert.equal(readlinkSync(dangling), bin);
+
+  const plain = join(d, "plain");
+  writeFileSync(plain, "x"); chmodSync(plain, 0o644);
+  const r = apply({ kind: "link-engine", from: plain, to: join(d, "nope") });
+  assert.equal(r.ok, false);
+  assert.match(r.output, /is not an executable file/);
+  assert.equal(lstatSync(join(d, "nope"), { throwIfNoEntry: false }), undefined);
 });
 
 test("the printed address puts the token in the fragment and names loopback for a wildcard bind", () => {

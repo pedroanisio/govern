@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { makeEnv, childEnv, govern, write, tempDir, GOVERN, type Env } from "./helpers.ts";
 import { parseBox, doctor, report, GROUPS, type Box, type Finding } from "../lib/doctor.ts";
 import { BOX_SCHEMA } from "../lib/doctor.ts";
+import { apply, autoPass } from "../lib/onboard.ts";
 
 const NOW = Date.parse("2026-11-15T12:00:00.000Z");
 
@@ -252,6 +253,40 @@ test("engines: an engine its installer put off PATH is found there, checked from
   const none = box({ PATH: "/usr/bin:/bin" });
   delete none.env.GOVERN_OPENCODE_BIN;
   assert.equal(one(await run(none, { schema: BOX_SCHEMA }, { only: ["engines"] }), "engines:opencode").status, "skip", "nowhere: still optional");
+});
+
+test("engines: with ~/.local/bin on PATH the off-PATH engine carries a link onboard applies, and the check after it passes", async () => {
+  const b = box({ PATH: "" });
+  delete b.env.GOVERN_OPENCODE_BIN;
+  const home = b.env.HOME!, inst = join(home, ".opencode", "bin"), local = join(home, ".local", "bin");
+  mkdirSync(inst, { recursive: true }); mkdirSync(local, { recursive: true });
+  writeFileSync(join(inst, "opencode"), readFileSync(join(b.bins, "fake-opencode"))); chmodSync(join(inst, "opencode"), 0o755);
+  b.env.PATH = `${b.bins}:${local}:/usr/bin:/bin`;
+  const m: Box = { schema: BOX_SCHEMA, engines: ["opencode"] };
+  const f = one(await run(b, m, { only: ["engines"] }), "engines:opencode:installed");
+  assert.equal(f.status, "fail");
+  assert.equal(f.actor, "agent", "the box can fix it itself");
+  assert.deepEqual(f.action, { kind: "link-engine", from: join(inst, "opencode"), to: join(local, "opencode") });
+  assert.equal(f.command, `ln -s ${join(inst, "opencode")} ${join(local, "opencode")}`);
+
+  // onboard's automatic pass, over the real doctor and the real apply
+  const back = process.env;
+  process.env = { ...b.env };
+  try {
+    const { applied, findings } = await autoPass({ check: (only) => doctor(m, { now: NOW, ...(only ? { only } : {}) }), apply }, "engines");
+    assert.deepEqual(applied.map((a) => [a.id, a.ok]), [["engines:opencode:installed", true]]);
+    assert.equal(one(findings, "engines:opencode:installed").status, "ok", "found on PATH through the link");
+    assert.match(one(findings, "engines:opencode:installed").evidence, /^opencode: opencode v2\.5\.1$/);
+  } finally { process.env = back; }
+
+  // ~/.local/bin not on PATH, or a real file already there: no action, the operator's
+  const off = box({ PATH: "/usr/bin:/bin" });
+  delete off.env.GOVERN_OPENCODE_BIN;
+  mkdirSync(join(off.env.HOME!, ".opencode", "bin"), { recursive: true }); mkdirSync(join(off.env.HOME!, ".local", "bin"), { recursive: true });
+  writeFileSync(join(off.env.HOME!, ".opencode", "bin", "opencode"), readFileSync(join(off.bins, "fake-opencode"))); chmodSync(join(off.env.HOME!, ".opencode", "bin", "opencode"), 0o755);
+  const o = one(await run(off, m, { only: ["engines"] }), "engines:opencode:installed");
+  assert.equal(o.action, undefined, "a link in a folder PATH does not name would fix nothing");
+  assert.equal(o.actor, "operator");
 });
 
 test("engines: with a dispatcher unit, each engine must resolve with the unit's own PATH or GOVERN_<E>_BIN, not this shell's", async () => {
