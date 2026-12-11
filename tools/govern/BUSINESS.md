@@ -39,6 +39,25 @@ Combine conditions with `{"all": [...]}`, `{"any": [...]}`, and `{"not": ...}`. 
 
 Conditional matches win over the single optional fallback route. Multiple matching conditional routes, or no match without a fallback, refuse advancement without changing lane state.
 
+A route condition is also how a process skips a stage that would have nothing to do, instead of paying for it. Say a red
+test stage sends the case to `feedback`, and the failure may be in a job outside the lane's change: the `feedback`
+service writes what it found as outputs, and the routes send the case on to the work there is, or past it.
+
+```json
+{ "name": "feedback", "routes": "first-match",
+  "service": { "command": "collect-feedback", "outputs": ["failingInDiff", "newComments"] },
+  "next": [
+    { "to": ["implement"], "when": { "field": "failingInDiff", "op": "eq", "value": true } },
+    { "to": ["reply"], "when": { "field": "newComments", "op": "gt", "value": 0 } },
+    { "to": ["publish"] }
+  ] }
+```
+
+The command decides what counts as new (a failing job in a file the change touched, comments since the last round);
+govern only routes on what it wrote. A case can match both conditions, which without `first-match` refuses to advance as
+ambiguous; with it the order decides: a failure in the change goes to `implement` even when there are comments to answer,
+comments alone go to `reply`, and a case with neither goes to `publish`.
+
 A join declares its direct incoming predecessors:
 
 ```json
