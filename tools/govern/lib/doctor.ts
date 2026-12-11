@@ -54,6 +54,9 @@ export interface Box {
 export const defaultBoxFile = (): string => join(homedir(), ".config", "govern", "box.json");
 /** Engines a box needs when its manifest names none: the squads' profiles use both. */
 const DEFAULT_ENGINES: Engine[] = ["claude", "codex"];
+/** Engines checked as well when the manifest names none, but never required: a missing one is a skip, not a failure (as
+ *  `--to auto` takes grok only where its binary resolves, lib/tune.ts). A manifest that names its engines checks just those. */
+const OPTIONAL_ENGINES: Engine[] = ["grok"];
 const CHECK_TIMEOUT_SEC = 120, PROBE_MS = 15_000, STABLE_MS = 60_000;
 
 const semver1: Shape<string> = (v, p) => { const s = str(v, p); if (!/^1\.\d+\.\d+$/.test(s)) reject(p, `must be a 1.x.y version (this govern reads box manifest ${BOX_SCHEMA})`); return s; };
@@ -169,9 +172,14 @@ function claudeLogin(r: Ran): { ok: boolean; evidence: string } {
 
 function engineGroup(box: Box): Finding[] {
   const out: Finding[] = [];
-  for (const e of box.engines ?? DEFAULT_ENGINES) {
+  const optional = box.engines ? [] : OPTIONAL_ENGINES;
+  for (const e of [...(box.engines ?? DEFAULT_ENGINES), ...optional]) {
     const bin = binOf(e), v = runProgram(bin, ["--version"]);
     const installed = !v.error && v.code === 0;
+    if (!installed && optional.includes(e)) {
+      out.push(finding("engines", `engines:${e}`, "skip", `${bin}: ${v.error ?? `--version exited ${v.code}`}; optional (name ${e} in the box manifest's engines to require it)`));
+      continue;
+    }
     out.push(finding("engines", `engines:${e}:installed`, installed ? "ok" : "fail",
       installed ? `${bin}: ${firstLine(v.out) || "answers --version"}` : `${bin}: ${v.error ?? `--version exited ${v.code}: ${tail(v, 1)}`}`, INSTALL[e]));
     const id = `engines:${e}:login`;
@@ -344,7 +352,7 @@ function checkGroup(ws: BoxWorkspace[]): Finding[] {
 
 // ---------------------------------------------------------------- the run
 
-/** Every finding of `box` (undefined: the current workspace, if any, and the default engines), group by group. */
+/** Every finding of `box` (undefined: the current workspace, if any, the default engines and the optional ones), group by group. */
 export async function doctor(box: Box | undefined, o: { only?: readonly Group[]; now?: number; request?: typeof fetch } = {}): Promise<Finding[]> {
   const b: Box = box ?? { schema: BOX_SCHEMA };
   const here = findRepo();

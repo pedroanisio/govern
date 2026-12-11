@@ -24,6 +24,7 @@ function fakeBins(): string {
   sh("docker", 'for a; do i="$a"; done\ncase " $FAKE_IMAGES " in *" $i "*) echo sha256:1;; *) echo "Error: No such image: $i" >&2; exit 1;; esac');
   // A JSON default inside ${VAR-…} would end at its first }, so each fake picks its default in a separate step.
   sh("fake-claude", 'case "$1" in --version) echo "2.1.0 (Claude Code)";; auth) if [ -n "${FAKE_CLAUDE_STATUS+set}" ]; then printf "%s\\n" "$FAKE_CLAUDE_STATUS"; else echo \'{"loggedIn": true, "authMethod": "claude.ai"}\'; fi;; esac');
+  sh("fake-grok", 'case "$1" in --version) echo "1.0.52";; esac');
   sh("fake-codex", 'case "$1" in --version) echo "codex-cli 0.50.0";; login) [ "${FAKE_CODEX_LOGIN:-0}" = 0 ] && echo "Logged in using ChatGPT" || { echo "Not logged in" >&2; exit 1; };; esac');
   return d;
 }
@@ -38,7 +39,7 @@ function box(over: Record<string, string> = {}): { e: Env; bins: string; units: 
   writeFileSync(join(units, "govern-x-deliver.timer"), ACTIVE("timer"));
   const env = childEnv(e, {
     PATH: `${bins}:${process.env.PATH}`, FAKE_UNITS: units, FAKE_IMAGES: "govern-squad-flutter:1",
-    GOVERN_CLAUDE_BIN: join(bins, "fake-claude"), GOVERN_CODEX_BIN: join(bins, "fake-codex"), GOVERN_BIN: join(bins, "fake-govern"), ...over,
+    GOVERN_CLAUDE_BIN: join(bins, "fake-claude"), GOVERN_CODEX_BIN: join(bins, "fake-codex"), GOVERN_GROK_BIN: join(bins, "fake-grok"), GOVERN_BIN: join(bins, "fake-govern"), ...over,
   });
   return { e, bins, units, env };
 }
@@ -141,6 +142,32 @@ test("engines: installed and logged in passes; a missing binary is the agent's, 
   assert.equal(one(g, "engines:codex:installed").status, "fail");
   assert.equal(one(g, "engines:codex:installed").actor, "agent");
   assert.equal(one(g, "engines:codex:login").status, "skip", "no login probe without the binary");
+});
+
+test("engines: without engines in the manifest grok is checked too, but only as optional; a manifest's engines are just those", async () => {
+  const b = box();
+  const found = await run(b, { schema: BOX_SCHEMA }, { only: ["engines"] });
+  assert.deepEqual(found.map((f) => f.id), ["engines:claude:installed", "engines:claude:login", "engines:codex:installed", "engines:codex:login", "engines:grok:installed", "engines:grok:login"]);
+  assert.equal(one(found, "engines:grok:installed").status, "ok");
+  assert.match(one(found, "engines:grok:installed").evidence, /fake-grok: 1\.0\.52/);
+  assert.equal(one(found, "engines:grok:login").status, "skip", "grok has no login probe");
+
+  // 2026-12-11: doctor said nothing about grok on a box without it; "what about grok?" had to be answered by hand.
+  const none = box({ GOVERN_GROK_BIN: "/nonexistent/grok" });
+  const missing = await run(none, { schema: BOX_SCHEMA }, { only: ["engines"] });
+  const g = one(missing, "engines:grok");
+  assert.equal(g.status, "skip", "optional: a box without grok still passes");
+  assert.match(g.evidence, /\/nonexistent\/grok: not found; optional \(name grok in the box manifest's engines to require it\)/);
+  assert.equal(missing.filter((f) => f.status === "fail").length, 0);
+  assert.equal(missing.some((f) => f.id.startsWith("engines:grok:")), false);
+
+  const required = await run(none, manifest(none.e, {}, { engines: ["claude", "codex", "grok"] }), { only: ["engines"] });
+  assert.equal(one(required, "engines:grok:installed").status, "fail", "named in the manifest: required");
+  assert.match(one(required, "engines:grok:installed").fix ?? "", /GOVERN_GROK_BIN/);
+  assert.equal(one(required, "engines:grok:login").status, "skip");
+
+  const named = await run(b, manifest(b.e), { only: ["engines"] });
+  assert.equal(named.some((f) => f.id.startsWith("engines:grok")), false, "a manifest's engines are the only ones checked");
 });
 
 test("engines: an auth status that is not the JSON object claude prints fails, never counts as logged in", async () => {
