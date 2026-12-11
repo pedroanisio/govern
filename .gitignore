@@ -2,3 +2,4 @@ node_modules/
 generated/
 __pycache__/
 *.pyc
+var/out/govern/
