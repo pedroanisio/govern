@@ -184,6 +184,7 @@
 #                             above maxTimeoutSec (QUEUE/config.json, default 7200)
 #     --rm NAME               cmd, dep, process draft: remove the named command (cmd) or the dependency on that lane (dep); with process draft it takes no value and drops the draft
 #     --resource R            cmd: the resource the command runs on (checked now), so run needs no --on
+#     --refresh               cmd: take the lane's commands from its process's setup again (keeps those a person set)
 #     --set X                 check: set the lane's own exit check for --stage (ledgered; a swap is flagged)
 #     --stage S               check, advance: check: the stage --set applies to, or the active stage to check; advance: the active stage to move on from (a lane with parallel stages)
 #     --accept                check: the owner accepts that stage's flagged check changes (with --quote)

@@ -8,7 +8,7 @@ import { initializeBusiness, validateCase, gateApproved, setData } from './busin
 import { GovernError, fail, usage, readJson, writeJson, nowIso, latest, plain, clip, readJsonl } from "./util.ts";
 import type { Source } from "./approval.ts";
 import { repo, projectsDir, workflowFile, config, configFile, pathEntry } from "./workspace.ts";
-import { getProcess, processOf, processes, processName, manualOf, freezeProcess, snapshotProcess } from "./process.ts";
+import { getProcess, processOf, processes, processName, manualOf, freezeProcess, snapshotProcess, type Process } from "./process.ts";
 import { RUNTIME, EVENTS, ALERTS, SNAPSHOT, INVOCATION, type StageRuntime, type EventReceipt, type Alert, type Snapshot, type Invocation } from './lifecycle-schema.ts';
 import { validateRuntime } from './lifecycle-runtime.ts';
 import { withMutex } from "./locks.ts";
@@ -219,13 +219,7 @@ export function create(given: string, o: { kind?: string; process?: string; titl
   }
   const definition = snapshot ? snapshotProcess(snapshot) : getProcess(proc);
   const dir = projectDir(slug);
-  const commands = emptyRecord<string[] | Command>();
-  const files = emptyRecord<string>();
-  for (const g of definition.setup ?? []) {
-    if (g.ifFile !== undefined && !existsSync(join(dir, g.ifFile))) continue;
-    for (const [k, c] of Object.entries(g.commands ?? {})) commands[k] = Array.isArray(c) ? [...c] : { argv: [...c.argv], ...(c.timeout ? { timeout: c.timeout } : {}) };
-    for (const [k, pat] of Object.entries(g.files ?? {})) files[k] = pat;
-  }
+  const { commands, files } = setupOf(definition, dir);
   warnMissingPaths(commands);
   const p: Project = {
     version: 1, slug, title: o.title ?? slug, kind, process: proc, lang: o.lang ?? "en", ...(o.parent ? { parent: o.parent } : {}),
@@ -242,8 +236,20 @@ export function create(given: string, o: { kind?: string; process?: string; titl
   return p;
 }
 
+/** The commands and files a process's `setup` gives a lane in `dir`: each group whose `ifFile` exists there (or that
+ *  names none), later groups overriding earlier ones. Read at `govern new`, and again by `govern cmd --refresh`. */
+export function setupOf(definition: Pick<Process, "setup">, dir: string): { commands: Record<string, string[] | Command>; files: Record<string, string> } {
+  const commands = emptyRecord<string[] | Command>();
+  const files = emptyRecord<string>();
+  for (const g of definition.setup ?? []) {
+    if (g.ifFile !== undefined && !existsSync(join(dir, g.ifFile))) continue;
+    for (const [k, c] of Object.entries(g.commands ?? {})) commands[k] = Array.isArray(c) ? [...c] : { argv: [...c.argv], ...(c.timeout ? { timeout: c.timeout } : {}) };
+    for (const [k, pat] of Object.entries(g.files ?? {})) files[k] = pat;
+  }
+  return { commands, files };
+}
 /** A new lane's commands that use a {paths.NAME} the config lacks: a warning on stderr naming each key (the lane is still made). */
-function warnMissingPaths(commands: Record<string, string[] | Command>): void {
+export function warnMissingPaths(commands: Record<string, string[] | Command>): void {
   const known = config().paths ?? {}, missing = new Set<string>();
   for (const c of Object.values(commands)) for (const a of argvOf(c)) for (const m of a.matchAll(/\{paths\.([^{}]+)\}/g)) if (!Object.hasOwn(known, m[1]!)) missing.add(m[1]!);
   for (const n of missing) process.stderr.write(`warning: a command of this process uses {paths.${n}}, but ${configFile()} has no paths.${n} (it fails when run)\n`);

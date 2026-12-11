@@ -17,7 +17,7 @@ import { join, dirname, resolve, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID, createHash } from "node:crypto";
 import { GovernError, EXIT_STATE, fail, usage, parseArgs, opt, flag, many, flagNames, secondsOpt, nowIso, readJsonl, kTok, clip, shq, exitIfNodeGone, type Args, type FlagSpec } from "./lib/util.ts";
-import { stagesOf, load, save, create, stageOf, brief, appendLedger, resolveFile, ledgerFile, projectDir, checkSlug, checkOf, pendingCheckChanges, importUnaccepted, importQuarantined, quarantineDetail, blockedBy, laneState, driftWarning, laneSlugs, ledgerSlugs, laneRows, stateFile, argvOf, commandLine, frozenMessage, type Project, type Command } from "./lib/project.ts";
+import { stagesOf, load, save, create, stageOf, brief, appendLedger, setupOf, warnMissingPaths, resolveFile, ledgerFile, projectDir, checkSlug, checkOf, pendingCheckChanges, importUnaccepted, importQuarantined, quarantineDetail, blockedBy, laneState, driftWarning, laneSlugs, ledgerSlugs, laneRows, stateFile, argvOf, commandLine, frozenMessage, type Project, type Command } from "./lib/project.ts";
 import { importBundle } from "./lib/importlane.ts";
 import * as conversation from "./lib/conversation.ts";
 import { processes, getProcess, processOf, listLine, show, manualOf, draftProcess, drafts, getDraft, dropDraft, adoptDraft, type StageDef } from "./lib/process.ts";
@@ -624,6 +624,7 @@ const stagesChecking = (p: Project, name: string) => stagesOf(p).filter((s) => c
  *  command it names: redefining or removing such a command is flagged like a swap of the check itself. */
 function cmdCmd(a: Args): void {
   const p = load(a._[1]);
+  if (flag(a, "refresh")) return refreshCommands(p, a);
   const rm = opt(a, "rm");
   if (rm) {
     const from = p.commands[rm];
@@ -646,6 +647,31 @@ function cmdCmd(a: Args): void {
   save(p);
   appendLedger(p.slug, { kind: "cmd-set", name, from, to, stages: stagesChecking(p, name) });
   out(`${p.slug}: ${name} = ${commandLine(to)}`);
+}
+
+/** `govern cmd <slug> --refresh`: the lane's commands from its process's setup as it reads now (the pinned revision for a
+ *  pinned lane), as `govern new` would give them. A command the setup names is added, or updated when it differs, unless a
+ *  person set it with govern cmd (the ledger says so): that one is kept and named. Commands the setup does not name stay. */
+function refreshCommands(p: Project, a: Args): void {
+  if (opt(a, "rm") !== undefined || a._.length > 2) usage(`govern cmd ${p.slug} --refresh takes no command name, argv or --rm`);
+  const { commands } = setupOf(processOf(p), projectDir(p.slug));
+  warnMissingPaths(commands);
+  const byHand = new Set(readJsonl(ledgerFile(p.slug)).filter((e) => e.kind === "cmd-set" || e.kind === "cmd-rm").map((e) => String(e.name)));
+  const added: string[] = [], updated: Record<string, { from: string[] | Command; to: string[] | Command }> = {}, kept: string[] = [];
+  for (const [name, to] of Object.entries(commands)) {
+    const from = p.commands[name];
+    if (from !== undefined && sameCommand(from, to)) continue;
+    if (byHand.has(name)) { kept.push(name); continue; }
+    if (from === undefined) added.push(name); else updated[name] = { from, to };
+    p.commands[name] = to;
+  }
+  const changed = [...added, ...Object.keys(updated)];
+  for (const n of kept) out(`${p.slug}: kept ${n} = ${commandLine(p.commands[n] ?? [])} (set with govern cmd; the setup gives ${commandLine(commands[n]!)})`);
+  if (!changed.length) return out(`${p.slug}: the commands already match the setup of ${p.process}${p.processSnapshot ? " (the pinned revision)" : ""} — nothing changed`);
+  save(p);
+  appendLedger(p.slug, { kind: "cmd-refresh", process: p.process, added, updated, kept, stages: [...new Set(changed.flatMap((n) => stagesChecking(p, n)))] });
+  for (const n of added) out(`${p.slug}: added ${n} = ${commandLine(p.commands[n]!)}`);
+  for (const [n, u] of Object.entries(updated)) out(`${p.slug}: ${n} = ${commandLine(u.to)} (was ${commandLine(u.from)})`);
 }
 
 function cmdFile(a: Args): void {
@@ -1205,8 +1231,9 @@ export const COMMANDS: readonly Cmd[] = [
       "export the lane to a bundle under the workspace's state folder, import it as NEW, then delete the file: the\nsource's govern.json stays byte-identical and its ledger gains only the export entry. Omitting --template\ncontinues NEW at the source's stage with its history and every gate closed; --template starts NEW at the process's\nfirst stage with no history. --exclude (repeatable) skips matching paths, as in govern export"]], run: cmdClone },
   { name: "done", section: 0, flags: { value: ["engine"] }, lines: [["<slug> [--engine claude|codex|grok]", "end the current work segment"]],
     run: (a) => { const p = load(a._[1]); appendLedger(p.slug, { kind: "done", engine: engineOf(a), session: sessionOf(engineOf(a)) }); out(`${p.slug}: segment closed`); } },
-  { name: "cmd", section: 0, flags: { value: ["timeout", "rm", "resource"] },
-    lines: [["<slug> [<name> [--timeout S] [--resource R] -- <argv…>] | --rm <name>", "list or set the lane's commands (S: foreground limit, default 1800; R: the resource it runs on (checked now), so\nrun needs no --on; ledgered; redefining or removing a stage's check command is flagged)"]],
+  { name: "cmd", section: 0, flags: { value: ["timeout", "rm", "resource"], bool: ["refresh"] },
+    lines: [["<slug> [<name> [--timeout S] [--resource R] -- <argv…>] | --rm <name>", "list or set the lane's commands (S: foreground limit, default 1800; R: the resource it runs on (checked now), so\nrun needs no --on; ledgered; redefining or removing a stage's check command is flagged)"],
+      ["<slug> --refresh", "take the lane's commands from its process's setup again: add or update the ones it names, keep one a person\nset with govern cmd (named) and any the setup does not name; ledgered"]],
     run: cmdCmd },
   { name: "file", section: 0, lines: [["<slug> <name> <path-or-glob>", "name a file (a glob means its newest match)"]], run: cmdFile },
 

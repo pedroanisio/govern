@@ -744,3 +744,26 @@ test("a setup command may carry its own timeout ({argv, timeout}): the new lane'
   proc({ build: { argv: ["make"], timeout: -1 } });
   assert.match(govern(e, ["new", "l2", "--process", "long", "--title", "L"]).err, /setup\[0\]\.commands\.build\.timeout/);
 });
+
+test("cmd --refresh takes a later setup into a lane: it adds and updates the setup's commands, and keeps a person's", () => {
+  const e = makeEnv();
+  const proc = (commands: unknown) => write(join(e.root, "PALS-Notes", "processes", "long.json"), JSON.stringify({ version: 1, name: "long", stages: [{ name: "build" }], setup: [{ commands }] }));
+  proc({ build: ["make"], lint: ["lint", "old"], test: ["t", "1"] });
+  assert.equal(govern(e, ["new", "l", "--process", "long", "--title", "L"]).code, 0);
+  assert.equal(govern(e, ["cmd", "l", "lint", "--", "lint", "mine"]).code, 0);
+  assert.equal(govern(e, ["cmd", "l", "mine", "--", "echo", "hi"]).code, 0);
+  assert.equal(govern(e, ["cmd", "l", "--rm", "test"]).code, 0);
+  proc({ build: { argv: ["make", "all"], timeout: 7200 }, lint: ["lint", "new"], test: ["t", "2"], docs: ["mkdocs"] });
+  const r = govern(e, ["cmd", "l", "--refresh"]);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /kept lint = lint mine \(set with govern cmd; the setup gives lint new\)/);
+  assert.match(r.out, /kept test/);
+  assert.match(r.out, /added docs = mkdocs/);
+  assert.match(r.out, /build = .*make all.* \(was make\)/);
+  assert.deepEqual(state(e, "l").commands, { build: { argv: ["make", "all"], timeout: 7200 }, lint: ["lint", "mine"], mine: ["echo", "hi"], docs: ["mkdocs"] });
+  const led = readFileSync(join(e.projects, "l", "govern", "ledger.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const entry = led.find((x) => x.kind === "cmd-refresh");
+  assert.deepEqual([entry.added, Object.keys(entry.updated), entry.kept], [["docs"], ["build"], ["lint", "test"]]);
+  assert.match(govern(e, ["cmd", "l", "--refresh"]).out, /already match the setup of long — nothing changed/);
+  assert.equal(govern(e, ["cmd", "l", "x", "--refresh"]).code, 2);
+});
