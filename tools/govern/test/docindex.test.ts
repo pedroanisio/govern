@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { HERE } from "./helpers.ts";
 
 const GOVERN_DIR = resolve(HERE, "..");
@@ -25,4 +25,21 @@ test("every govern document is linked from the README's documentation index", ()
   assert.ok(documents().filter((d) => d.startsWith("docs/")).length > 10, "the docs/ folder is read");
   const missing = documents().filter((d) => !linked.has(d));
   assert.deepEqual(missing, [], `README.md does not link: ${missing.join(", ")}`);
+});
+
+/** Every Markdown file in the repository, outside dependencies and test fixtures. */
+function markdown(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) return ["node_modules", ".git", "fixtures", "generated"].includes(e.name) ? [] : markdown(p);
+    return e.name.endsWith(".md") ? [p] : [];
+  });
+}
+
+test("no document says it may be a hallucination: the tests keep the documents true, and an agent follows them", () => {
+  const repo = resolve(GOVERN_DIR, "../..");
+  const files = markdown(repo);
+  assert.ok(files.length > 40, "the repository's Markdown is read");
+  const noticed = files.filter((f) => /may be invalid, erroneous, or a hallucination|should be taken for granted/i.test(readFileSync(f, "utf8")));
+  assert.deepEqual(noticed.map((f) => relative(repo, f)), []);
 });

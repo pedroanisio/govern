@@ -1,13 +1,3 @@
----
-disclaimer:
-  notice: >-
-    No information within this document should be taken for granted.
-    Any statement or premise not backed by a real logical definition
-    or verifiable reference may be invalid, erroneous, or a hallucination.
-  generated_by: "Claude Sonnet 5.5 via Claude Code; revised by Claude Opus 5.5 via Claude Code"
-  date: "2026-10-14"
----
-
 # Working on a video with govern
 
 The manual of the `video` process (`govern manual video`). It adds to the general manual (`govern manual`): read that first. A video lane runs plan, script, script-check, sound, preview, produce, final, deliver, with the owner's gates `script`, `final` and `publish`.

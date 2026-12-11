@@ -18,5 +18,5 @@ test("docs/PEERS.md documents exactly the peer HTTP routes and all peer subcomma
   assert.match(readFileSync(resolve(dir, "README.md"), "utf8"), /\]\(docs\/PEERS\.md\)/);
   assert.match(readFileSync(resolve(dir, "docs/REMOTE.md"), "utf8"), /\]\(PEERS\.md\)/);
   assert.match(readFileSync(resolve(dir, "SKILL.md"), "utf8"), /NAME@PEER/);
-  assert.match(doc, /disclaimer:/); assert.match(doc, /\]\(\.\.\/README\.md\)/);
+  assert.match(doc, /\]\(\.\.\/README\.md\)/);
 });

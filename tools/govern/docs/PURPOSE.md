@@ -1,13 +1,3 @@
----
-disclaimer:
-  notice: >-
-    No information within this document should be taken for granted.
-    Any statement or premise not backed by a real logical definition
-    or verifiable reference may be invalid, erroneous, or a hallucination.
-  generated_by: "Claude Opus 5.5 via Claude Code"
-  date: "2026-10-15"
----
-
 # Why govern exists
 
 Part of [govern](../README.md).

@@ -1,13 +1,3 @@
----
-disclaimer:
-  notice: >-
-    No information within this document should be taken for granted.
-    Any statement or premise not backed by a real logical definition
-    or verifiable reference may be invalid, erroneous, or a hallucination.
-  generated_by: "Claude Opus 5.5 via Claude Code"
-  date: "2026-12-10"
----
-
 # Developing govern
 
 Part of [govern](../README.md).
@@ -105,9 +95,9 @@ are: the changelog and the press release ([press/release.md](../press/release.md
 - The first line after the title names where the document belongs: `Part of [govern](../README.md).`, or
   `One of the [govern extensions](../README.md).` in an extension's folder.
 - Links are relative, to files that exist, and a `#anchor` names a heading of the target.
-- The `disclaimer` frontmatter (`notice`, `generated_by`, `date`) records which model wrote a document and when. Many
-  documents carry it, some do not; where it is, it is kept as written on later edits, and a new document written by a
-  model adds its own. `test/docsync-peer.test.ts` requires it on `docs/PEERS.md`.
+- A document has no frontmatter and no notice that it may be wrong: what it says is kept true by the tests below, and
+  an agent follows it. `test/docindex.test.ts` fails on a "may be a hallucination" notice. Site pages and prompts
+  have frontmatter of their own, with their own keys.
 - Write the rule, not the history: "a stage with no check needs `--note`", not "since 0.3, a stage…".
 - `SKILL.md` stays at most 9,000 bytes: it is read at the start of every session. Detail goes to `REFERENCE.md`, whose
   section headings are stable and listed at its top.
@@ -118,7 +108,7 @@ are: the changelog and the press release ([press/release.md](../press/release.md
 ### What the tests check
 
 - `docindex.test.ts`: every document in `docs/`, at the tool root, each process manual and the Android README is linked
-  from the README.
+  from the README, and no Markdown file in the repository says it may be a hallucination.
 - `manual-core.test.ts`: `SKILL.md`'s size and headings, `REFERENCE.md`'s section list, and that no command or flag the
   old manual named is lost.
 - `docdrift.test.ts`, `manpage.test.ts`, `commands.test.ts`: numbers, runner lists, flags, environment variables and
