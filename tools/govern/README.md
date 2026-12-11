@@ -113,6 +113,8 @@ Every document below is linked from here; `test/docindex.test.ts` fails when one
   CLIs' releases and how each one lists its models; then the record of the Antigravity (agy), OpenCode and Muse Code engines (how
   govern calls each, its seal, what is not closed, and the probes each point rests on).
 - [CHANGELOG.md](CHANGELOG.md): every release.
+- [specs/](specs/0.5.0-channels.md): plans for releases not built yet. Each describes what is to be built, not govern
+  as it is, and is removed once its rules are in the documents above. Now: [0.5.0, channels](specs/0.5.0-channels.md).
 - [site/](site/README.md): the website generator and its content; [brand/](brand/BRAND.md): the mark and palette;
   [press/](press/README.md): the press release.
 
@@ -126,6 +128,7 @@ Every document below is linked from here; `test/docindex.test.ts` fails when one
 | [checks/](checks/), [schemas/](schemas/), [capabilities/](capabilities/) | built-in reply checks, reply schemas, capability grants |
 | [examples/](examples/) | example processes, connectors and complete setups |
 | [docs/](docs/) | the documents listed above |
+| [specs/](specs/0.5.0-channels.md) | plans for releases not built yet |
 | [test/](test/) | the test suites |
 | [scripts/](scripts/) | coverage, packaging and release notes |
 | [site/](site/README.md), [brand/](brand/BRAND.md), [press/](press/README.md), [android/](android/README.md) | the website, brand images, press release, Android app |
