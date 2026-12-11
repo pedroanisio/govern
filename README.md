@@ -98,6 +98,7 @@ To teach an agent to operate it, `govern install-skill` links govern's manual in
 - [ext/README.md](tools/govern/ext/README.md): the extensions: other hosts, a phone app, Slack, conversations and
   business workflows.
 - [docs/DEVELOPING.md](tools/govern/docs/DEVELOPING.md): tests, coverage, releasing and the documentation conventions.
+- [AGENTS.md](AGENTS.md): setup, checks and rules for a coding agent changing this repository.
 - [CHANGELOG.md](tools/govern/CHANGELOG.md): what changed in each release.
 
 ## This repository

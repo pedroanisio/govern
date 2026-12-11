@@ -83,6 +83,7 @@ building. Installing a release is in the [README](../README.md#install).
 | A topic: a feature area, a protocol, a tutorial | `docs/NAME.md`, an upper-case name | people, and agents pointed at it by `govern help --topics` |
 | A built-in process's manual | `processes/<name>/MANUAL.md`, named by the process's `manual` | `govern manual <name>` |
 | What a folder holds | `README.md` in that folder | people browsing the tree |
+| How to work on the repository | [AGENTS.md](../../../AGENTS.md) at the repository root; `CLAUDE.md` imports it | coding agents changing govern |
 | What changed | [CHANGELOG.md](../CHANGELOG.md), Keep a Changelog | people; the release notes |
 | The website | `site/content/`, its own Markdown contract ([site/README.md](../site/README.md)) | the published site |
 
