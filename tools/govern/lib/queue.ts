@@ -1091,11 +1091,27 @@ export function antigravityRefusal(cwd: string): string | undefined {
 
 /** The environment half of an antigravity seal: HOME is the run's private folder, so the user's ~/.gemini (settings, permission
  *  grants, hooks, MCP servers, plugins, skills, GEMINI.md) is not found; the login is read from the OS keyring, not HOME (probed: agy
- *  1.5.28 signs in with an empty HOME and no D-Bus variables, through /run/user/UID/bus). The markers of an agy, grok or Claude shell are dropped. */
+ *  1.5.28 signs in with an empty HOME and no D-Bus variables, through /run/user/UID/bus; on macOS through the keychain linked by
+ *  linkKeychains). The markers of an agy, grok or Claude shell are dropped. */
 export function antigravityEnv(privateHome: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...childEnv(), HOME: privateHome };
   for (const k of Object.keys(env)) if (k.startsWith("ANTIGRAVITY_") || k === "GROK_AGENT" || k === "GROK_SESSION_ID") delete env[k];
   return env;
+}
+
+/** On macOS agy's login is in the user's login keychain, which `/usr/bin/security` (what agy's keyring library runs) finds through
+ *  $HOME: the default keychain is ~/Library/Keychains/login.keychain, and Security resolves `~` from getenv("HOME")
+ *  (Apple's DLDBListCFPref.cpp). So with a private HOME agy finds no keychain and reports "not signed in" (#42). The private HOME
+ *  gets a link to the real keychain folder, and nothing else of ~/Library. The folder is linked, not the file, because a keychain
+ *  write renames a new file over the old one, which would replace a linked file inside the private HOME. The user's home is
+ *  homedir(), as the other seals take their logins from (lib/grokhome.ts). A run can already read any path, so the link reaches nothing new, and the gate keeps
+ *  every write inside the task's folder. On Linux the login comes from the Secret Service over D-Bus, and nothing is linked. */
+export function linkKeychains(privateHome: string, platform: NodeJS.Platform = process.platform, realHome: string = homedir()): void {
+  if (platform !== "darwin") return;
+  const real = join(realHome, "Library", "Keychains");
+  if (!existsSync(real)) return;
+  mkdirSync(join(privateHome, "Library"), { recursive: true, mode: 0o700 });
+  symlinkSync(real, join(privateHome, "Library", "Keychains"));
 }
 
 const shq = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`;
@@ -1115,6 +1131,7 @@ function runAntigravity(reg: Registry, prof: Profile, cwd: string, p: string, ti
   try {
     const home = join(base, "home"), config = join(home, ".gemini", "config");
     mkdirSync(config, { recursive: true, mode: 0o700 });
+    linkKeychains(home);
     const spec = antigravitySpec(reg, prof), gateFile = join(base, "gate.json"), settings = join(base, "settings.json");
     const gateLog = join(base, "gate.log");
     writeFileSync(gateFile, JSON.stringify({ read: spec.read, write: spec.write, root: realpathSync(cwd), protect: [...ANTIGRAVITY_PROTECTED], log: gateLog }));

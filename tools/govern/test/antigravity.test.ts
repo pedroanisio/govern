@@ -4,12 +4,12 @@
 // --to auto. No test reaches the real agy: makeEnv pins GOVERN_ANTIGRAVITY_BIN to the fake.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { makeEnv, govern, jsonl, write, tempDir, fixture, HERE, type Env } from "./helpers.ts";
 import { decide } from "../lib/antigravity-gate.ts";
-import { antigravityResult, antigravityStreamSpent, antigravityRefusal, antigravityUngated } from "../lib/queue.ts";
+import { antigravityResult, antigravityStreamSpent, antigravityRefusal, antigravityUngated, linkKeychains } from "../lib/queue.ts";
 import { origin, type Ancestry } from "../lib/approval.ts";
 import { chooseRunner } from "../lib/tune.ts";
 
@@ -334,4 +334,28 @@ test("--to auto considers antigravity only where agy resolves, on the same rules
   assert.match(at(e.env.GOVERN_ANTIGRAVITY_BIN).reason, /^antigravity: 100% verified, mean 5k in over its last 4 runs/);
   assert.equal(at(join(e.root, "missing-agy")).runner, "codex", "agy does not resolve: not a candidate whatever its numbers");
   assert.equal(at(undefined).runner, "codex", "no agy on PATH");
+});
+
+test("on macOS a private HOME gets a link to the real keychain folder, and nothing else of ~/Library; elsewhere nothing (#42)", () => {
+  const real = tempDir("agy-real-home"), keychains = join(real, "Library", "Keychains");
+  write(join(keychains, "login.keychain-db"), "encrypted");
+  write(join(real, "Library", "Preferences", "other.plist"), "not linked");
+  // macOS: Security finds the login keychain through $HOME, so the folder is linked (a keychain write renames over the file)
+  const mac = tempDir("agy-private-mac");
+  linkKeychains(mac, "darwin", real);
+  assert.ok(lstatSync(join(mac, "Library", "Keychains")).isSymbolicLink());
+  assert.equal(readlinkSync(join(mac, "Library", "Keychains")), keychains);
+  assert.equal(existsSync(join(mac, "Library", "Preferences")), false, "only the keychain folder");
+  assert.equal(existsSync(join(mac, ".gemini")), false, "never the user's agy settings");
+  // removing the private HOME after the run removes the link, not the user's keychains
+  rmSync(mac, { recursive: true, force: true });
+  assert.equal(readFileSync(join(keychains, "login.keychain-db"), "utf8"), "encrypted");
+  // Linux reads the login from the Secret Service over D-Bus: nothing is linked
+  const linux = tempDir("agy-private-linux");
+  linkKeychains(linux, "linux", real);
+  assert.equal(existsSync(join(linux, "Library")), false);
+  // a macOS home with no keychain folder: nothing to link, and no dangling link
+  const bare = tempDir("agy-private-bare");
+  linkKeychains(bare, "darwin", tempDir("agy-no-keychains"));
+  assert.equal(existsSync(join(bare, "Library")), false);
 });

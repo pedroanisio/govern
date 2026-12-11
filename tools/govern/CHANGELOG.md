@@ -11,6 +11,7 @@ All notable changes to govern are documented here, following Keep a Changelog.
 
 ### Fixed
 
+- On macOS a sealed Antigravity run, and `govern doctor`'s check of it, found no login: agy reads it from the login keychain through `/usr/bin/security`, which finds the keychain through `$HOME`, and a sealed run's HOME is private. The private HOME now holds a link to the user's `~/Library/Keychains` folder and nothing else of `~/Library`, and the doctor's hint on macOS names a locked keychain instead of the session bus (#42). The cause and the fix come from Apple's Security source; they have not yet been run on a Mac.
 - A lock guard, session or dispatcher record holding a pid that is not a positive integer (such as `-1` in a malformed guard) was read as a live process where govern reads the process table through `ps` (macOS): `ps` refuses the pid, and the signal-0 fallback succeeds for `-1` (every process) and `0` (the caller's group). A lock waiting on such a guard waited its whole timeout. Such a pid now names no process (#41).
 - Tests that failed on macOS because of the test, not of govern: the tests resolve their temp folders (`/var` is a link to `/private/var`, and govern resolves the paths it is given), and the tests that need systemd units, `/proc`, or GNU tar and `sha256sum` are skipped elsewhere, saying why (#41).
 

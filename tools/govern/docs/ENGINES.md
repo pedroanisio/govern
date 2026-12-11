@@ -202,6 +202,12 @@ has five parts.
 1. **A private `HOME`.** The user's `~/.gemini` (settings, permission grants, hooks, MCP servers, plugins, skills,
    `GEMINI.md`) is not found. The login is not in HOME: `agy login --status` reports signed in with an empty HOME and
    without `DBUS_SESSION_BUS_ADDRESS`; strace shows it reaching the session bus at `/run/user/UID/bus` (the OS keyring).
+   On macOS the login is in the user's login keychain, which agy reads through `/usr/bin/security` (its keyring library is
+   zalando/go-keyring), and Security finds that keychain through `$HOME` (`~/Library/Keychains`, with `~` read from
+   `getenv("HOME")` in Apple's `DLDBListCFPref.cpp`). So with an empty HOME agy reported "not signed in" there (#42). The
+   private HOME now holds a link to the user's `~/Library/Keychains` folder, and nothing else of
+   `~/Library`. The folder is linked, not the file, because a keychain write renames a new file over the old one. This rests
+   on Apple's source and reports from other tools, not on a probe run on a Mac.
 2. **agy's deny rules**, passed with `--settings` as `{"permissions": {"deny": [...]}}` (the key is `permissions`;
    `permission` is refused as unknown): `command(*)`, `mcp(*)`, `read_url(*)`, `execute_url(*)`, and `write_file(*)`
    for a profile that may not write. A deny wins over every allow: `write_file(*)` blocked a write that the hook allowed,
@@ -268,8 +274,9 @@ has five parts.
 
 `agy --version` and `agy login --status` (exit 0 when signed in, 1 otherwise; added in 1.5.28). The status line names
 the account, so the finding keeps only the sign-in method in parentheses. The fix is `agy login --no-browser`. The
-status is asked with an empty private HOME, as a sealed run asks; a login that only the user's own HOME shows (no
-keyring reachable) fails with its own message, since every dispatched run would.
+status is asked with a private HOME, as a sealed run asks (on macOS with the keychain folder linked in); a login that only
+the user's own HOME shows (no keyring reachable, or on macOS a locked keychain) fails with its own message, since every
+dispatched run would.
 
 ## OpenCode
 

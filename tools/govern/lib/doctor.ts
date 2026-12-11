@@ -13,7 +13,7 @@ import { clip, fail, GovernError, usage } from "./util.ts";
 import { config, findRepo, inRepo, FOLDER_OVERRIDES, CONFIG_FILE } from "./workspace.ts";
 import { processes } from "./process.ts";
 import { registry, checkProblem, extraDir, readCheck, checkState, profileHash } from "./caps.ts";
-import { QUEUE, antigravityEnv, opencodeEnv, opencodeRefusal, museEnv, prepareMuseHome } from "./queue.ts";
+import { QUEUE, antigravityEnv, linkKeychains, opencodeEnv, opencodeRefusal, museEnv, prepareMuseHome } from "./queue.ts";
 import { classify, unitProperties } from "./services.ts";
 import { enabledNames, loadExtension } from "./ext.ts";
 
@@ -74,6 +74,17 @@ const BOX = obj({ schema: semver1 }, {
     checks: arr(obj({ name, argv: arr(name, { nonEmpty: true }) }, { timeoutSec: posInt, actor })),
   })),
 });
+
+/** What doctor says when agy is signed in for the user's own HOME but not for a sealed run's private one, and what to do: on
+ *  macOS the login is in the login keychain, linked into the private HOME (lib/queue.ts linkKeychains), so a locked keychain
+ *  (as over SSH) is the likely cause; elsewhere the desktop keyring is reached over the session bus (#42). */
+export function agyPrivateHomeHint(platform: NodeJS.Platform, user: string): [string, { actor: "operator"; fix: string }] {
+  return platform === "darwin"
+    ? ["signed in, but not where a sealed run looks: with a private HOME agy finds no login (it reads it from the login keychain, linked into that HOME; is the keychain locked, as over SSH?)",
+       { actor: "operator", fix: `Run doctor in ${user}'s desktop session, where the login keychain is unlocked, or unlock it with security unlock-keychain.` }]
+    : ["signed in, but not where a sealed run looks: with a private HOME agy finds no login (it reads it from the desktop keyring; is the session bus running?)",
+       { actor: "operator", fix: `Run doctor in ${user}'s desktop session, or sign agy in where its keyring is reachable without HOME.` }];
+}
 
 /** `raw` (the contents of `file`, already parsed) as a box manifest: typed, unknown keys refused, each workspace path made
  *  absolute (`~/` is `home`, a relative path is the manifest's folder's), a path or a workspace name given twice refused. */
@@ -283,13 +294,12 @@ function engineGroup(box: Box): Finding[] {
       // the desktop keyring (agy 1.5.28). A login only the user's own HOME can see is reported apart: the dispatcher's runs fail.
       const home = mkdtempSync(join(tmpdir(), "govern-doctor-agy-"));
       let l: Ran;
-      try { l = runProgram(bin, ["login", "--status"], { env: antigravityEnv(home) }); } finally { rmSync(home, { recursive: true, force: true }); }
+      try { linkKeychains(home); l = runProgram(bin, ["login", "--status"], { env: antigravityEnv(home) }); } finally { rmSync(home, { recursive: true, force: true }); }
       const ok = !l.error && l.code === 0, how = /\(([^()]{1,40})\)\s*\.?\s*$/.exec(firstLine(l.out))?.[1];
       const own = ok || l.error ? undefined : runProgram(bin, ["login", "--status"]);
       const fix = { actor: "operator" as const, fix: `Sign agy in as ${userInfo().username}. On a box without a browser it falls back to a code to paste.`, command: "agy login --no-browser" };
       if (own && !own.error && own.code === 0)
-        out.push(finding("engines", id, "fail", "signed in, but not where a sealed run looks: with a private HOME agy finds no login (it reads it from the desktop keyring; is the session bus running?)",
-          { actor: "operator", fix: `Run doctor in ${userInfo().username}'s desktop session, or sign agy in where its keyring is reachable without HOME.` }));
+        out.push(finding("engines", id, "fail", ...agyPrivateHomeHint(process.platform, userInfo().username)));
       else out.push(finding("engines", id, ok ? "ok" : "fail", ok ? `signed in${how ? ` (${how})` : ""}` : `not signed in: ${l.error ?? `login --status exited ${l.code}`}`, fix));
       continue;
     }

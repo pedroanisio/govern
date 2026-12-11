@@ -7,7 +7,7 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { makeEnv, childEnv, govern, write, tempDir, GOVERN, type Env } from "./helpers.ts";
-import { parseBox, doctor, report, GROUPS, type Box, type Finding } from "../lib/doctor.ts";
+import { parseBox, doctor, report, GROUPS, agyPrivateHomeHint, type Box, type Finding } from "../lib/doctor.ts";
 import { BOX_SCHEMA } from "../lib/doctor.ts";
 import { apply, autoPass } from "../lib/onboard.ts";
 
@@ -633,4 +633,12 @@ test("slack: an env file that does not hold the token variable fails as unset, n
   assert.equal(t.status, "fail");
   assert.match(t.evidence, /SLACK_BOT_TOKEN is not set and .*slack\.env does not hold it/);
   assert.equal(t.action?.kind, "slack-token", "the operator can paste it");
+});
+
+test("agy signed in only for the user's own HOME: on macOS the hint names a locked login keychain, elsewhere the session bus (#42)", () => {
+  const [mac, macFix] = agyPrivateHomeHint("darwin", "ana"), [linux, linuxFix] = agyPrivateHomeHint("linux", "ana");
+  assert.match(mac, /login keychain/); assert.doesNotMatch(mac, /session bus/);
+  assert.match(macFix.fix, /security unlock-keychain/);
+  assert.match(linux, /session bus/); assert.doesNotMatch(linux, /keychain/);
+  assert.match(linuxFix.fix, /ana's desktop session/);
 });
