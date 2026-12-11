@@ -37,7 +37,7 @@ Run the type check and the suites near your change while working, and the whole 
 - A new or changed command, flag or environment variable must appear in its usage line, in the manpage, and in
   `SKILL.md` or `REFERENCE.md` as the drift tests require. Read the failing test's message: it names what is missing.
 - `SKILL.md` stays at most 9,000 bytes. Detail goes to `REFERENCE.md`, whose section list at the top must match its
-  headings.
+  headings; a long rule there has one sentence per line, and no line is over 1,000 characters.
 - Every document is linked from `tools/govern/README.md`. No document carries frontmatter or a "may be a
   hallucination" notice.
 - A user-visible change gets a line under `## [Unreleased]` in [CHANGELOG.md](tools/govern/CHANGELOG.md).
