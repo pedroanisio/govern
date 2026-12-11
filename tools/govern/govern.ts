@@ -38,6 +38,7 @@ import * as reaping from "./lib/reap.ts";
 import * as slicing from "./lib/slice.ts";
 import * as allowances from "./lib/allowances.ts";
 import { registry, getProfile, listText, showText, failing, writes, readCheck, checkState, profileHash } from "./lib/caps.ts";
+import { models, modelsText } from "./lib/models.ts";
 import { asksForChanges, WRITE_RULE } from "./lib/writeask.ts";
 import { checkProfile } from "./lib/capcheck.ts";
 import { tune, chooseRunner } from "./lib/tune.ts";
@@ -1491,6 +1492,15 @@ export const COMMANDS: readonly Cmd[] = [
       out(name ? showText(reg, qdir, getProfile(name, reg)) : listText(reg, qdir, ws ? queue.shadowing() : []));
     } },
 
+  { name: "models", section: 6, flags: { bool: ["json"] },
+    lines: [["[<engine>…] [--json]", "the models each engine offers this account, asked of its CLI (no model runs), and which govern runs: for tasks,\nfor self-tests and in profiles that name one; a model govern would pass that the engine does not list is flagged.\nAn engine that is not installed is said so; exit 1 when an engine named, or one installed, could not be asked"]],
+    run: (a) => {
+      const named = a._.slice(1);
+      for (const n of named) if (!(ENGINES as readonly string[]).includes(n)) usage(`govern models [<engine>…]: ${n} is not an engine (${ENGINES.join(", ")})`);
+      const rs = models(named.length ? (named as Engine[]) : undefined);
+      if (flag(a, "json")) outJson({ engines: rs }); else out(modelsText(rs));
+      if (rs.some((r) => r.listing.kind === "error" || (named.length > 0 && r.listing.kind === "missing"))) process.exitCode = 1;
+    } },
   { name: "desk", section: 7, flags: { bool: ["json"] }, lines: [["[--json]", "every lane, your inbox, the queue, today's tokens, the units in `watch` (no model runs; an enabled extension adds its own lines);\n--json prints the same sections as fields"]], run: async (a) => {
     const d = desk(await extensions.deskLines());
     if (flag(a, "json")) outJson(d.data); else out(d.text);

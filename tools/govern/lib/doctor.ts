@@ -165,8 +165,10 @@ const INSTALL: Record<Engine, Remedy> = {
 };
 /** The variable that names each engine's binary, and the command it is found by on PATH without it. */
 const BIN_VAR: Record<Engine, string> = { claude: "GOVERN_CLAUDE_BIN", codex: "GOVERN_CODEX_BIN", grok: "GOVERN_GROK_BIN", antigravity: "GOVERN_ANTIGRAVITY_BIN", opencode: "GOVERN_OPENCODE_BIN", muse: "GOVERN_MUSE_BIN" };
-const command = (e: Engine): string => (e === "antigravity" ? "agy" : e);
-const binOf = (e: Engine): string => process.env[BIN_VAR[e]] ?? command(e);
+/** The command an engine is found by on PATH (agy for antigravity). */
+export const command = (e: Engine): string => (e === "antigravity" ? "agy" : e);
+/** The binary govern runs for an engine: its GOVERN_<E>_BIN, else its command on PATH. */
+export const binOf = (e: Engine): string => process.env[BIN_VAR[e]] ?? command(e);
 /** Where each engine's own installer puts it, under HOME (seen 2026-12-11: claude, codex, grok and agy in ~/.local/bin, grok's own
  *  copy in ~/.grok/bin, opencode in ~/.opencode/bin, muse in ~/.local/bin). An installer adds its folder to the shell's rc file; a service's PATH, or a
  *  shell that does not read that file, has none of them, and doctor would report an installed engine as missing. */

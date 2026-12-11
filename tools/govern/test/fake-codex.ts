@@ -11,6 +11,11 @@
 import { appendFileSync, readFileSync, writeFileSync, existsSync, readdirSync, lstatSync, mkdirSync } from "node:fs";
 
 const argv = process.argv.slice(2);
+// argv[0] === "debug" && argv[1] === "models": the listing captured from the real CLI (test/fixtures/models/codex-0.174.0.json), or $FAKE_CODEX_MODELS when set; $FAKE_CODEX_MODELS_EXIT is its status.
+if (argv[0] === "debug" && argv[1] === "models") {
+  process.stdout.write(process.env.FAKE_CODEX_MODELS ?? readFileSync(new URL("./fixtures/models/codex-0.174.0.json", import.meta.url), "utf8"));
+  process.exit(Number(process.env.FAKE_CODEX_MODELS_EXIT ?? 0));
+}
 if (process.env.FAKE_CODEX_ARGV_OUT) appendFileSync(process.env.FAKE_CODEX_ARGV_OUT, JSON.stringify(argv) + "\n");
 if (process.env.FAKE_CODEX_HOME_OUT) {
   const home = process.env.CODEX_HOME ?? "";

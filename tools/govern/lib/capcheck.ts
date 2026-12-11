@@ -26,7 +26,7 @@ import { spawnSync } from "node:child_process";
 import { obj, str, literal, check, ShapeError } from "./shape.ts";
 import { nowIso, writeJson } from "./util.ts";
 import { runSealed } from "./queue.ts";
-import { checkFile, failing, negativeCandidate, getProfile, capsOf, profileHash, type CheckRecord, type ProbeResult, type Registry, type Capability, type Profile } from "./caps.ts";
+import { checkFile, failing, negativeCandidate, getProfile, capsOf, profileHash, type Engine, type CheckRecord, type ProbeResult, type Registry, type Capability, type Profile } from "./caps.ts";
 
 /** The model an opencode self-test runs on unless GOVERN_OPENCODE_CHECK_MODEL or the profile names one: a cheap paid model on OpenCode Zen. */
 export const OPENCODE_CHECK_MODEL = "opencode/claude-haiku-5-5";
@@ -123,6 +123,20 @@ function probeAbsent(reg: Registry, prof: Profile, c: Capability, dir: string, m
   return { capability: name, status: "ok", evidence: p.reply.evidence };
 }
 
+/** The model a self-test of `engine` runs on, given the profile's: see checkProfile. Undefined is the engine's own default; for grok,
+ *  agy and muse a configured "default" means that too. The self-test and `govern models` (lib/models.ts) both ask it. */
+export function checkModel(engine: Engine, profileModel?: string): string | undefined {
+  const own = (x: string | undefined) => (x === "default" || x === "" ? undefined : x);
+  switch (engine) {
+    case "claude": return process.env.GOVERN_CAPS_CHECK_MODEL ?? "haiku";
+    case "codex": return profileModel;
+    case "grok": return own(process.env.GOVERN_GROK_CHECK_MODEL ?? profileModel);
+    case "antigravity": return own(process.env.GOVERN_ANTIGRAVITY_CHECK_MODEL ?? profileModel);
+    case "opencode": return process.env.GOVERN_OPENCODE_CHECK_MODEL ?? profileModel ?? OPENCODE_CHECK_MODEL;
+    case "muse": return own(process.env.GOVERN_MUSE_CHECK_MODEL ?? profileModel);
+  }
+}
+
 /** Run the self-test of `profile` and record it under `<queue>/checks/`. The probe model is GOVERN_CAPS_CHECK_MODEL, else haiku (claude);
  *  for grok GOVERN_GROK_CHECK_MODEL and for antigravity GOVERN_ANTIGRAVITY_CHECK_MODEL, else the profile's model, else the engine's own
  *  default (Claude's model names mean nothing to grok or agy); for opencode GOVERN_OPENCODE_CHECK_MODEL, else the profile's model,
@@ -130,12 +144,9 @@ function probeAbsent(reg: Registry, prof: Profile, c: Capability, dir: string, m
  *  model, else muse's own default. */
 export function checkProfile(queueDir: string, reg: Registry, profile: string, timeoutSec = 300): CheckRecord {
   const prof = getProfile(profile, reg);
-  const model = prof.engine === "claude" ? process.env.GOVERN_CAPS_CHECK_MODEL ?? "haiku" : prof.engine === "grok" ? process.env.GOVERN_GROK_CHECK_MODEL ?? prof.model ?? "default"
-    : prof.engine === "antigravity" ? process.env.GOVERN_ANTIGRAVITY_CHECK_MODEL ?? prof.model ?? "default"
-    : prof.engine === "opencode" ? process.env.GOVERN_OPENCODE_CHECK_MODEL ?? prof.model ?? OPENCODE_CHECK_MODEL
-    : prof.engine === "muse" ? process.env.GOVERN_MUSE_CHECK_MODEL ?? prof.model ?? "default" : prof.model ?? "default";
+  // `model` is what the record names ("default": the engine's own), `pm` what the probes pass ("": none)
+  const m = checkModel(prof.engine, prof.model), model = m ?? "default", pm = m ?? "";
   const root = join(queueDir, "checks", prof.name, `run-${nowIso().replace(/[-:.]/g, "")}-${randomBytes(3).toString("hex")}`);
-  const pm = prof.engine === "claude" || prof.engine === "opencode" ? model : prof.engine === "grok" || prof.engine === "antigravity" || prof.engine === "muse" ? (model === "default" ? "" : model) : prof.model ?? "";
   const results = capsOf(reg, prof).map((c) => probeOne(reg, prof, c, join(root, c.name), pm, timeoutSec));
   // Negative probe (claude, grok, antigravity, opencode and muse; codex has no per-tool grant to deny): one capability the profile lacks, whose tools no held
   // capability grants (caps.ts negativeCandidate), asked for, must be refused. When none exists the record says so; it is never a leak.

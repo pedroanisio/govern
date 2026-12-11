@@ -20,6 +20,12 @@ import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 
 const argv = process.argv.slice(2);
+// argv[0] === "models": the listing captured from the real CLI (test/fixtures/models/opencode-2.5.1.txt), or $FAKE_OC_MODELS when set; $FAKE_OC_MODELS_EXIT is its status.
+if (argv[0] === "models") {
+  if (process.env.FAKE_OC_ARGV_OUT) appendFileSync(process.env.FAKE_OC_ARGV_OUT, JSON.stringify({ argv, env: { XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, OPENCODE_DISABLE_PROJECT_CONFIG: process.env.OPENCODE_DISABLE_PROJECT_CONFIG } }) + "\n");
+  process.stdout.write(process.env.FAKE_OC_MODELS ?? readFileSync(new URL("./fixtures/models/opencode-2.5.1.txt", import.meta.url), "utf8"));
+  process.exit(Number(process.env.FAKE_OC_MODELS_EXIT ?? 0));
+}
 if (argv[0] === "--version") { process.stdout.write("opencode v2.5.1\n"); process.exit(0); }
 if (argv[0] === "auth" && argv[1] === "list") {
   process.stdout.write(process.env.FAKE_OC_AUTH === "0" ? "No authenticated integrations\n" : "OpenCode  Personal                    stored\n");

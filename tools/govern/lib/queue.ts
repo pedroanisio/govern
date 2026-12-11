@@ -29,7 +29,7 @@ import { parseEvents, execArgs, validate, validUsage, type Usage } from "./codex
 import { type CheckDef, type ConfigChecks, configChecks, declared, verify, resolveNamed, checkNames, verifyDeclared, type Verification } from "./replycheck.ts";
 import { obj, arr, str, bool, posInt, record, literal, parseFile, keyPath, reject, type Shape } from "./shape.ts";
 import { checkProfile } from "./capcheck.ts";
-import { registry, getProfile, writes, guardProblem, checkProblem, checkState, readCheck, checkFile, failing, profileHash, claudeArgs, claudeSpec, codexSpec, grokArgs, antigravitySpec, ANTIGRAVITY_PROTECTED, opencodeSpec, museSpec, MUSE_PROTECTED, LEGACY_PROFILES, type Profile, type Registry } from "./caps.ts";
+import { registry, getProfile, writes, guardProblem, checkProblem, checkState, readCheck, checkFile, failing, profileHash, claudeArgs, claudeSpec, codexSpec, grokArgs, antigravitySpec, ANTIGRAVITY_PROTECTED, opencodeSpec, museSpec, MUSE_PROTECTED, LEGACY_PROFILES, type Profile, type Registry , type Engine } from "./caps.ts";
 
 import * as agents from "./agents.ts";
 import { liveSessions } from "./sessions.ts";
@@ -922,7 +922,7 @@ export interface SealedOpts { model?: string; lastMessage: string; schema?: stri
  */
 export function runSealed(reg: Registry, prof: Profile, cwd: string, p: string, timeoutSec: number, o: SealedOpts): RunOut {
   if (prof.engine === "claude") {
-    const args = [...claudeArgs(reg, prof, o.model ?? prof.model ?? process.env.GOVERN_QUEUE_CLAUDE_MODEL ?? "sonnet", o.maxBudgetUsd, o.schema ? readFileSync(o.schema, "utf8") : undefined), ...(o.sessionId ? ["--session-id", o.sessionId] : [])];
+    const args = [...claudeArgs(reg, prof, queueModel("claude", prof.model, o.model)!, o.maxBudgetUsd, o.schema ? readFileSync(o.schema, "utf8") : undefined), ...(o.sessionId ? ["--session-id", o.sessionId] : [])];
     const bin = process.env.GOVERN_CLAUDE_BIN ?? "claude";
     const r = spawnSync(bin, args, { cwd, input: p, encoding: "utf8", killSignal: MODEL_TIMEOUT_SIGNAL, timeout: timeoutSec * 1000, maxBuffer: 64 << 20, env: childEnv() });
     const res = { ...claudeResult(r.stdout, r.status, r.stderr, r.error, o.schema !== undefined), command: [bin, ...args] };
@@ -934,7 +934,7 @@ export function runSealed(reg: Registry, prof: Profile, cwd: string, p: string, 
   if (prof.engine === "muse") return runMuse(reg, prof, cwd, p, timeoutSec, o);
   if (prof.engine !== "codex") fail(`profile ${prof.name}: no sealed runner for engine ${String(prof.engine)}`);
   const spec = codexSpec(reg, prof);
-  const model = o.model ?? prof.model;
+  const model = queueModel("codex", prof.model, o.model);
   const args = execArgs({ cwd, lastMessage: o.lastMessage, effort: o.effort ?? process.env.GOVERN_QUEUE_CODEX_EFFORT ?? "medium", sandbox: spec.sandbox, config: spec.config, addDirs: spec.addDirs, ...(o.schema ? { schema: o.schema } : {}), ...(model ? { model } : {}) });
   const bin = process.env.GOVERN_CODEX_BIN ?? "codex";
   const r = spawnSync(bin, args, { input: p, encoding: "utf8", killSignal: MODEL_TIMEOUT_SIGNAL, timeout: timeoutSec * 1000, maxBuffer: 64 << 20, env: codexEnv(prepareCodexHome()) });
@@ -996,7 +996,7 @@ function runGrok(reg: Registry, prof: Profile, cwd: string, p: string, timeoutSe
     mkdirSync(home);
     writeFileSync(promptFile, p);
     const ghome = prepareGrokHome();
-    const model = o.model || prof.model || process.env.GOVERN_QUEUE_GROK_MODEL;
+    const model = queueModel("grok", prof.model, o.model);
     // Read probes: no schema 6/6, schema 4/6, strict schema 3/6; task variants both 6/6.
     // --json-schema can skip tools. The prompt schema and parseReply remain the verification layer.
     const args = ["--prompt-file", promptFile, "--output-format", "streaming-messages-json", ...(model ? ["--model", model] : []), ...grokArgs(reg, prof), "--max-turns", grokMaxTurns(), "--cwd", cwd];
@@ -1121,7 +1121,7 @@ function runAntigravity(reg: Registry, prof: Profile, cwd: string, p: string, ti
     const gate = [process.execPath, "--disable-warning=ExperimentalWarning", join(HERE, "antigravity-gate.ts"), gateFile].map(shq).join(" ");
     writeFileSync(join(config, "hooks.json"), JSON.stringify({ "govern-gate": { PreToolUse: [{ hooks: [{ type: "command", command: gate, timeout: 10 }] }] } }));
     writeFileSync(settings, JSON.stringify({ permissions: { deny: spec.deny } }));
-    const model = o.model || prof.model || process.env.GOVERN_QUEUE_ANTIGRAVITY_MODEL;
+    const model = queueModel("antigravity", prof.model, o.model);
     const args = ["--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands", "--settings", settings,
       "--print-timeout", `${timeoutSec}s`, ...(model ? ["--model", model] : []), ...(o.schema ? ["--json-schema", o.schema] : [])];
     const bin = process.env.GOVERN_ANTIGRAVITY_BIN ?? "agy";
@@ -1182,6 +1182,21 @@ export function antigravityResult(stdout: string | undefined, status: number | n
 
 // ---------------------------------------------------------------- opencode
 
+/** The model a queued run of `engine` gets: the run's own (`override`, a self-test's probe model), else the profile's, else
+ *  GOVERN_QUEUE_<E>_MODEL, else govern's default for the engine. Undefined, or empty, passes no model: the engine's own default
+ *  (codex, and grok, agy and muse unless configured). The runners and `govern models` (lib/models.ts) both ask it, so what is listed as
+ *  govern's choice is what runs. */
+export function queueModel(engine: Engine, profileModel?: string, override?: string): string | undefined {
+  switch (engine) {
+    case "claude": return override ?? profileModel ?? process.env.GOVERN_QUEUE_CLAUDE_MODEL ?? "sonnet";
+    case "codex": return override ?? profileModel;
+    case "grok": return override || profileModel || process.env.GOVERN_QUEUE_GROK_MODEL;
+    case "antigravity": return override || profileModel || process.env.GOVERN_QUEUE_ANTIGRAVITY_MODEL;
+    case "opencode": return override || profileModel || process.env.GOVERN_QUEUE_OPENCODE_MODEL || OPENCODE_DEFAULT_MODEL;
+    case "muse": return override || profileModel || process.env.GOVERN_QUEUE_MUSE_MODEL;
+  }
+}
+
 /** The model an opencode run gets when neither the profile nor GOVERN_QUEUE_OPENCODE_MODEL names one. govern always names a model:
  *  opencode 2.5.1 left to itself picks one of OpenCode's free models, whose providers may keep what they are sent. */
 export const OPENCODE_DEFAULT_MODEL = "opencode/claude-sonnet-5-5";
@@ -1228,7 +1243,7 @@ function runOpencode(reg: Registry, prof: Profile, cwd: string, p: string, timeo
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const spec = opencodeSpec(reg, prof);
     writeFileSync(join(dir, "opencode.json"), JSON.stringify({ $schema: "https://opencode.ai/config.json", permissions: spec.rules }));
-    const model = o.model || prof.model || process.env.GOVERN_QUEUE_OPENCODE_MODEL || OPENCODE_DEFAULT_MODEL;
+    const model = queueModel("opencode", prof.model, o.model)!;
     const args = ["run", "--standalone", "--archived", "--format", "json", "-m", model];
     const bin = process.env.GOVERN_OPENCODE_BIN ?? "opencode";
     const out = o.stream ? openSync(o.stream, "w") : undefined;
@@ -1350,7 +1365,7 @@ function runMuse(reg: Registry, prof: Profile, cwd: string, p: string, timeoutSe
     writeFileSync(gateFile, JSON.stringify({ read: spec.read, write: spec.write, root: realpathSync(cwd), protect: [...MUSE_PROTECTED], log: gateLog }));
     prepareMuseHome(home, [process.execPath, "--disable-warning=ExperimentalWarning", join(HERE, "muse-gate.ts"), gateFile].map(shq).join(" "));
     writeFileSync(promptFile, p);
-    const model = o.model || prof.model || process.env.GOVERN_QUEUE_MUSE_MODEL;
+    const model = queueModel("muse", prof.model, o.model);
     const args = ["exec", "--json", "--prompt-file", promptFile, "--approval-mode", "never", "--disable-shell", "--disable-web-tools", ...(spec.write.length ? [] : ["--disable-write"]),
       "--disable-reminders", "--no-foreign-personal-context", "--max-model-steps", museMaxSteps(), ...(model ? ["--model", model] : []), ...(o.schema ? ["--output-schema", o.schema] : []),
       ...(o.sessionId ? ["--session-id", o.sessionId] : [])];

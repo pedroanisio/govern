@@ -17,6 +17,11 @@ import { appendFileSync, readFileSync, writeFileSync, existsSync, mkdirSync, lst
 import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 const argv = process.argv.slice(2);
+// argv[0] === "models": the listing captured from the real CLI (test/fixtures/models/grok-2.0.15.txt), or $FAKE_GROK_MODELS when set; $FAKE_GROK_MODELS_EXIT is its status.
+if (argv[0] === "models") {
+  process.stdout.write(process.env.FAKE_GROK_MODELS ?? readFileSync(new URL("./fixtures/models/grok-2.0.15.txt", import.meta.url), "utf8"));
+  process.exit(Number(process.env.FAKE_GROK_MODELS_EXIT ?? 0));
+}
 const pf = argv.indexOf("--prompt-file");
 const prompt = pf >= 0 && argv[pf + 1] ? readFileSync(argv[pf + 1]!, "utf8") : "";
 const SEAL = ["HOME", "GROK_HOME", "GROK_CONFIG", "GROK_CONFIG_PATH", "GROK_MEMORY", "CLAUDECODE", "GROK_AGENT", "GROK_SESSION_ID",

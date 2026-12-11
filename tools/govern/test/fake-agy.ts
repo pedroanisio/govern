@@ -24,6 +24,11 @@ import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 
 const argv = process.argv.slice(2);
+// argv[0] === "models": the listing captured from the real CLI (test/fixtures/models/agy-1.5.28.txt), or $FAKE_AGY_MODELS when set; $FAKE_AGY_MODELS_EXIT is its status.
+if (argv[0] === "models") {
+  process.stdout.write(process.env.FAKE_AGY_MODELS ?? readFileSync(new URL("./fixtures/models/agy-1.5.28.txt", import.meta.url), "utf8"));
+  process.exit(Number(process.env.FAKE_AGY_MODELS_EXIT ?? 0));
+}
 if (argv[0] === "--version") { process.stdout.write("1.5.28\n"); process.exit(0); }
 if (argv[0] === "login" && argv[1] === "--status") {
   if (process.env.FAKE_AGY_LOGIN === "1") { process.stdout.write("Not signed in. Run agy login.\n"); process.exit(1); }

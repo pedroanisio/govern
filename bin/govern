@@ -27,7 +27,7 @@
 #     govern usage [SLUG...] [--since DATE]  |  ctx  |  desk  |  tune  |  publish SLUG
 #     govern doctor [--manifest FILE] [--only GROUP[,GROUP]...] [--json]  |  onboard [--manifest FILE] [--port 5020] [--host 127.0.0.1]
 #     govern artifact add SLUG FILE [--name N] [--title T] [--caption C]  |  artifact list SLUG
-#     govern caps [PROFILE]  |  caps --check PROFILE  |  caps --check --all
+#     govern caps [PROFILE]  |  caps --check PROFILE  |  caps --check --all  |  models [ENGINE]... [--json]
 #     govern help [COMMAND]  |  help --topics  |  COMMAND --help  |  manual [PROCESS | --full | --size]  |  install-skill [SKILLS-DIR] [--check] [--replace]
 #     govern ext list  |  ext enable NAME  |  ext disable NAME
 #     govern task send --to codex|claude|grok|antigravity|opencode|muse|RUNNER|PROFILE|auto|owner|SESSION|NAME@PEER --project P --task T --kind K --summary S
@@ -124,7 +124,11 @@
 #     unverified, repaired.
 #     No profile runs unchecked: for a message whose profile has no passing self-test of its current definition the dispatcher runs `caps --check`
 #     itself, once per profile hash; a failed check holds the message (open) and sends the sender one BLOCKED notice, and later messages on
-#     that hash are refused until `caps --check P` passes. A codex run gets a private CODEX_HOME (GOVERN_CODEX_HOME, default the state
+#     that hash are refused until `caps --check P` passes. `models` asks each engine's CLI which models it offers this account
+#     (codex debug models, grok models, agy models, opencode models --standalone; Claude Code and Muse Code have no listing
+#     command, so Claude's documented aliases are shown and Muse is said so), runs no model, and marks the model govern runs
+#     for tasks and self-tests and each profile's own; a model govern would pass that a listing does not offer is flagged.
+#     It exits 1 when an engine named, or one installed, could not be asked. A codex run gets a private CODEX_HOME (GOVERN_CODEX_HOME, default the state
 #     folder's codex-home): the login and a minimal config.toml, not ~/.codex. `task send` refuses (exit 4) a message to a profile that cannot write
 #     whose summary or body asks for file changes (an edit verb within six words of file, test, module, function, branch, commit, .ts, .py or .md);
 #     --write or --profile P with a write profile fixes it, --read-only sends it and records readOnlyConfirmed. `task show` and `desk` print
@@ -239,10 +243,11 @@
 #     --profile P             task send, task retry: seal the run to profile P's capabilities (govern caps); not with --write
 #     --estimate-usd N        task send: what the run is expected to cost, reserved against a matching allowance
 #     --state S               task list: only messages in state open, claimed, done or failed
-#     --json                  version, brief, status, jobs, usage, task list, task triage, desk, doctor: print JSON instead
+#     --json                  version, brief, status, jobs, usage, task list, task triage, models, desk, doctor: print JSON instead
 #                             of text, from the same values: version {"name", "version"}; brief, usage and desk an object of
 #                             fields; status the lanes, jobs the latest 15 jobs, task list the messages without bodies,
-#                             task triage the failed rows, each an array; doctor {"schema", "ok", "findings"}. A status listing with unreadable
+#                             task triage the failed rows, each an array; models {"engines": [{"engine", "listing",
+#                             "govern": {"task", "check"}, "profiles", "notOffered"}]}; doctor {"schema", "ok", "findings"}. A status listing with unreadable
 #                             lanes still exits 1 after printing them as {"slug", "error"}
 #     --as NAME               import, clone, task inbox, task close, task reclaim, task forward, task reply: import: the new lane's slug (default: the
 #                             source's own); clone: the new lane's slug (required); task: who you are; default GOVERN_AS, else this session

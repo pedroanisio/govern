@@ -24,7 +24,8 @@ has.
 | A time or turn bound, and the spend of a run that was killed | a dead run is charged what it used | `claudeSpentSoFar`, `codexSpentSoFar`, `grokStreamSpent` in [lib/queue.ts](../lib/queue.ts) |
 | A session store govern can read | `govern usage` attributes calls to lanes | [lib/usage.ts](../lib/usage.ts) |
 | Environment variables its shell sets | govern knows a command runs inside that engine, and refuses an approval it cannot check against the person's words | the `*_MARKERS` in [lib/approval.ts](../lib/approval.ts) |
-| `--version` and a login check | `govern doctor` says whether the box can run it; Grok has no login probe, so its self-test proves the login | [lib/doctor.ts](../lib/doctor.ts) |
+| `--version` and a login check | `govern doctor` says whether the box can run it; Grok's login is read from `grok whoami --format json` (2.x), and an older grok's is proved by its self-test | [lib/doctor.ts](../lib/doctor.ts) |
+| A way to list its models, or a documented list | `govern models` shows what the account can use and flags a configured model it does not offer | each engine's `ModelCatalog` in [lib/models.ts](../lib/models.ts) |
 
 An engine that lacks one of these can still be added if govern says so where it matters. For example, Grok has no
 dollar cap, so its runs are bounded by `--max-turns`. `govern caps` prints what each engine's seal does not close.
@@ -57,7 +58,8 @@ existing engine's name to find any added since.
 | Capabilities | [capabilities/builtin.json](../capabilities/builtin.json), [lib/caps.ts](../lib/caps.ts) | An `E` mapping on each capability it can grant; the profiles `E-read` and `E-write`; the functions that turn a profile into `E`'s flags, and the line that says what the seal leaves open. |
 | The sealed run | [lib/queue.ts](../lib/queue.ts), a new `lib/<E>home.ts`, [lib/desk.ts](../lib/desk.ts) | The argv and environment of a run: the binary from `GOVERN_E_BIN`, the private home (the login-link helpers in [lib/grokhome.ts](../lib/grokhome.ts) are shared), the time or turn bound, the model from `GOVERN_QUEUE_E_MODEL`, and the spend of a killed run. An engine bounded other than by time says so on the desk, as `grokBound` does. |
 | Output shapes | [lib/model-transport.ts](../lib/model-transport.ts) | The result, event and usage shapes `E` prints. Its metadata is open (an unknown key is dropped and reported); a field govern reads stays strict. |
-| Self-test | [lib/capcheck.ts](../lib/capcheck.ts) | The probe model, and a negative probe if `E` can deny a tool. |
+| Self-test | [lib/capcheck.ts](../lib/capcheck.ts) | The probe model in `checkModel`, and a negative probe if `E` can deny a tool. |
+| Models | [lib/models.ts](../lib/models.ts) `CATALOGS` | `E`'s `ModelCatalog`: how its CLI lists its models (parsed by line shape, never echoed), or why it cannot, and its task and self-test models through `queueModel` ([lib/queue.ts](../lib/queue.ts)) and `checkModel`. `CATALOGS` is a record over the engines, so `tsc` fails until `E` has one. |
 | Sessions | [govern.ts](../govern.ts), [lib/approval.ts](../lib/approval.ts) | `--engine E`, its session id variable, its shell markers, and the refusal of its approvals. |
 | Usage | [lib/usage.ts](../lib/usage.ts), [prices.json](../prices.json) | The reader for `E`'s session store, and prices for its models. |
 | Conversations | [ext/conversation/conversation-adapters.ts](../ext/conversation/conversation-adapters.ts) | A profile adapter: `E`'s command line and its event parser. |
@@ -139,7 +141,8 @@ should.
 ## Models
 
 govern passes a model name through to the engine and keeps no list of its own. Which names work depends on the
-engine and the account. Each CLI reports its models differently; this is what each offered when last checked:
+engine and the account. `govern models` asks each engine through its `ModelCatalog` ([lib/models.ts](../lib/models.ts))
+and marks the models govern runs. Each CLI reports its models differently; this is what each offered when last checked:
 
 | Engine | How to list its models | Output | Effort |
 |---|---|---|---|
@@ -147,12 +150,13 @@ engine and the account. Each CLI reports its models differently; this is what ea
 | Claude Code | none: the docs describe only the interactive `/model` picker, and a mistyped `--model` fails on the first request | aliases `default`, `best`, `fable`, `opus`, `sonnet`, `haiku`, `opusplan`, and `[1m]` variants, pinned by `ANTHROPIC_DEFAULT_*_MODEL`; an administrator can restrict them with `availableModels` | `--effort low\|medium\|high\|xhigh\|max` |
 | Grok Build | `grok models` (no flags) | text: the login state, `Default model: <id>`, then `  * <id> (default)` or `  - <id>` lines | `--effort` |
 | Antigravity | `agy models` | text: one `id<TAB>name` per line | `--effort`, and ids that name one (`gemini-4-neon-high`) |
+| Muse Code | none: `muse --help` shows `model-profile` (what a model resolves to per knob and effort tier), not which models exist | — | not probed |
 | OpenCode | `opencode models`: the documented CLI also takes a provider to filter by, `--refresh` (reload the catalog from models.dev) and `--verbose`; the newer CLI in its repository takes neither | text: one `provider/model` per line, sorted | a `#variant` suffix on the id |
 
-The Codex and Antigravity rows were checked by running the CLIs (Codex 0.174.0, agy 1.5.28), and Claude's `--effort` by
-its `--help` (2.1.337). The Grok row and OpenCode's output come from their source code; OpenCode's flags and the
-Claude aliases come from their documentation. `codex debug models` is a debug
-command: its output can change in any release.
+The Codex, Grok, Antigravity and OpenCode outputs were checked by running the CLIs on 2026-12-11 (Codex 0.174.0, grok
+2.0.15, agy 1.5.28, OpenCode 2.5.1; captured in `test/fixtures/models/`, which the fakes replay), and Claude's
+`--effort` by its `--help` (2.1.337). OpenCode's flags and the Claude aliases come from their documentation, and Muse's
+row from its `--help` (1.4.28). `codex debug models` is a debug command: its output can change in any release.
 
 ## Antigravity (agy)
 
