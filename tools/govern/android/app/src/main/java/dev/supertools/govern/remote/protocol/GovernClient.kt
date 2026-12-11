@@ -25,7 +25,7 @@ data class ArtifactDownload(val bytes: Long, val sha256: String, val mediaType: 
 data class Endpoint(val baseUrl: String, val token: String?, val pin: String?)
 
 /**
- * The HTTP client of govern-remote/2 (REMOTE.md). Blocking calls: run them off the main thread.
+ * The HTTP client of govern-remote/2 (tools/govern/docs/REMOTE.md). Blocking calls: run them off the main thread.
  * With a pin, the server's certificate must hash (SHA-256) to it, and the system trust store is not consulted: that is what
  * makes a self-signed certificate safe to use. Without one, the system trust store and hostname checks apply.
  */

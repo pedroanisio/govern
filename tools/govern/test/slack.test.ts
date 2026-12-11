@@ -1,4 +1,4 @@
-// govern slack (ext/slack/slack.ts, SLACK.md): decisions people make with buttons in Slack, verified by Slack's request
+// govern slack (ext/slack/slack.ts, docs/SLACK.md): decisions people make with buttons in Slack, verified by Slack's request
 // signature and recorded as the mapped person's own decision, over real HTTP against a throwaway workspace.
 import { test } from "node:test";
 import assert from "node:assert/strict";

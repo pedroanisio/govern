@@ -1,4 +1,4 @@
-// govern doctor: whether this box can run its lanes. A box is a host or a container; its manifest (box.json, BOX.md) names
+// govern doctor: whether this box can run its lanes. A box is a host or a container; its manifest (box.json, docs/BOX.md) names
 // the engines, the workspaces, the units each depends on, its Slack connection, and the images and commands that prove the
 // rest. Every probe is deterministic and reads only, except a check command the manifest declares, which runs as declared.
 // Each finding says who can fix a failure: the agent (a command it can run) or the operator (a login, a secret, a sudo step).

@@ -1,4 +1,4 @@
-// Alert buttons (SLACK.md): a timer alert can be acknowledged, snoozed for an hour or taken (its stage's human task
+// Alert buttons (docs/SLACK.md): a timer alert can be acknowledged, snoozed for an hour or taken (its stage's human task
 // claimed); a stage govern drive left to the operator can be retried. Like a decision, each click is checked by the
 // decision server (slack.ts: signature, clock, replay, team) and recorded as the mapped person's own with the signed
 // request as its source. None of them approves a gate or completes a task.

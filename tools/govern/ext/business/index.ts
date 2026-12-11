@@ -125,8 +125,8 @@ function cmdTick(a:Args):void {
 export const name = "business";
 export const description = "business events and lifecycle commands: events, timers, alerts, subprocesses, recovery, case data and human tasks";
 export const docs: ExtDoc[] = [
-  { title: "typed case data, conditional routes, parallel joins, human tasks, quorum approval policies", path: "BUSINESS.md" },
-  { title: "timers, business calendars, events, recovery, subprocesses, process revisions", path: "LIFECYCLE.md" },
+  { title: "typed case data, conditional routes, parallel joins, human tasks, quorum approval policies", path: "docs/BUSINESS.md" },
+  { title: "timers, business calendars, events, recovery, subprocesses, process revisions", path: "docs/LIFECYCLE.md" },
 ];
 export const manpage = MANPAGE;
 /** `govern drive`: one pass over the agent and service stages, or one every --interval seconds with --loop. */

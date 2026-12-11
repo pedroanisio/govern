@@ -10,7 +10,7 @@ disclaimer:
 
 # Boxes: `govern doctor`
 
-Part of [super-tools](../../README.md); the tool is [govern](README.md).
+Part of [govern](../README.md).
 
 A **box** is a host or a container that runs govern lanes: a new VM, a server the
 [jumpserver](https://github.com/pedroanisio/jumpserver) playbooks provisioned, or a Docker container. `govern doctor` says

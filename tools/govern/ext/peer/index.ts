@@ -128,7 +128,7 @@ async function cmdAgents(a: Args): Promise<void> {
 
 export const name = "peer";
 export const description = "other hosts: peers, mesh, NAME@PEER addressing and the agent directory";
-export const docs: ExtDoc[] = [{ title: "other hosts: peers, mesh, NAME@PEER addressing, the command center", path: "PEERS.md" }];
+export const docs: ExtDoc[] = [{ title: "other hosts: peers, mesh, NAME@PEER addressing, the command center", path: "docs/PEERS.md" }];
 export const manpage = MANPAGE;
 
 /** Refuse (exit 4) a host that is not a live peer or mesh member: what `task send --to NAME@PEER` checks. */
@@ -165,7 +165,7 @@ export function deskLines(): string[] {
 }
 
 export const commands: Cmd[] = [
-  { name: "peer", section: 6, footer: false, noSub: "govern peer id|add|list|revoke|serve|push (PEERS.md)",
+  { name: "peer", section: 6, footer: false, noSub: "govern peer id|add|list|revoke|serve|push (docs/PEERS.md)",
     subs: {
       id: { flags: { value: ["name"] }, lines: [["[--name N]", "create or show the host identity, fingerprint and public key; --name only on creation"]], run: cmdPeer },
       add: { flags: { value: ["url", "key"], multi: ["allow", "project"] }, lines: [["<name> --url URL --key BASE64 [--allow NAME]… [--project SLUG|*]…", "trust a peer for these local recipients and projects; owner's terminal only"]], run: cmdPeer },
@@ -174,7 +174,7 @@ export const commands: Cmd[] = [
       serve: { flags: { value: ["host", "port"] }, lines: [["[--port 5003] [--host 127.0.0.1]", "bind 127.0.0.1 only; TLS comes from a Cloudflare or Tailscale tunnel"]], run: cmdPeer },
       push: { flags: { value: ["max"] }, lines: [["[--max N]", "run one relay pass, oldest first; print one line per message"]], run: cmdPeer },
     } },
-  { name: "mesh", section: 6, footer: false, defaultSub: "status", noSub: "govern mesh create|invite|join|sync|status|policy|revoke (PEERS.md)",
+  { name: "mesh", section: 6, footer: false, defaultSub: "status", noSub: "govern mesh create|invite|join|sync|status|policy|revoke (docs/PEERS.md)",
     subs: {
       create: { flags: { value: ["name", "url"], multi: ["allow", "project", "observer"] }, lines: [["--name MESH --url URL --project P… [--allow NAME]… [--observer HOST]…", "make this host the registrar of a new mesh; --project/--allow are the grants every member gets here; owner's terminal only"]], run: cmdMesh },
       invite: { flags: { value: ["host", "ttl"] }, lines: [["[--host NAME] [--ttl 3600]", "registrar: print a single-use invite code for one new host; owner's terminal only"]], run: cmdMesh },
@@ -184,7 +184,7 @@ export const commands: Cmd[] = [
       policy: { flags: { multi: ["allow", "project", "observer"] }, lines: [["--project P… [--allow NAME]… [--observer HOST]…", "replace the grants every member gets here, and who reads its telemetry (default: the registrar); owner's terminal only"]], run: cmdMesh },
       revoke: { lines: [["<host>", "registrar: revoke a member; owner's terminal only"]], run: cmdMesh },
     } },
-  { name: "agents", section: 6, footer: false, defaultSub: "list", noSub: "govern agents list|register|unregister (PEERS.md)",
+  { name: "agents", section: 6, footer: false, defaultSub: "list", noSub: "govern agents list|register|unregister (docs/PEERS.md)",
     subs: {
       list: { flags: { bool: ["refresh"] }, lines: [["[--refresh]", "agents here, and what this host may address on every other host (cached; --refresh asks each host)"]], run: cmdAgents },
       register: { flags: { value: ["as", "description", "ttl"], multi: ["project", "alias"], bool: ["ephemeral"] }, lines: [["--project P… [--as NAME | --ephemeral] [--alias NAME]… [--description TEXT] [--ttl S]", "publish this agent's inbox to peer hosts as NAME@HOST for these projects, until it expires or its session ends;\nnames and aliases are unique per host and held by their registering session; --ephemeral generates a name (1 h default, at most 24 h)"]], run: cmdAgents },

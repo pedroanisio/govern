@@ -122,13 +122,13 @@ export const EXHAUSTED = obj({ to: name }, { field: name });
 export const AGENT = obj({ to: name, task: name, summary: str, body: str },
   { project: str, outputs: arr(name), write: bool, profile: name, files: arr(str), check: arr(name, { nonEmpty: true }), verify: arr(str, { nonEmpty: true }), timeout: posInt, attempts: posInt, onExhausted: EXHAUSTED });
 /** A stage a command does (ext/business/drive.ts): the lane command `command`, which writes the JSON of the stage's
- *  `outputs` to the file $GOVERN_OUTPUTS names. Its exit code classes the failure (CONNECTORS.md): 75 is transient
+ *  `outputs` to the file $GOVERN_OUTPUTS names. Its exit code classes the failure (docs/CONNECTORS.md): 75 is transient
  *  (retried after `backoffSeconds`, default 30, doubled per transient failure), 65 permanent (never retried). `probe`
  *  names a lane command (usually `command` itself) that, run as a dry run, writes {"done": boolean} to $GOVERN_PROBE: when
  *  the last attempt ends with its outcome uncertain, a definite answer buys the stage `attempts` more tries with the same
- *  idempotency key, up to `recoveries` times (default 1), instead of a person deciding (CONNECTORS.md, Recovery). `money`
+ *  idempotency key, up to `recoveries` times (default 1), instead of a person deciding (docs/CONNECTORS.md, Recovery). `money`
  *  says the effect moves the amount in the case's number field `field`, in `currency`: it is reserved against the lane's
- *  money allowance before the command runs, and a case over the ceiling is not run (CONNECTORS.md, Money). `poll` makes
+ *  money allowance before the command runs, and a case over the ceiling is not run (docs/CONNECTORS.md, Money). `poll` makes
  *  the command a wait for something outside the case (a canary, a replay): its exit 75 means "not yet", and it runs again
  *  after `poll` seconds, without using an attempt or counting toward the breaker. */
 export interface ServiceDef { command: string; outputs?: string[]; attempts?: number; backoffSeconds?: number; onExhausted?: Exhausted;

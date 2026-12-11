@@ -38,7 +38,7 @@ export interface NotifyOptions { api?: string; token: string; channel: string; a
   /** The server (server.ts): how many buttons a message may carry, and whether a click closes a message (a Tayet card).
    *  Default: Slack's. */
   server?: SlackServer;
-  /** The Squad Lead's channel (slack.lead.channel, LEAD.md): each impediment posted here (a drive failure, a lane alert, a
+  /** The Squad Lead's channel (slack.lead.channel, docs/LEAD.md): each impediment posted here (a drive failure, a lane alert, a
    *  channel alert) and each decision still waiting after `leadWaitHours` also gets a one-line pointer there, once. */
   leadChannel?: string;
   /** Hours a decision may wait on people before the Lead's channel hears of it (default 8). */

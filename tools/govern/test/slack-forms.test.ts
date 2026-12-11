@@ -1,4 +1,4 @@
-// Slack forms (SLACK.md): with `slack.forms`, Send back asks for a reason and an option that names `edit` fields can be
+// Slack forms (docs/SLACK.md): with `slack.forms`, Send back asks for a reason and an option that names `edit` fields can be
 // edited before it is approved. The click opens a modal (views.open with the click's trigger_id); nothing is recorded
 // until the signed view_submission, which passes the same checks as a click and records the person's own decision.
 import { test } from "node:test";

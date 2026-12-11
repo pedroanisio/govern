@@ -1,4 +1,4 @@
-// Canary revisions (lib/canary.ts, ext/business/canary.ts; BUSINESS.md "Canary revisions"): a new revision gets a share
+// Canary revisions (lib/canary.ts, ext/business/canary.ts; docs/BUSINESS.md "Canary revisions"): a new revision gets a share
 // of the new cases by a hash of the lane's name, keeps it for the case's life, and is promoted or reverted by
 // `govern canary check` from the two arms' outcomes. A policy change needs a person; a heuristic one does not.
 import { test } from "node:test";

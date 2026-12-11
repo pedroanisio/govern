@@ -1,4 +1,4 @@
-// A sample connector (CONNECTORS.md) on a plain REST tickets API: opens one ticket per idempotency key, from the lane's
+// A sample connector (docs/CONNECTORS.md) on a plain REST tickets API: opens one ticket per idempotency key, from the lane's
 // title and its `descricao` field, and outputs {ticketId}. Its compensation deletes that ticket.
 //
 //   tickets.ts open [DIR]                -> {ticketId}   TICKETS_API (base URL), TICKETS_TOKEN (bearer token)

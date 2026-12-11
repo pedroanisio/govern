@@ -1,4 +1,4 @@
-// `govern canary` (BUSINESS.md "Canary revisions"): a new revision of a process gets a share of the new cases, is judged
+// `govern canary` (docs/BUSINESS.md "Canary revisions"): a new revision of a process gets a share of the new cases, is judged
 // against the cases the current revision got meanwhile, and is promoted (its definition becomes the process file) or
 // reverted, with no person when it changes only how agents are told and how stages retry. lib/canary.ts holds the
 // state and assigns new cases to an arm.

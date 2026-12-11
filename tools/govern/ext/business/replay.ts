@@ -1,4 +1,4 @@
-// `govern replay` (BUSINESS.md "Replaying past cases"): run past finished cases of a process again on a candidate
+// `govern replay` (docs/BUSINESS.md "Replaying past cases"): run past finished cases of a process again on a candidate
 // definition, without effects (lib/replay.ts), and compare what the candidate concluded with what the original did,
 // before the candidate gets real cases in a canary.
 import { existsSync, readFileSync } from "node:fs";

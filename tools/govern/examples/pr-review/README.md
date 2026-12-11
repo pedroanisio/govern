@@ -32,7 +32,7 @@ reviewer's own GitHub authorization, which this example does not do.
    ```
 
 2. In `.govern/config.json`, set `paths.pr` to the folder of `pr.ts` (absolute) and the Slack settings
-   ([SLACK.md](../../SLACK.md)).
+   ([SLACK.md](../../docs/SLACK.md)).
 3. Replace `reviewer1` in `pr-review.json` with your reviewers: each `user` an OS account on the govern host, each
    `slack` a member id.
 4. Give `govern drive` its environment in an env file, never a tracked file: `GITHUB_TOKEN` (a token that can read the
@@ -42,7 +42,7 @@ reviewer's own GitHub authorization, which this example does not do.
 ## Run
 
 Open a case for a pull request with the fields `repo` (`owner/name`) and `number`, then let `govern drive` advance it and
-`govern slack notify` post the gate's card ([BUSINESS.md](../../BUSINESS.md), [SLACK.md](../../SLACK.md)). The Squad
+`govern slack notify` post the gate's card ([BUSINESS.md](../../docs/BUSINESS.md), [SLACK.md](../../docs/SLACK.md)). The Squad
 Lead can open the case itself after it opens a pull request; it cannot approve the gate.
 
 ## Limits

@@ -1,4 +1,4 @@
-// govern remote (ext/remote/remote.ts, REMOTE.md): pairing, bearer reads, signed actions and the desk stream, over real HTTP
+// govern remote (ext/remote/remote.ts, docs/REMOTE.md): pairing, bearer reads, signed actions and the desk stream, over real HTTP
 // against a throwaway workspace. The device key is a P-256 pair made here, as the Android Keystore would make it.
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -10,7 +10,7 @@ disclaimer:
 
 # decide extension
 
-Part of [super-tools](../../../../README.md); one of the [govern extensions](../README.md).
+One of the [govern extensions](../README.md).
 
 Command: `govern decide` (`ask`, `report`). It has no document of its own: [manpage.ts](manpage.ts) holds its text, and the rules
 are in the "Decisions (Jev, shadow mode)" section of [REFERENCE.md](../../REFERENCE.md).

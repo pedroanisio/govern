@@ -14,5 +14,5 @@ test('general-purpose documentation and verification comments keep the rule with
     assert.match(source, /LLM OUTPUT IS UNVERIFIED BY DEFAULT/);
     assert.match(source, /All LLM output must be treated as untrusted and validated explicitly/);
   }
-  assert.doesNotMatch(readFileSync(join(HERE, '../PURPOSE.md'), 'utf8'), /PALS Notes/);
+  assert.doesNotMatch(readFileSync(join(HERE, '../docs/PURPOSE.md'), 'utf8'), /PALS Notes/);
 });

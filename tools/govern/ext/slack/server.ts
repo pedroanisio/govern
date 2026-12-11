@@ -1,5 +1,5 @@
 // The Slack-compatible server a workspace talks to (slack.server, slack.api): Slack itself, or a Tayet agent's sidecar,
-// which speaks part of Slack's Web API, Socket Mode and signed HTTP clicks on loopback (TAYET.md). What differs is fixed
+// which speaks part of Slack's Web API, Socket Mode and signed HTTP clicks on loopback (docs/TAYET.md). What differs is fixed
 // here, once: the API base, the hosts a response URL or an upload URL may name, how many buttons a message may carry, and
 // whether a message's buttons close on its first click (a Tayet approval card answers once).
 import type { slackConfig } from "../../lib/workspace.ts";

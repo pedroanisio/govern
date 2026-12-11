@@ -1,4 +1,4 @@
-// The slack extension's part of the manpage: what `govern help slack` prints after the command's lines. Its document is SLACK.md.
+// The slack extension's part of the manpage: what `govern help slack` prints after the command's lines. Its document is docs/SLACK.md.
 
 /** SYNOPSIS, DESCRIPTION, OPTIONS, ENVIRONMENT and EXAMPLES of the slack command, in the layout of the core manpage (bin/govern). */
 export const MANPAGE = `SYNOPSIS
@@ -18,7 +18,7 @@ DESCRIPTION
     slack serve takes Slack's interactivity requests on loopback (POST /slack/actions; put an HTTPS proxy in front for
     Slack to reach it), or, with slack.transport "socket", opens a Socket Mode connection with SLACK_APP_TOKEN and takes
     clicks there (no port, no signature: a repeated click is refused by its message, person, button and time). slack.server
-    "tayet" with slack.api pointed at a Tayet agent's sidecar talks to Tayet instead (TAYET.md; tayet-agent 0.3+): a card
+    "tayet" with slack.api pointed at a Tayet agent's sidecar talks to Tayet instead (docs/TAYET.md; tayet-agent 0.3+): a card
     closes on its first click and notify posts a new one while the decision still waits. Over HTTP, the sidecar runs with
     --slack-actions-url http://127.0.0.1:<port>/slack/actions and its local token is the signing secret. A click is also
     remembered by its message, person, button and time, so a retry signed anew decides nothing. A request counts only when its X-Slack-Signature is the app's signing secret's HMAC of the body,
@@ -41,7 +41,7 @@ DESCRIPTION
     each image as a download (<name>.original), for clients that only preview images. The question gets 👀 while it
     runs, then ✅, or ❌ and a message with the reason. A journal
     (slack/chat.json under the state folder) asks each message once and posts a reply left unposted when chat starts again.
-    slack lead gives the workspace a Squad Lead (LEAD.md): a Claude Code session its people drive from a Slack channel of
+    slack lead gives the workspace a Squad Lead (docs/LEAD.md): a Claude Code session its people drive from a Slack channel of
     its own (slack.lead.channel, never slack.channel), through the same app and the same slack serve. Serve takes the
     Events API on POST /slack/events (signed as /slack/actions; Socket Mode carries the events too) and hands each Lead
     channel's messages, for every workspace it serves (its own and slack.serveRepos), to that workspace's Lead process.
@@ -130,7 +130,7 @@ ENVIRONMENT
     GOVERN_LEAD_RUN, GOVERN_LEAD_CHANNEL and GOVERN_LEAD_THREAD.
 EXAMPLES
     govern slack serve --port 5003   # behind an HTTPS proxy whose /slack/actions is the Slack app's interactivity URL
-    govern slack serve               # slack.transport "socket": Slack's Socket Mode, or a Tayet sidecar (TAYET.md)
+    govern slack serve               # slack.transport "socket": Slack's Socket Mode, or a Tayet sidecar (docs/TAYET.md)
     govern slack serve --port 5003   # a Tayet sidecar with --slack-actions-url http://127.0.0.1:5003/slack/actions
     govern slack lead enable --channel C0LEAD --user U0ME   # then /invite the app in C0LEAD; serve takes it from the next event
     govern slack chat                # slack.chat: answer its people in slack.channel with a conversation profile

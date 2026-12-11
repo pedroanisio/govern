@@ -1,6 +1,6 @@
 # govern brand
 
-Back to the [repository README](../../../README.md).
+Part of [govern](../README.md).
 
 The brand images are scene-render scenes (`scenes/*.scene.xml`) rendered to PNG by the scene-render engine. The PNGs live in `../site/static/brand/` and are committed.
 

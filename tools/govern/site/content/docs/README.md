@@ -1,6 +1,6 @@
 # Website documentation pages
 
-Part of [super-tools](../../../../../README.md).
+Part of [govern](../../../README.md).
 
 The [content source index](../README.md) maps every page to its source documents. This folder contains `index.md`, `getting-started.md`, `lanes-and-processes.md`, `queue.md`, `commands.md`, `peers.md`, `remote.md`, `business-processes.md` and `architecture.md`.
 

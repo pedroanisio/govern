@@ -7,7 +7,7 @@ DESCRIPTION
     The command center (center) shows every federated host's dispatcher, queue, relay, 24 h runs and spend, agents and
     latest messages, with alerts; each member answers only the observers its owner names (--observer; default the
     registrar). center serve shows it on the selected loopback host (default 127.0.0.1) behind a token kept in the
-    private state (the address survives restarts; center url prints it). PEERS.md describes it with the peers and the mesh.
+    private state (the address survives restarts; center url prints it). docs/PEERS.md describes it with the peers and the mesh.
 OPTIONS
     --port N                center serve, center url: 5004
     --host H                center serve, center url: default 127.0.0.1; loopback only

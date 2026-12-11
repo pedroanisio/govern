@@ -1,4 +1,4 @@
-// The phone: one-time pairing, the paired devices, remote approvals and the remote API (REMOTE.md). Pairing and revoking are the
+// The phone: one-time pairing, the paired devices, remote approvals and the remote API (docs/REMOTE.md). Pairing and revoking are the
 // owner's own terminal only. A workspace turns this extension on with `govern ext enable remote`.
 import { readFileSync } from "node:fs";
 import * as remote from "./remote.ts";
@@ -83,7 +83,7 @@ function cmdRemote(a: Args): void {
 
 export const name = "remote";
 export const description = "the phone: pairing, devices, remote approvals and the remote API";
-export const docs: ExtDoc[] = [{ title: "the phone: pairing, devices, remote approvals, the remote API", path: "REMOTE.md" }];
+export const docs: ExtDoc[] = [{ title: "the phone: pairing, devices, remote approvals, the remote API", path: "docs/REMOTE.md" }];
 export const manpage = MANPAGE;
 
 /** The desk's line for this extension: the paired devices; none when no device was ever paired. */
@@ -93,7 +93,7 @@ export function deskLines(): string[] {
 }
 
 export const commands: Cmd[] = [
-  { name: "remote", section: 7, noSub: "govern remote pair|requests|confirm|refuse|link|devices|revoke|serve (the protocol: tools/govern/REMOTE.md)",
+  { name: "remote", section: 7, noSub: "govern remote pair|requests|confirm|refuse|link|devices|revoke|serve (the protocol: tools/govern/docs/REMOTE.md)",
     subs: {
       pair: { flags: { value: ["as", "minutes", "url", "tls-cert"], bool: ["no-qr"] },
         lines: [["[--as PERSON] [--minutes 10] [--url URL] [--tls-cert F] [--no-qr]", "a one-time code that pairs one phone (govern-remote app) as PERSON (default owner); only from the\nowner's own terminal. --url and --tls-cert add the server and its certificate pin to the printed pairing link,\nalso drawn as a QR code the phone's camera opens in the app (--no-qr: the link only)"]], run: cmdRemote },

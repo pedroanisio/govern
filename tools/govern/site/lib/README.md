@@ -1,6 +1,6 @@
 # site/lib
 
-Part of the [govern website](../README.md), in [super-tools](../../../../README.md).
+Part of the [govern website](../README.md).
 
 - `markdown.ts`: renders the Markdown subset to HTML and throws `MarkdownError { file, line, message }` outside it.
 - `content.ts`: reads `content/`, parses frontmatter strictly through `lib/shape.ts`, derives each page's URL, refuses duplicate URLs.

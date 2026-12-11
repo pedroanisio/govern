@@ -10,7 +10,7 @@ disclaimer:
 
 # Tutorial: deciding govern cases from a real Slack workspace
 
-Part of [super-tools](../../README.md); the tool is [govern](README.md). The reference for everything below is
+Part of [govern](../README.md). The reference for everything below is
 [SLACK.md](SLACK.md).
 
 By the end, a person clicks a button in a Slack channel and govern records it as their decision on a case: a human task
@@ -31,10 +31,10 @@ Slack ──► HTTPS tunnel ──► govern slack serve (127.0.0.1:5003) ─�
 - A way to give that host a public HTTPS address. This tutorial uses a Cloudflare quick tunnel (`cloudflared`); any HTTPS
   reverse proxy that forwards the request body unchanged works.
 
-Throughout, `GOVERN` is the govern folder of your super-tools checkout, and `WS` is the workspace folder:
+Throughout, `GOVERN` is the `tools/govern` folder of your govern checkout, and `WS` is the workspace folder:
 
 ```sh
-export GOVERN=~/src/super-tools/tools/govern
+export GOVERN=~/src/govern/tools/govern
 export WS=~/support-ws
 export PATH="$GOVERN/../../bin:$PATH"
 ```
@@ -76,7 +76,7 @@ decisions do not use it, but every person needs one, and each must be different.
 ## 2. Create the Slack app
 
 1. Open <https://api.slack.com/apps>, choose **Create New App → From an app manifest**, and pick your workspace.
-2. Paste the manifest from [`slack-app-manifest.yml`](slack-app-manifest.yml). The request URL is a placeholder until step 5.
+2. Paste the manifest from [`slack-app-manifest.yml`](../slack-app-manifest.yml). The request URL is a placeholder until step 5.
 
    `chat:write` posts messages, `files:write` / `files:read` handle media, and `channels:history` / `groups:history` let `listen` read public / private channels the bot belongs to. `channels:manage`, `channels:read`, `pins:write` and `users:read` let squad setup create the channel, invite the owner and pin the progress card; without them a person creates the channel and invites the bot. Each scope is commented in the file: drop the ones for features you do not enable, and reinstall the app after changing scopes. `channels:manage` also lets the bot rename or archive channels it belongs to.
 
@@ -229,7 +229,7 @@ Sending the same request again answers `401` with `this request was already rece
 
 ## Going further
 
-[examples/suporte](examples/suporte/README.md) is a complete support process on the same pieces: Zendesk opens the cases,
+[examples/suporte](../examples/suporte/README.md) is a complete support process on the same pieces: Zendesk opens the cases,
 agents analyse and draft, commands do the Slack, Jira and Zendesk work, and people decide in Slack.
 
 The signing secret is shared with Slack. Anyone who can read it can forge a click: keep the file readable only by the

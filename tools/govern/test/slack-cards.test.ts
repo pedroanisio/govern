@@ -1,4 +1,4 @@
-// slack.cards (ext/slack/cards.ts, notify.ts, slack.ts; SLACK.md): the case's card is the lane's place in Slack. The card
+// slack.cards (ext/slack/cards.ts, notify.ts, slack.ts; docs/SLACK.md): the case's card is the lane's place in Slack. The card
 // shows who holds the case and its last note; each new lane note is posted in the card's thread; a mapped person's reply
 // in that thread becomes a lane note (POST /slack/events, signed), once, and is not posted back. Against a fake Slack Web
 // API and a real events server on loopback.

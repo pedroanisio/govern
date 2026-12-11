@@ -1,4 +1,4 @@
-// Two connectors (CONNECTORS.md) on GitHub's REST API for the pr-review example: what a pull request is, read once its
+// Two connectors (docs/CONNECTORS.md) on GitHub's REST API for the pr-review example: what a pull request is, read once its
 // checks have finished, and its merge, at the commit the facts were read at.
 //
 //   pr.ts facts [DIR]   -> {prTitle, prUrl, base, head, checks, files, additions, deletions}

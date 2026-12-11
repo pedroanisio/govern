@@ -10,10 +10,10 @@ disclaimer:
 
 # business extension
 
-Part of [super-tools](../../../../README.md); one of the [govern extensions](../README.md).
+One of the [govern extensions](../README.md).
 
 Commands: `govern event`, `event-listen`, `tick`, `alerts`, `subprocess`, `recover`, `human`, `human-inbox`, `data`, `reject`.
-Documents: [BUSINESS.md](../../BUSINESS.md) and [LIFECYCLE.md](../../LIFECYCLE.md).
+Documents: [BUSINESS.md](../../docs/BUSINESS.md) and [LIFECYCLE.md](../../docs/LIFECYCLE.md).
 
 They are the commands for typed business processes and their lifecycle: events, timers, alerts, subprocesses, recovery, case
 data, human tasks and policy rejections. Enable them with `govern ext enable business`.

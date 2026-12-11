@@ -10,7 +10,7 @@ disclaimer:
 
 # Lane portability: freeze, export, import, clone
 
-Part of [govern](README.md), in [super-tools](../../README.md).
+Part of [govern](../README.md).
 
 A lane can be frozen (stopped and made read-only), written to one bundle file, and brought back as a new lane in
 this workspace or another one. A copy always gets a new identity: two workspaces never write the same lane, and

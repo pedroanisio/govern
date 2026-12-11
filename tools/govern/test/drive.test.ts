@@ -1,4 +1,4 @@
-// govern drive (ext/business/drive.ts, BUSINESS.md "Agent stages"): a stage that declares an agent gets its task sent when
+// govern drive (ext/business/drive.ts, docs/BUSINESS.md "Agent stages"): a stage that declares an agent gets its task sent when
 // it is active; the agent's reply is parsed as typed case data, applied, and the stage advanced through its normal check;
 // a reply that is blocked, unverified or invalid is retried up to the stage's attempts and then left to the operator.
 import { test } from "node:test";
@@ -405,7 +405,7 @@ test("an item case's agent stage gets its task: an item lane's slug (…/__items
   assert.deepEqual(stateOf(e).data.feitos, [true]);
 });
 
-// ---------------------------------------------------------------- unattended services (CONNECTORS.md)
+// ---------------------------------------------------------------- unattended services (docs/CONNECTORS.md)
 const driveState = (e: Env) => join(e.root, "PALS-Notes", "govern-state", "drive", "state.json");
 const runOf = (e: Env) => JSON.parse(readFileSync(driveState(e), "utf8"))["t1:anunciar"];
 const editRun = (e: Env, f: (run: Record<string, unknown>) => void) => {
@@ -545,7 +545,7 @@ test("onExhausted is checked when the process loads", () => {
   assert.doesNotThrow(() => parseProcess("support.json", JSON.stringify(routedDef({ to: "excecao" }))));
 });
 
-// ---------------------------------------------------------------- recovery by probe (CONNECTORS.md, "Recovery")
+// ---------------------------------------------------------------- recovery by probe (docs/CONNECTORS.md, "Recovery")
 /** serviceDef whose service declares a probe: the lane command `sonda`, which writes {"done": …} to $GOVERN_PROBE. */
 const probedDef = (o: Record<string, unknown> = {}) => ({
   ...routedDef({ to: "excecao", field: "motivo" }),
@@ -646,7 +646,7 @@ test("probe and recoveries are checked when the process loads", () => {
   assert.doesNotThrow(() => parseProcess("support.json", JSON.stringify(probedDef({ recoveries: 3 }))));
 });
 
-// ---------------------------------------------------------------- money ceiling (CONNECTORS.md, "Money")
+// ---------------------------------------------------------------- money ceiling (docs/CONNECTORS.md, "Money")
 /** probedDef whose service moves money: the amount is the case's `valor`, in BRL, reserved before the command runs. */
 const moneyDef = (o: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) => {
   const d = probedDef({ money: { field: "valor", currency: "BRL" }, ...o });
@@ -762,7 +762,7 @@ test("money is checked when the process loads", () => {
   assert.doesNotThrow(() => parseProcess("support.json", JSON.stringify(moneyDef())));
 });
 
-// ---------------------------------------------------------------- breaker (CONNECTORS.md, "Breaker")
+// ---------------------------------------------------------------- breaker (docs/CONNECTORS.md, "Breaker")
 /** routedDef (exit 65 is routed to excecao) for lanes t1..tN, with a breaker on the process. */
 function breakerSetup(n: number, breaker: Record<string, unknown> = { failures: 2, window: 3, cooldown: 60 }): Env {
   const e = setup({ ...routedDef({ to: "excecao", field: "motivo" }), breaker });

@@ -1,5 +1,7 @@
 # Loops and dynamic branching
 
+Part of [govern](../README.md).
+
 Govern supports bounded correction cycles, conditional parallel branches, and one subprocess per collection item. They use the existing `advance`, `data`, `subprocess`, and `tick --advance` commands. Execution is explicit; there is no background scheduler implied by these definitions.
 
 ## Repeat a stage or a scoped body

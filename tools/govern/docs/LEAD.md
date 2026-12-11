@@ -10,7 +10,7 @@ disclaimer:
 
 # The Squad Lead: `govern slack lead`
 
-Part of [govern](README.md), in the `slack` extension ([SLACK.md](SLACK.md)). The Lead's turns are a govern conversation
+Part of [govern](../README.md), in the `slack` extension ([SLACK.md](SLACK.md)). The Lead's turns are a govern conversation
 ([CONVERSATIONS.md](CONVERSATIONS.md)), so a workspace also enables `conversation`.
 
 A workspace's **Squad Lead** is a Claude Code session that the workspace's people drive from Slack. The Lead has its own

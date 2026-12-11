@@ -66,7 +66,7 @@ export interface Process {
   prompts?: string;
   fields?: Record<string, Field>;
   people?: Record<string, Person>;
-  /** govern drive's circuit breaker for the process's service stages (CONNECTORS.md, Breaker): open once `failures` of the
+  /** govern drive's circuit breaker for the process's service stages (docs/CONNECTORS.md, Breaker): open once `failures` of the
    *  last `window` outcomes failed; after `cooldown` seconds (default 300) one case runs as a trial. */
   breaker?: { failures: number; window: number; cooldown?: number };
   /** Where a case's business outcome is read (`govern metrics`): boolean case fields saying the case was concluded

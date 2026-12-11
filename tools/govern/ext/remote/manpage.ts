@@ -11,7 +11,7 @@ DESCRIPTION
     one; its token and key stop working at once. Pairing, requests, confirming, refusing and linking run only from the owner's
     own terminal, never from an agent session: a paired device approves gates. remote serve serves the remote API to the paired
     devices (a host other than loopback needs TLS, or keep loopback and publish it with tailscale serve). The protocol is in
-    REMOTE.md.
+    docs/REMOTE.md.
 OPTIONS
     --port N                remote serve: the API port (default 5002)
     --host H                remote serve: default 127.0.0.1; another needs TLS

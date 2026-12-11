@@ -1,4 +1,4 @@
-// Tayet (TAYET.md): a Tayet agent's sidecar speaks part of Slack's Web API and Socket Mode on loopback, and with
+// Tayet (docs/TAYET.md): a Tayet agent's sidecar speaks part of Slack's Web API and Socket Mode on loopback, and with
 // --slack-actions-url posts clicks as signed HTTP requests. Clicks are decided as signed requests are; a card closes on its
 // first click and reads `text` as its request (server.ts), so notify reposts and sends the blocks' text. The payloads here
 // follow the sidecar's own code (tayethq/tayet tayet-agent-v0.3.0, sidecar/src/api/slack/).

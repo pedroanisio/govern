@@ -1,4 +1,4 @@
-// The structured views govern remote serves (docs: REMOTE.md): the desk as data, one lane in full, and the telemetry of
+// The structured views govern remote serves (docs: docs/REMOTE.md): the desk as data, one lane in full, and the telemetry of
 // today. They read the same files as `govern desk` and `govern brief`, and run no model and no check.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { hostname } from "node:os";

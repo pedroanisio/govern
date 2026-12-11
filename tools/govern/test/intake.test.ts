@@ -1,4 +1,4 @@
-// POST /cases on govern event-listen (ext/business/event-server.ts, LIFECYCLE.md "Correlated events and webhooks"): an
+// POST /cases on govern event-listen (ext/business/event-server.ts, docs/LIFECYCLE.md "Correlated events and webhooks"): an
 // external system (a Zendesk trigger, say) opens a case with its process, slug, title and data; the same delivery again
 // changes nothing.
 import { test } from "node:test";

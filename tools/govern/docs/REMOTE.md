@@ -10,13 +10,13 @@ disclaimer:
 
 # govern remote
 
-Part of [govern](README.md), in [super-tools](../../README.md).
+Part of [govern](../README.md).
 
-`govern remote` belongs to the `remote` extension: a workspace enables it with `govern ext enable remote` (see [REFERENCE.md](REFERENCE.md#extensions)).
+`govern remote` belongs to the `remote` extension: a workspace enables it with `govern ext enable remote` (see [REFERENCE.md](../REFERENCE.md#extensions)).
 
 govern remote lets the owner of the work follow every lane and its telemetry from a phone, and approve gates there,
 without weakening the rule that a gate opens only on the owner's own words. It is two parts: `govern remote serve`, an
-HTTP API on the machine that holds the workspace, and the Android app in [android/](android/README.md). This document
+HTTP API on the machine that holds the workspace, and the Android app in [android/](../android/README.md). This document
 is the protocol both sides implement, `govern-remote/2`, and the reasons for its shape.
 
 ## What the phone must do, and what it must not
@@ -33,7 +33,7 @@ the owner anything a gate does not already give.
 
 The decisions set the protocol's hardest requirement. govern records every approval with a `source` that shows where the
 words came from: a terminal's OS user, or a typed message in a Claude Code transcript
-([lib/approval.ts](lib/approval.ts)). A phone approval needs an equally checkable source, so the protocol must prove,
+([lib/approval.ts](../lib/approval.ts)). A phone approval needs an equally checkable source, so the protocol must prove,
 for each approval, that this owner's device produced these exact words for this gate.
 
 ## Transport: HTTP/1.1, JSON and server-sent events
@@ -51,7 +51,7 @@ request–response pairs.
 | Polling REST only | no new parts | kept as the fallback (`GET /v1/desk`), not the default: it is either slow or wasteful |
 
 SSE is specified in the WHATWG HTML Living Standard ("Server-sent events"). It is plain HTTP, survives proxies and
-`tailscale serve`, and its framing is a few lines of code ([Sse.kt](android/app/src/main/java/dev/supertools/govern/remote/protocol/Sse.kt)).
+`tailscale serve`, and its framing is a few lines of code ([Sse.kt](../android/app/src/main/java/dev/supertools/govern/remote/protocol/Sse.kt)).
 govern sends a `desk` event when the desk changes and a comment line every 15 seconds; the app treats 45 seconds of
 silence as a dead connection and reconnects with a doubling delay from 2 to 60 seconds.
 
@@ -60,7 +60,7 @@ silence as a dead connection and reconnects with a doubling delay from 2 to 60 s
 The server binds `127.0.0.1` by default and serves any other address only over TLS, because bearer tokens and approvals
 must never cross a network in clear text. The app holds the same line from its side: it allows clear-text HTTP only to
 `localhost`, `127.0.0.1` and the emulator's `10.0.2.2`
-([network_security_config.xml](android/app/src/main/res/xml/network_security_config.xml)), keeping the default that
+([network_security_config.xml](../android/app/src/main/res/xml/network_security_config.xml)), keeping the default that
 Android enforces from API 28. For agent queue delivery between hosts, see [govern peers](PEERS.md), including Cloudflare and Tailscale deployment. Two deployments satisfy both sides:
 
 1. **Tailscale (recommended).** `govern remote serve` stays on loopback, and `tailscale serve` publishes it as
@@ -182,9 +182,9 @@ when this document's session, job and artifact reads first shipped, as `govern-r
 (PLAN, Freeze and Import) add `frozen`, `importedFrom` and `importedApprovals` to that same `/2`, not a further `/3`,
 because the server, the app and this document change together in one commit: no client is ever left holding the
 narrower `/2` field set while a server already sends the wider one. The types are in
-[ext/remote/remote-view.ts](ext/remote/remote-view.ts) on the server and
-[Model.kt](android/app/src/main/java/dev/supertools/govern/remote/protocol/Model.kt) in the app, and both are tested
-against the same fixtures in [android/app/src/test/resources/fixtures/](android/app/src/test/resources/fixtures/).
+[ext/remote/remote-view.ts](../ext/remote/remote-view.ts) on the server and
+[Model.kt](../android/app/src/main/java/dev/supertools/govern/remote/protocol/Model.kt) in the app, and both are tested
+against the same fixtures in [android/app/src/test/resources/fixtures/](../android/app/src/test/resources/fixtures/).
 
 | Method and path | Auth | Request | Response |
 |---|---|---|---|

@@ -2,7 +2,7 @@
   "version": 1,
   "name": "purchase",
   "description": "Purchase review with conditional routing, parallel human tasks and a two-person budget approval",
-  "manual": "../BUSINESS.md",
+  "manual": "../docs/BUSINESS.md",
   "fields": {
     "amount": { "type": "number", "min": 0, "required": true },
     "requester": { "type": "string", "required": true },

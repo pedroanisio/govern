@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { makeEnv, govern, HERE, jsonl, fullTable } from "./helpers.ts";
 import { HELP, commandHelp } from "../govern.ts";
@@ -72,15 +72,14 @@ test("govern help <command> prints the rules an agent needs, for every command t
 test("govern help --topics lists every reference document with its path and one line", () => {
   const r = govern(e, ["help", "--topics"]);
   assert.equal(r.code, 0, r.err);
-  const files = readdirSync(TOOL);
   for (const t of [...TOPICS.map((x) => ({ file: x.file, about: x.about })), ...EXT_DOCS.map((d) => ({ file: d.path, about: d.title }))]) {
-    assert.ok(files.includes(t.file), `${t.file} exists`);
+    assert.ok(existsSync(join(TOOL, t.file)), `${t.file} exists`);
     assert.ok(r.out.includes(join(TOOL, t.file)) || r.out.includes(t.file), t.file);
     assert.ok(r.out.includes(t.about), t.file);
   }
   assert.equal(r.out.split("\n").filter((l) => /\.md\s/.test(l)).length, TOPICS.length + EXT_DOCS.length, "one path line per document");
   assert.match(govern(e, ["help", "--topics", "run"]).err, /takes no command/);
-  assert.ok(r.out.includes("PORTABILITY.md"), "freeze, export, import and clone are core: their document is always a topic");
+  assert.ok(r.out.includes("docs/PORTABILITY.md"), "freeze, export, import and clone are core: their document is always a topic");
 });
 
 test("govern manual prints the core; --full adds REFERENCE.md; --size prints bytes and approximate tokens", () => {

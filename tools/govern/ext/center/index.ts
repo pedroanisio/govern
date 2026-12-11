@@ -1,5 +1,5 @@
 // The command center: every federated host's health, alerts, agents, 24 h spend and latest messages, in the terminal or in a
-// browser on loopback. It reads the peer extension's state, and the document it is described in is PEERS.md. A workspace turns
+// browser on loopback. It reads the peer extension's state, and the document it is described in is docs/PEERS.md. A workspace turns
 // it on with `govern ext enable center`.
 import * as peer from "../peer/peer.ts";
 import * as center from "./center.ts";
@@ -29,10 +29,10 @@ async function cmdCenter(a: Args): Promise<void> {
 
 export const name = "center";
 export const description = "the command center: every federated host's health, alerts, agents, spend and messages";
-export const docs: ExtDoc[] = [{ title: "other hosts: peers, mesh, NAME@PEER addressing, the command center", path: "PEERS.md" }];
+export const docs: ExtDoc[] = [{ title: "other hosts: peers, mesh, NAME@PEER addressing, the command center", path: "docs/PEERS.md" }];
 export const manpage = MANPAGE;
 export const commands: Cmd[] = [
-  { name: "center", section: 6, footer: false, defaultSub: "show", noSub: "govern center show|serve|url (PEERS.md)",
+  { name: "center", section: 6, footer: false, defaultSub: "show", noSub: "govern center show|serve|url (docs/PEERS.md)",
     subs: {
       show: { flags: { bool: ["json"] }, lines: [["[--json]", "the command center: every federated host's health, alerts, agents, 24 h spend and latest messages"]], run: cmdCenter },
       serve: { flags: { value: ["host", "port"], bool: ["new-token"] }, lines: [["[--port 5004] [--host 127.0.0.1] [--new-token]", "the command center in a browser on the selected loopback host, refreshed every 15 s; prints the address with its access token, which is kept in the private state so the address survives restarts (--new-token replaces it)"]], run: cmdCenter },

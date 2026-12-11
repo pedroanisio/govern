@@ -10,9 +10,9 @@ disclaimer:
 
 # peer extension
 
-Part of [super-tools](../../../../README.md); one of the [govern extensions](../README.md).
+One of the [govern extensions](../README.md).
 
-Commands: `govern peer`, `govern mesh`, `govern agents`. Document: [PEERS.md](../../PEERS.md).
+Commands: `govern peer`, `govern mesh`, `govern agents`. Document: [PEERS.md](../../docs/PEERS.md).
 
 It adds other hosts to the queue: signed delivery to peers behind a TLS tunnel, the mesh (one invite per host, certified members)
 and the agent directory (`NAME@HOST`). Enable it with `govern ext enable peer`.

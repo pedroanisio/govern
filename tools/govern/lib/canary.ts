@@ -1,4 +1,4 @@
-// A canary of a process revision (BUSINESS.md "Canary revisions"): while one runs, each new case of the process falls,
+// A canary of a process revision (docs/BUSINESS.md "Canary revisions"): while one runs, each new case of the process falls,
 // by a hash of the canary and the lane's name, in the candidate arm (the new revision) or the base arm (the revision
 // that was current when it started), and keeps that arm's definition for its whole life. This module holds the canary's
 // state and that assignment, which lib/project.ts create() asks for; starting, judging, promoting and reverting are

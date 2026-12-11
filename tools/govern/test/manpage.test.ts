@@ -180,7 +180,7 @@ const EXT_MANS = await Promise.all(EXTENSIONS.map(async (e) => ((await import(`.
 test("MANPAGE names every peer subcommand (in the peer extension's text) and the peer protocol document", () => {
   const peerText = EXT_MANS[EXTENSIONS.findIndex((e) => e.name === "peer")] ?? "";
   for (const sub of ["id", "add", "list", "revoke", "serve", "push"]) assert.ok(peerText.includes(`govern peer ${sub}`), sub);
-  assert.ok(MAN.includes("tools/govern/PEERS.md"));
+  assert.ok(MAN.includes("tools/govern/docs/PEERS.md"));
 });
 
 test("drift: MANPAGE OPTIONS has one entry per flag the command table declares, naming the commands that take it", () => {
@@ -193,7 +193,7 @@ test("drift: MANPAGE ENVIRONMENT names every variable the code reads or sets, an
   const texts = sources().map((f) => readFileSync(f, "utf8")), consts = constNames(texts.join("\n"));
   for (const t of texts) for (const n of envNames(t, consts)) code.add(n);
   for (const n of ["GOVERN_REPO", "GOVERN_JOB_DIR", "CLAUDE_CODE_SESSION_ID", "PATH", "GROK_MEMORY", "GROK_CONFIG_PATH", "GROK_*_*_ENABLED",
-    "NODE_TEST_CONTEXT", "SCENE_RENDER_BIN"])
+    "SCENE_RENDER_BIN"])
     assert.ok(code.has(n), `the scan finds ${n}`);
   assert.ok(!code.has("GROK_MARKERS"), "a constant imported from another file is not a variable");
   assert.deepEqual(envProblems([MAN, ...EXT_MANS], code), []);

@@ -1,4 +1,4 @@
-// Slack forms (SLACK.md): with `slack.forms`, Send back opens a modal asking why, and an option with `edit` fields opens
+// Slack forms (docs/SLACK.md): with `slack.forms`, Send back opens a modal asking why, and an option with `edit` fields opens
 // one with those fields prefilled. The decision server (slack.ts) checks the click, opens the form with views.open and
 // records the decision only when the signed view_submission arrives. This module builds the form and reads the
 // submission; it decides nothing.

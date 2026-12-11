@@ -71,7 +71,7 @@ export interface WorkspaceConfig {
     /** Send back asks for a reason and editable gate options get an Edit button, both as Slack forms (serve needs the bot
      *  token). Tayet has them from tayet-agent 0.3 with a Tayet server at 0.1.2 or later. */
     forms?: boolean;
-    /** The Slack-compatible server (ext/slack/server.ts): "slack" (default) or "tayet", a Tayet agent's sidecar (TAYET.md). */
+    /** The Slack-compatible server (ext/slack/server.ts): "slack" (default) or "tayet", a Tayet agent's sidecar (docs/TAYET.md). */
     server?: "slack" | "tayet";
     /** The Web API base (default https://slack.com/api; GOVERN_SLACK_API overrides it). A Tayet sidecar's is
      *  http://127.0.0.1:7878/slack/api. */
@@ -79,7 +79,7 @@ export interface WorkspaceConfig {
     /** How `slack serve` receives clicks: "http" (default; the server posts signed requests to /slack/actions) or "socket"
      *  (Socket Mode: serve opens the connection, with the app-level token SLACK_APP_TOKEN). On Tayet, "http" needs the
      *  sidecar started with --slack-actions-url http://127.0.0.1:<port>/slack/actions, and its local token is the signing
-     *  secret (TAYET.md). */
+     *  secret (docs/TAYET.md). */
     transport?: "http" | "socket";
     /** `govern slack chat` (ext/slack/chat.ts): the people whose messages in `channel` are turns of a conversation, and the
      *  profile (default codex-read) or conversation adapter that answers; the reply is posted without a Publish click.
@@ -87,7 +87,7 @@ export interface WorkspaceConfig {
      *  reply shows is also attached as a download of the full file. */
     chat?: { users: string[]; profile?: string; adapter?: string; timeoutSeconds?: number; maxContextChars?: number; brief?: string;
       originals?: boolean };
-    /** The workspace's Squad Lead (ext/slack/lead.ts, LEAD.md): a Claude Code session that the people `users` names drive
+    /** The workspace's Squad Lead (ext/slack/lead.ts, docs/LEAD.md): a Claude Code session that the people `users` names drive
      *  from their messages in `channel`, through the deployment's one `govern slack serve` (this workspace, or one that names
      *  it in slack.serveRepos). session adopts an existing Claude session (default: the Lead starts its own); cwd is where
      *  Claude runs (default: the workspace root); permissionMode is the mode a turn starts in until someone changes it

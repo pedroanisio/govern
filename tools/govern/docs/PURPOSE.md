@@ -8,7 +8,9 @@ disclaimer:
   date: "2026-10-15"
 ---
 
-# govern
+# Why govern exists
+
+Part of [govern](../README.md).
 
 ## Why We Built This
 

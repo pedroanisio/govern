@@ -10,7 +10,7 @@ disclaimer:
 
 # govern on Tayet
 
-Part of [super-tools](../../README.md); the tool is [govern](README.md). This is the [slack extension](SLACK.md) pointed at
+Part of [govern](../README.md). This is the [slack extension](SLACK.md) pointed at
 a Tayet workspace instead of Slack.
 
 [Tayet](https://tayet.app/) is a self-hosted team chat built on Matrix, where agents are members. An agent runs as a
