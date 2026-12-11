@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { makeEnv, govern, write, reply, setConfig, present, HERE, type Env } from "./helpers.ts";
+import { makeEnv, govern, write, reply, setConfig, present, installExample, HERE, type Env } from "./helpers.ts";
 
 const ROOT = join(HERE, "..");
 /** The prompt text each codex call was given, in call order. */
@@ -94,16 +94,16 @@ test("a plain {{include:repo/path}} still inlines a file inside the workspace an
 
 // Every prompt a built-in process ships, rendered for a real lane of that process with a file and its paths includes
 // in place: each must render whole (no {{...}} left, no error) and reach codex.
-const processes = readdirSync(join(ROOT, "processes")).filter((f) => f.endsWith(".json"))
-  .map((f) => ({ name: f.slice(0, -5), def: JSON.parse(readFileSync(join(ROOT, "processes", f), "utf8")) as { kinds?: string[]; prompts?: string } }))
+const processes = ["processes", "examples/processes"].flatMap((folder) => readdirSync(join(ROOT, folder)).filter((f) => f.endsWith(".json"))
+  .map((f) => ({ name: f.slice(0, -5), folder, def: JSON.parse(readFileSync(join(ROOT, folder, f), "utf8")) as { kinds?: string[]; prompts?: string } })))
   .filter((p) => p.def.prompts !== undefined);
 
-test("some built-in process ships prompts (the render test below is not vacuous)", () => {
+test("some shipped process ships prompts (the render test below is not vacuous)", () => {
   assert.ok(processes.length > 0);
 });
 
-for (const { name, def } of processes) {
-  const dir = join(ROOT, "processes", present(def.prompts, "prompts"));
+for (const { name, folder, def } of processes) {
+  const dir = join(ROOT, folder, present(def.prompts, "prompts"));
   const shipped = readdirSync(dir).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3)).sort();
   const bodies = shipped.map((s) => readFileSync(join(dir, `${s}.md`), "utf8"));
 
@@ -114,6 +114,7 @@ for (const { name, def } of processes) {
 
   test(`process ${name}: every shipped prompt renders whole for a lane with a file and reaches codex`, () => {
     const e = makeEnv("render");
+    if (folder !== "processes") installExample(e, name);
     // a process that declares kinds needs one of them; one that declares none takes no --kind
     const kind = def.kinds ? ["--kind", present(def.kinds[0], `${name} kind`)] : [];
     const r0 = govern(e, ["new", "lane/one", "--process", name, ...kind, "--title", "A Test", "--lang", "en"]);

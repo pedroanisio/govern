@@ -14,7 +14,7 @@ import {
   type Bundle, type BundleBody, type BundleFile, type BundleDevice,
 } from "./bundle.ts";
 import {
-  projectDir, stateFile, checkSlug, parseProject, stagesOf, checkOf,
+  projectDir, stateFile, checkSlug, parseProject, stagesOf, checkOf, MIGRATE_SCRIPT,
   type Project, type ImportedApproval,
 } from "./project.ts";
 import { projectsDir } from "./workspace.ts";
@@ -109,10 +109,10 @@ function checkIds(body: BundleBody): void {
  *  set up the way a brand-new lane of that process gets it (lib/business.ts, initializeBusiness). */
 function templateBase(lane: Record<string, unknown>, now: string): Record<string, unknown> {
   const snapshot = lane.processSnapshot as Snapshot | undefined;
-  const pr = snapshot ? snapshotProcess(snapshot) : getProcess((lane.process as string | undefined) ?? (lane.kind === "ops" ? "ops" : "video"));
+  if (typeof lane.process !== "string") fail(`the bundle's lane names no process: it was exported by a govern that still chose a process by the lane's kind. Migrate the workspace it came from (node ${MIGRATE_SCRIPT}) and export it again`);
+  const pr = snapshot ? snapshotProcess(snapshot) : getProcess(lane.process as string);
   const base: Record<string, unknown> = {
-    version: 1, title: lane.title ?? "imported", kind: lane.kind, lang: "en",
-    ...(lane.process !== undefined ? { process: lane.process } : {}),
+    version: 1, title: lane.title ?? "imported", kind: lane.kind, process: lane.process, lang: "en",
     stage: pr.stages[0]!.name, created: now,
     commands: lane.commands ?? emptyRecord(), files: lane.files ?? emptyRecord(),
     ...(lane.checks !== undefined ? { checks: lane.checks } : {}),

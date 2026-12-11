@@ -77,8 +77,9 @@ Every document below is linked from here; `test/docindex.test.ts` fails when one
   subprocesses and process revisions.
 - [docs/CONNECTORS.md](docs/CONNECTORS.md): the contract for service commands that act on outside systems: idempotency
   key, probe, confirm, compensation, dry run and exit codes.
-- The built-in processes' manuals: [video](processes/video/MANUAL.md) (`govern manual video`) and
-  [infographic](processes/infographic/MANUAL.md) (`govern manual infographic`).
+- [examples/processes](examples/processes/README.md): two processes a workspace installs to run them, with their
+  manuals: [video](examples/processes/video/MANUAL.md) and [infographic](examples/processes/infographic/MANUAL.md)
+  (`govern manual video` once installed).
 - Complete examples: [examples/suporte](examples/suporte/README.md), an autonomous support process;
   [examples/pr-review](examples/pr-review/README.md), a pull request merged on a reviewer's decision in Slack;
   [examples/observabilidade](examples/observabilidade/README.md), a Grafana watch that posts insights to Slack.

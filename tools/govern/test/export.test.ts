@@ -24,7 +24,7 @@ const bundleAt = (f: string): Bundle => JSON.parse(readFileSync(f, "utf8"));
 
 test("export writes a bundle whose manifest hashes every file", () => {
   const e = makeEnv("export-manifest");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
   write(join(e.projects, "p", "notes", "plan.md"), "the plan");
   write(join(e.projects, "p", "artifacts", "data.bin"), "binary-ish content, not that it matters here");
 
@@ -49,7 +49,7 @@ test("export writes a bundle whose manifest hashes every file", () => {
 
 test("export reads the lane under its lock and records the ledger offset", async () => {
   const e = makeEnv("export-lock");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
   ok(e, ["note", "p", "a decision before the lock"]);
   const before = ledger(e).length;
   const out = join(e.root, "bundle.json");
@@ -78,7 +78,7 @@ test("export reads the lane under its lock and records the ledger offset", async
 
 test("export --template carries configuration only", () => {
   const e = makeEnv("export-template");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
   ok(e, ["cmd", "p", "build", "--", "true"]);
   ok(e, ["file", "p", "notes", "notes.md"]);
   ok(e, ["check", "p", "--set", "build"]);
@@ -106,7 +106,7 @@ test("export --template carries configuration only", () => {
 
 test("export refuses symlinks and files over the size limit", () => {
   const e = makeEnv("export-limits");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
 
   const target = write(join(e.root, "outside.txt"), "elsewhere");
   symlinkSync(target, join(e.projects, "p", "link.txt"));
@@ -127,7 +127,7 @@ test("export refuses symlinks and files over the size limit", () => {
 
 test("export never includes job logs, locks or reservations", () => {
   const e = makeEnv("export-nojobs");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
   ok(e, ["cmd", "p", "quick", "--", "true"]);
   ok(e, ["run", "p", "quick"]);
   assert.ok(existsSync(join(e.projects, "p", "govern", "jobs")), "the job must have written govern/jobs");
@@ -173,7 +173,7 @@ test("export carries the public keys of devices that signed approvals", () => {
 
 test("export --freeze freezes the lane before it reads", () => {
   const e = makeEnv("export-freeze");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
   assert.equal(state(e).frozen, undefined);
 
   const out = join(e.root, "bundle.json");
@@ -193,7 +193,7 @@ test("export --freeze freezes the lane before it reads", () => {
 
 test("a frozen lane can be exported", () => {
   const e = makeEnv("export-already-frozen");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
   ok(e, ["freeze", "p", "--quote", "stopping this lane"]);
 
   const out = join(e.root, "bundle.json");

@@ -10,7 +10,7 @@ import { readLane, summarize } from "../lib/lanestate.ts";
 import { laneSummary } from "../ext/remote/remote-view.ts";
 
 const S1 = { CLAUDE_CODE_SESSION_ID: "S1" }, S2 = { CLAUDE_CODE_SESSION_ID: "S2" };
-const lane = (e: Env, slug: string) => assert.equal(govern(e, ["new", slug, "--kind", "ops", "--title", slug]).code, 0, slug);
+const lane = (e: Env, slug: string) => assert.equal(govern(e, ["new", slug, "--process", "ops", "--title", slug]).code, 0, slug);
 const work = (e: Env, slug: string, env: Record<string, string> = S1, stage = "doing") => assert.equal(govern(e, ["work", slug, stage], env).code, 0, slug);
 const row = (e: Env, slug: string) => govern(e, ["desk"]).out.split("\n").find((l) => l.trimStart().startsWith(slug))!;
 function setup(...slugs: string[]): Env { const e = makeEnv("segments"); use(e); for (const s of slugs) lane(e, s); return e; }

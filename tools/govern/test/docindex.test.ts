@@ -14,10 +14,12 @@ const linked = new Set([...README.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)].flat
 function documents(): string[] {
   const top = readdirSync(GOVERN_DIR).filter((f) => f.endsWith(".md") && f !== "README.md");
   const docs = readdirSync(join(GOVERN_DIR, "docs")).filter((f) => f.endsWith(".md")).map((f) => `docs/${f}`);
-  const processes = join(GOVERN_DIR, "processes");
-  const manuals = readdirSync(processes, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && existsSync(join(processes, d.name, "MANUAL.md")))
-    .map((d) => `processes/${d.name}/MANUAL.md`);
+  const manuals = ["processes", "examples/processes"].flatMap((folder) => {
+    const processes = join(GOVERN_DIR, folder);
+    return readdirSync(processes, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && existsSync(join(processes, d.name, "MANUAL.md")))
+      .map((d) => `${folder}/${d.name}/MANUAL.md`);
+  });
   return [...top, ...docs, ...manuals, "android/README.md"];
 }
 

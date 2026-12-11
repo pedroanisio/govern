@@ -77,7 +77,7 @@ test("maxItems: 0 requires an empty list; a negative bound is refused", () => {
 });
 
 test("the shipped metadata rules enforce the chapter rules the metadata prompt states", () => {
-  const rules = loadRules(join(HERE, "..", "processes", "video", "prompts", "rules", "metadata.json"));
+  const rules = loadRules(join(HERE, "..", "examples", "processes", "video", "prompts", "rules", "metadata.json"));
   const meta = (...times: string[]) => ({
     title: "A title", description: "First line.\nSource: https://example.org", pinned_comment: "", hashtags: [],
     chapters: times.map((time, i) => ({ time, label: `part ${i}` })),

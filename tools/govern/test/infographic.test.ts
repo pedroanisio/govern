@@ -3,14 +3,19 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { makeEnv, govern, setConfig, write, HERE } from './helpers.ts';
+import { makeEnv, govern, setConfig, write, installExample, HERE } from './helpers.ts';
 
-const folder = resolve(HERE, '../processes/infographic');
+const folder = resolve(HERE, '../examples/processes/infographic');
 const venv = resolve(HERE, '../../../.venv/bin/python');
 const python = process.env.GOVERN_TEST_PYTHON ?? (existsSync(venv) ? venv : 'python3');
+// The example's pipeline needs its requirements (examples/processes/infographic/requirements.txt): without them its tests
+// are skipped, saying why, instead of failing the suite of govern itself.
+const deps = spawnSync(python, ['-c', 'import jsonschema'], { encoding: 'utf8' }).status === 0;
+const needsDeps = deps ? {} : { skip: `${python} lacks the infographic example's requirements (pip install -r ${'examples/processes/infographic/requirements.txt'})` };
 
 test('infographic installs its process, commands, manual and prompts', () => {
   const e = makeEnv('infographic');
+  installExample(e, 'infographic');
   e.env.GOVERN_PYTHON = python;
   setConfig(e, { paths: { infographicPipeline: join(folder, 'pipeline.py') } });
   const created = govern(e, ['new', 'graphics/topic', '--process', 'infographic', '--lang', 'pt-BR']);
@@ -23,8 +28,9 @@ test('infographic installs its process, commands, manual and prompts', () => {
   assert.match(govern(e, ['prompts', 'infographic']).out, /infographic-review/);
 });
 
-test('infographic native stage checks reject missing input and advance valid input', () => {
+test('infographic native stage checks reject missing input and advance valid input', needsDeps, () => {
   const e = makeEnv('infographic-stages');
+  installExample(e, 'infographic');
   e.env.GOVERN_PYTHON = python;
   setConfig(e, { paths: { infographicPipeline: join(folder, 'pipeline.py') } });
   assert.equal(govern(e, ['new', 'graphics/topic', '--process', 'infographic']).code, 0);
@@ -41,7 +47,7 @@ test('infographic native stage checks reject missing input and advance valid inp
   assert.match(govern(e, ['prompts', 'infographic']).out, /infographic-review/);
 });
 
-test('infographic Python contracts and adversarial output tests are part of the Govern suite', () => {
+test('infographic Python contracts and adversarial output tests are part of the Govern suite', needsDeps, () => {
   const r = spawnSync(python, ['-m', 'unittest', 'discover', '-s', folder, '-p', 'test_*.py'], {
     encoding: 'utf8', timeout: 60000,
   });

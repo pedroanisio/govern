@@ -78,11 +78,13 @@ test("a process file: every key known, every field typed, references resolved", 
   bad({ gates: [{ name: "g", message: 5 }] }, "$.gates[0].message: must be a string (got 5)");
 });
 
-test("the built-in process files load under the strict parse", () => {
-  const dir = join(HERE, "..", "processes");
-  const files = readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
-  assert.deepEqual(files, ["dev.json", "infographic.json", "ops.json", "video.json"]);
-  for (const f of files) assert.ok(parseProcess(join(dir, f), readFileSync(join(dir, f), "utf8")).stages.length, f);
+test("the built-in and example process files load under the strict parse", () => {
+  for (const [folder, want] of [["processes", ["dev.json", "ops.json"]], ["examples/processes", ["infographic.json", "video.json"]]] as const) {
+    const dir = join(HERE, "..", folder);
+    const files = readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
+    assert.deepEqual(files, want);
+    for (const f of files) assert.ok(parseProcess(join(dir, f), readFileSync(join(dir, f), "utf8")).stages.length, f);
+  }
 });
 
 /** A lane's govern.json with every key govern knows, both command shapes, and every optional key present. */
@@ -109,9 +111,8 @@ const badLane = (o: Record<string, unknown>, text: string, slug = "full") =>
 test("govern.json: every key and both command shapes parse; the parse keeps the values", () => {
   const p = parseProject("/p/full/govern.json", JSON.stringify(lane()), "full");
   assert.deepEqual(p, parsed(lane()));
-  const { process: _p, parent: _a, finished: _f, checks: _c, after: _d, ...minimal } = lane({ kind: "ops", stage: "plan" });
-  assert.deepEqual(parseProject("/p/full/govern.json", JSON.stringify(minimal), "full"), parsed(minimal), "the optional keys may be absent (no process: ops)");
-  assert.equal(parseProject("/p/v/govern.json", JSON.stringify(lane({ slug: "v", kind: "long", process: undefined, stage: "script-check", checks: undefined })), "v").kind, "long");
+  const { parent: _a, finished: _f, checks: _c, after: _d, ...minimal } = lane({ kind: "ops", process: "ops", stage: "plan" });
+  assert.deepEqual(parseProject("/p/full/govern.json", JSON.stringify(minimal), "full"), parsed(minimal), "the optional keys may be absent");
 });
 
 test("govern.json: unknown keys, wrong types and dangling references are refused, naming the file and the JSON path", () => {
@@ -139,8 +140,12 @@ test("govern.json: unknown keys, wrong types and dangling references are refused
   badLane({ slug: "other" }, `$.slug: is "other", but the lane is "full" (its folder)`);
   badLane({ stage: "deliver" }, `$.stage: no stage "deliver" in process dev`);
   badLane({ process: "nope" }, `$.process: no process "nope"`);
-  badLane({ process: undefined, kind: "medium" }, `$.kind: must be long, short or ops when there is no process (got "medium")`);
-  badLane({ process: "video", kind: "medium", stage: "plan", checks: undefined }, `$.kind: must be long or short for process video (got "medium")`);
+  badLane({ process: undefined }, "$.process: missing: every lane names its process, and this one was made when govern still chose one by its kind");
+  badLane({ process: "video", stage: "plan", checks: undefined }, `$.process: no process "video" (have: dev, ops)`);
+  const was = process.env.GOVERN_PROCESSES;
+  process.env.GOVERN_PROCESSES = join(HERE, "..", "examples", "processes");
+  try { badLane({ process: "video", kind: "medium", stage: "plan", checks: undefined }, `$.kind: must be long or short for process video (got "medium")`); }
+  finally { if (was === undefined) delete process.env.GOVERN_PROCESSES; else process.env.GOVERN_PROCESSES = was; }
   refused(() => parseProject("/p/full/govern.json", "[1", "full"), "/p/full/govern.json: not JSON (");
 });
 

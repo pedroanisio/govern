@@ -6,7 +6,7 @@ import { makeEnv, govern, jsonl, write, use, present, type Env } from "./helpers
 import { lanes, laneByCwd, laneOf, recordedLanes, recordLane, indexFile, type Ctx } from "../lib/attribution.ts";
 
 const ledger = (e: Env, slug: string) => jsonl(join(e.projects, slug, "govern", "ledger.jsonl"));
-const lane = (e: Env, slug: string, kind = "ops") => assert.equal(govern(e, ["new", slug, "--kind", kind, "--title", slug]).code, 0);
+const lane = (e: Env, slug: string, kind = "ops") => assert.equal(govern(e, ["new", slug, ...(kind === "ops" ? ["--process", "ops"] : ["--kind", kind]), "--title", slug]).code, 0);
 const hookIn = (sid: string, cwd: string) => JSON.stringify({ session_id: sid, cwd, hook_event_name: "SessionStart", source: "startup" });
 const start = (e: Env, sid: string, cwd: string, env: Record<string, string> = {}) => govern(e, ["hook", "session-start"], env, hookIn(sid, cwd));
 const stop = (e: Env, sid: string) => govern(e, ["hook", "stop"], {}, JSON.stringify({ session_id: sid, stop_hook_active: false, hook_event_name: "Stop" }));

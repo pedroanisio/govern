@@ -70,7 +70,7 @@ test("clone --template starts at the first stage with no history", () => {
 
 test("a clone's commands run with no acceptance: clone is exempt from the import quarantine", () => {
   const e = makeEnv("clone-quarantine-exempt");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
   const marker = join(e.root, "clone-marker");
   ok(e, ["cmd", "p", "touch", "--", "node", "-e", 'require("node:fs").writeFileSync(process.argv[1], "ran")', marker]);
 
@@ -85,7 +85,7 @@ test("a clone's commands run with no acceptance: clone is exempt from the import
 
 test("a clone of an imported lane not yet accepted stays quarantined", () => {
   const e = makeEnv("clone-of-quarantined");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
   const marker = join(e.root, "laundered-marker");
   ok(e, ["cmd", "p", "touch", "--", "node", "-e", 'require("node:fs").writeFileSync(process.argv[1], "ran")', marker]);
   const bundle = join(e.root, "p.govern-lane.json");
@@ -108,7 +108,7 @@ test("a clone of an imported lane not yet accepted stays quarantined", () => {
 
 test("clone leaves the source lane unchanged", () => {
   const e = makeEnv("clone-source-unchanged");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
   ok(e, ["note", "p", "a decision before cloning"]);
   const before = readFileSync(statePath(e), "utf8");
   const ledgerBefore = ledger(e).length;

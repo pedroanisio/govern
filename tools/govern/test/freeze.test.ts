@@ -18,7 +18,7 @@ const ledger = (e: Env, slug = "p") => jsonl(join(e.projects, slug, "govern", "l
 
 test("freeze records the owner's words, and unfreeze lifts it", () => {
   const e = makeEnv("freeze-basic");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
 
   const r = govern(e, ["freeze", "p", "--quote", "stopping this lane"]);
   assert.equal(r.code, 0, r.err);
@@ -41,7 +41,7 @@ test("freeze records the owner's words, and unfreeze lifts it", () => {
 
 test("a frozen lane can name where its work continued", () => {
   const e = makeEnv("freeze-continue");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
   ok(e, ["freeze", "p", "--quote", "stopping here"]);
   const before = state(e).frozen;
 
@@ -58,7 +58,7 @@ test("a frozen lane can name where its work continued", () => {
 
 test("a frozen lane still answers brief, status and desk", () => {
   const e = makeEnv("freeze-reads");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
   ok(e, ["freeze", "p", "--quote", "stopping", "--continued-as", "workspace-b:ops/new-p"]);
 
   const b = govern(e, ["brief", "p"]);
@@ -81,7 +81,7 @@ test("a frozen lane still answers brief, status and desk", () => {
 
 test("freeze is refused while a job of the lane is running", () => {
   const e = makeEnv("freeze-job");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
   ok(e, ["cmd", "p", "long", "--", "sh", "-c", "sleep 3600"]);
   const started = govern(e, ["run", "p", "long", "--bg"]);
   assert.match(started.out, /started in the background/, started.out + started.err);
@@ -96,7 +96,7 @@ test("freeze is refused while a job of the lane is running", () => {
 
 test("freeze from an agent session without the owner's typed words is refused", () => {
   const e = makeEnv("freeze-session");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
   asSession(e, SID, [typed("just chatting, nothing about freezing anything")]);
 
   const r = govern(e, ["freeze", "p", "--quote", "freeze it now"], { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: SID });
@@ -133,7 +133,7 @@ test("a frozen lane refuses every write command and names the freeze", () => {
   const e = makeEnv("freeze-writes");
   write(join(e.root, "PALS-Notes/processes/freezeproc.json"), JSON.stringify(freezeproc()));
   ok(e, ["new", "p", "--process", "freezeproc"]);
-  ok(e, ["new", "q", "--kind", "ops"]);
+  ok(e, ["new", "q", "--process", "ops"]);
   ok(e, ["data", "p", "--set", JSON.stringify({ corr: "X" })]);
   ok(e, ["advance", "p", "--note", "fork into every branch"]);
 
@@ -173,7 +173,7 @@ test("a frozen lane refuses every write command and names the freeze", () => {
 
 test("a frozen lane refuses govern ask before calling a model", () => {
   const e = makeEnv("freeze-ask");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
 
   // A real prompt+schema (the general suite's audit() pattern, trimmed to the minimum ask() needs before any model
   // call): without the freeze guard, this would reach codexBin() and the fake model would record a call.
@@ -192,7 +192,7 @@ test("a frozen lane refuses govern ask before calling a model", () => {
 
 test("a frozen lane refuses artifact add and leaves the lane folder unchanged", () => {
   const e = makeEnv("freeze-artifact");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
 
   // A first artifact, added while the lane is unfrozen, whose bytes must survive a refused overwrite.
   const original = write(join(e.root, "original.txt"), "before the freeze");

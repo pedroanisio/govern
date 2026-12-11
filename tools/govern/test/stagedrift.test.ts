@@ -15,7 +15,7 @@ const ledger = (e: Env, slug: string, entries: Record<string, unknown>[]) => {
 function lanes(): Env {
   const e = makeEnv("drift");
   e.env.GOVERN_QUEUE = join(e.root, "queue");
-  for (const s of ["behind", "recent", "small", "fresh"]) assert.equal(govern(e, ["new", s, "--kind", "ops", "--title", s]).code, 0);
+  for (const s of ["behind", "recent", "small", "fresh"]) assert.equal(govern(e, ["new", s, "--process", "ops", "--title", s]).code, 0);
   // behind: 26 h since the advance, 22 jobs (11 background ones record two lines each), 12 notes and 3 asks since
   ledger(e, "behind", [{ kind: "advance", t: ago(30) }, { kind: "job", id: "old", status: "exit", t: ago(29) }]);
   ledger(e, "behind", [{ kind: "advance", t: ago(26) }]);

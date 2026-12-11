@@ -89,7 +89,8 @@ Paired phones can read artifacts, sessions and job logs through the remote API.
    If the lane is not there, run `govern new <slug> --process <name> --title "…"` (`govern process list` shows the processes; a process with kinds needs `--kind`, and `--lang` sets the language;
    `--parent <lane>` links a lane to another;
    `--pin` freezes the process definition into the lane even when the process declares no revision).
-   Without `--process`, `--kind long`, `short` or `ops` picks the process: `ops` the ops process, the others video.
+   Without `--process`, the lane follows the workspace config's `defaultProcess`; with neither, `new` is refused and lists the processes.
+   Every lane's `govern.json` names its process: one an older govern wrote without it is refused, naming `scripts/migrate-workspace.ts`.
    The slug is its folder under the workspace's projects folder.
 2. `govern work <slug> <stage>`. The stages are the process's own (`govern process show <name>`). This opens a measured work segment and prints the **brief**:
    - stage and exit condition;
@@ -130,9 +131,10 @@ This keeps delivery policy in the process description instead of adding domain b
 Templates support `{slug}`, `{repo}`, `{dir}`, `{packages}`, `{files.NAME}` (workspace-relative path) and `{basenames.NAME}`; file placeholders must name a declared file.
 Each file can set `missing` (a diagnostic template), `directory` (a required parent folder template, workspace-relative unless absolute) and `checksumGlob` (checksum-list files beside the named file which must contain its SHA-256).
 Unknown keys, gate references and placeholders are refused.
-The video process declares its existing final/publish gates, filed package and YouTube instructions this way.
+The example video process declares its final/publish gates, filed package and YouTube instructions this way.
 
-- `govern process list` shows them; built in are `video`, `ops` and `dev` (plan → build → test → review → done); the video process carries its own manual, prompts and setup under `processes/video/`.
+- `govern process list` shows them; built in are `ops` and `dev` (plan → build → test → review → done).
+  Two fuller processes, `video` and `infographic`, are examples a workspace installs into its processes folder ([examples/processes](examples/processes/README.md)); each carries its own manual, prompts and setup in the folder beside its JSON file.
   `govern process show <name>` prints the stages, checks and gates.
   A workspace adds its own as JSON in its processes folder; a file with a built-in's name overrides it.
   A process file is parsed strictly: `version` 1, `name`, `stages` (`{name, exit?, check?, requires?: "check"}`), and optionally `description`, `kinds`, `exitFrom: "workflow"`, `gates` (`{name, stage?, needs?, message?, owner?}`;
@@ -161,7 +163,7 @@ The video process declares its existing final/publish gates, filed package and Y
   In a `.govern/` workspace the lanes, queue, processes, capabilities, state (`.govern/state`) and tuning log (`.govern/tuning.jsonl`) live inside it with no config at all (`state` is govern-state beside the projects folder otherwise; below, `<state>` is that folder); an optional `.govern/config.json` takes the same keys, relative to `.govern/`, and overrides any of them.
   The workspace root (`{repo}`, where commands run) is the folder that holds `.govern/`.
   A folder holding both `.govern/` and `govern.config.json` is refused, never a silent pick; the nearest marker wins.
-  The `govern.config.json` form names every path itself: the file (`projects` required, and `queue`, `processes`, `workflow`, `tuningLog`, `packages`, `prompts`, `paths`, `baseline`, `capabilities`, `prices`, `resources`, `state`; paths relative to the file, strict like a process file) says where a lane, the queue, the processes and the tuning log live.
+  The `govern.config.json` form names every path itself: the file (`projects` required, and `queue`, `processes`, `defaultProcess` (the process `govern new` uses without `--process`), `workflow`, `tuningLog`, `packages`, `prompts`, `paths`, `baseline`, `capabilities`, `prices`, `resources`, `state`; paths relative to the file, strict like a process file) says where a lane, the queue, the processes and the tuning log live.
   A command that needs a key the file lacks names the file and the key.
   `resources` is checked as the resources list (or a path to it); a relative or trailing-slash `GOVERN_REPO` is resolved to an absolute path.
   `{paths.NAME}` is expanded in process commands and queue runner argv alike; a `paths` entry names a file or folder, and a URL there (`https://…`, `git@host:repo`) is refused when the config is read, since it would resolve to a folder under the workspace;

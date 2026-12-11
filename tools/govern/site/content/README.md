@@ -13,7 +13,7 @@ These pages use the website Markdown contract. Paths in this table are relative 
 | `roadmap.md` | `CHANGELOG.md` Unreleased section, `docs/ITERATION.md`, `ext/README.md` |
 | `docs/index.md` | `README.md`, `SKILL.md`, `REFERENCE.md`, repository `bin/govern` manpage |
 | `docs/getting-started.md` | `README.md`, `SKILL.md`, `REFERENCE.md`, `processes/dev.json`, repository `bin/govern` manpage |
-| `docs/lanes-and-processes.md` | `REFERENCE.md`, `docs/ARCHITECTURE.md`, `processes/dev.json`, `processes/ops.json`, `processes/video.json`, `processes/video/MANUAL.md`, `docs/REMOTE.md` |
+| `docs/lanes-and-processes.md` | `REFERENCE.md`, `docs/ARCHITECTURE.md`, `processes/dev.json`, `processes/ops.json`, `examples/processes/video.json`, `examples/processes/video/MANUAL.md`, `docs/REMOTE.md` |
 | `docs/queue.md` | `SKILL.md`, `REFERENCE.md`, repository `bin/govern` manpage, `schemas/queue-reply.json`, `capabilities/builtin.json` |
 | `docs/commands.md` | Repository `bin/govern` MANPAGE synopsis, description, options and exit status |
 | `docs/peers.md` | `docs/PEERS.md`, `REFERENCE.md` |

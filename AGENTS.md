@@ -9,9 +9,8 @@ For coding agents changing this repository. To operate govern rather than change
   If the Node on `PATH` is older, put a Node 24 `bin` folder ahead of it.
 - Run everything below from `tools/govern/`. `npm ci` installs only the type-checking dependencies; govern itself
   needs no npm packages.
-- The infographic process's tests run Python. Without its packages
-  (`pip install -r processes/infographic/requirements.txt`), two infographic tests fail with
-  `No module named 'jsonschema'`; that failure is the environment, not your change.
+- The infographic example's tests run Python. Without its packages
+  (`pip install -r examples/processes/infographic/requirements.txt`), two infographic tests are skipped, saying why.
 
 ## Checks
 

@@ -14,7 +14,7 @@ import { findRepo, stateDir, queueDir, projectsDir } from "../lib/workspace.ts";
 const LANE = "ops/film";
 const FIXTURE_SLUG = "ops/film/super-tools/_tmp/test-tmp/govern-test-R0UY7W/PALS-Notes/projects/ops/film";
 const hookEntry = (slug: string, session: string) => JSON.stringify({ t: "2026-10-31T16:40:52.479Z", slug, kind: "work", stage: "plan", engine: "claude", session, openedBy: "hook", via: "GOVERN_LANE" }) + "\n";
-const lane = (e: Env, slug: string) => assert.equal(govern(e, ["new", slug, "--kind", "ops", "--title", slug]).code, 0);
+const lane = (e: Env, slug: string) => assert.equal(govern(e, ["new", slug, "--process", "ops", "--title", slug]).code, 0);
 
 /** Every file under `root` with its bytes, so a change anywhere shows as a difference. */
 function snapshot(root: string): Record<string, string> {

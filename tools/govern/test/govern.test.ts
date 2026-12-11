@@ -218,7 +218,7 @@ test("parseEvents distinguishes absent or invalid usage from measured zero", () 
 });
 
 test("validate covers the schema subset", () => {
-  const s = JSON.parse(readFileSync(new URL("../processes/video/prompts/schemas/hooks.json", import.meta.url), "utf8"));
+  const s = JSON.parse(readFileSync(new URL("../examples/processes/video/prompts/schemas/hooks.json", import.meta.url), "utf8"));
   assert.deepEqual(validate(s, { hooks: [{ text: "abc", approach: "", on_screen: "", risk: "" }, { text: "abd", approach: "", on_screen: "", risk: "" }, { text: "abe", approach: "", on_screen: "", risk: "" }], chosen: 0, reason: "r" }), []);
   assert.ok(validate(s, { hooks: [], chosen: "0" }).some((x) => /fewer than 3/.test(x)));
   assert.ok(validate(s, { hooks: [], chosen: "0" }).some((x) => /reason: missing/.test(x)));
@@ -309,7 +309,7 @@ test("ask: the ledger names the exact prompt sent (promptSha) and the schema cod
   assert.equal(l.promptSha, sha256(sent));
   assert.deepEqual(l.callShas, [sha256(sent)]);
   assert.equal(l.schemaSha, sha256(readFileSync(schemaFile)));
-  assert.equal(l.schemaSha, sha256(readFileSync(join(HERE, "..", "processes", "video", "prompts", "schemas", "hooks.json"))));
+  assert.equal(l.schemaSha, sha256(readFileSync(join(HERE, "..", "examples", "processes", "video", "prompts", "schemas", "hooks.json"))));
 });
 
 test("ask: a repair call's input is hashed too; promptSha stays the first call's", () => {
@@ -397,7 +397,7 @@ test("ask: overlapping same-name asks with a fixed clock keep distinct artifacts
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-10-29T12:00:00Z") });
   write(join(prompts, "free.md"), "---\nschema: reply.json\nrepairs: 0\n---\nSay something as JSON.\n");
   write(join(prompts, "reply.json"), JSON.stringify({ type: "object", additionalProperties: false, properties: { said: { type: "string" } }, required: ["said"] }));
-  const p: Project = { version: 1, slug: "film", title: "Test", kind: "short", lang: "en", stage: "plan", created: new Date().toISOString(), commands: {}, files: {}, approvals: {}, notes: [] };
+  const p: Project = { version: 1, slug: "film", title: "Test", kind: "short", process: "video", lang: "en", stage: "plan", created: new Date().toISOString(), commands: {}, files: {}, approvals: {}, notes: [] };
   const paths: string[] = [];
   let nested: AskResult | undefined;
   t.mock.method(cp, "spawnSync", (_bin: string, args: string[]) => {
@@ -716,10 +716,10 @@ test("the shipped prompts all render with a brief and their schemas compile", ()
   setConfig(e, { paths: { filmBuild: "film_build.py", ...guides } });
   const steps = govern(e, ["prompts", "video"]).out.split("\n").filter(Boolean).map((l) => l.replace(/\s.*/s, ""));
   // The inventory is prompts/*.md; each has its schemas/<name>.json, and schemas/ holds nothing else but the queue's.
-  const shipped = readdirSync(join(HERE, "..", "processes", "video", "prompts")).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3)).sort();
+  const shipped = readdirSync(join(HERE, "..", "examples", "processes", "video", "prompts")).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3)).sort();
   assert.ok(shipped.length > 0);
   assert.deepEqual(steps.sort(), shipped);
-  assert.deepEqual(readdirSync(join(HERE, "..", "processes", "video", "prompts", "schemas")).sort(), shipped.map((s) => `${s}.json`).sort());
+  assert.deepEqual(readdirSync(join(HERE, "..", "examples", "processes", "video", "prompts", "schemas")).sort(), shipped.map((s) => `${s}.json`).sort());
   for (const s of steps) {
     const r = govern(e, ["ask", slug, s], { FAKE_CODEX_SCRIPTS: reply(e, `r-${s}`, "{}") });
     assert.equal(r.code, 3, `${s}: ${r.err}`); // {} fails the schema, but the prompt rendered and codex was called

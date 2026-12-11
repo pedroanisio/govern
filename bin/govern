@@ -7,7 +7,7 @@
 # SYNOPSIS
 #     govern version [--json]  |  govern --version [--json]
 #     govern init [DIR] [--nested]
-#     govern new SLUG (--process NAME | --kind long|short|ops) [--title T] [--lang L] [--parent SLUG] [--pin]
+#     govern new SLUG [--process NAME] [--kind K] [--title T] [--lang L] [--parent SLUG] [--pin]
 #     govern work SLUG STAGE [--engine claude|codex|grok|antigravity|opencode] [--open]  |  brief SLUG  |  status [SLUG]
 #     govern note SLUG TEXT  |  approve SLUG GATE --quote "owner's words"  |  done SLUG [--engine E]
 #     govern delegate PROCESS GATE|* --to PERSON --quote "owner's words" [--revoke]  |  delegate --list
@@ -62,7 +62,7 @@
 #     `govern help` lists the core commands and one line naming each extension and its state, and `govern help COMMAND` for an
 #     enabled extension's command adds that extension's own manpage text (SYNOPSIS, OPTIONS, ENVIRONMENT). `desk` and `status` never
 #     load a disabled extension.
-#     A lane follows a process: a JSON file (tools/govern/processes/*.json built in: video, ops, dev; a workspace
+#     A lane follows a process: a JSON file (tools/govern/processes/*.json built in: dev, ops; a workspace
 #     adds or overrides its own in its processes folder) naming the stages, each stage's exit condition and the
 #     command that checks it, and the owner's gates. `advance` moves a lane on only when the stage's check passes
 #     (or, when the stage has none, with --note evidence), no gate holds the stage and no lane it waits on (`dep`)
@@ -154,8 +154,8 @@
 #     --size                  manual: the bytes and approximate tokens (bytes / 3.6) of SKILL.md and REFERENCE.md, and a third line for the
 #                             documents of the enabled extensions
 #     --topics                help: the reference documents, one line each, with their paths; an extension's documents only while it is enabled
-#     --process P             new: the process the lane follows (govern process list)
-#     --kind K                new, task send, task reply: new: the lane's kind (long|short|ops, or one the process names);
+#     --process P             new: the process the lane follows (govern process list); default: the config's defaultProcess
+#     --kind K                new, task send, task reply: new: the lane's kind, one of those its process declares;
 #                             task: the message kind (TASK, the default for send; ACK, REVIEW, HANDOFF, BLOCKED…)
 #     --title T               new, artifact add: new: the lane's title (default: its slug); artifact add: the artifact's title shown to the reviewer
 #     --name N                artifact add: the artifact's name in the lane (default: the file's base name)
@@ -296,7 +296,7 @@
 #     Programs: GOVERN_BIN (an absolute path: the govern that task install-service and slack install write into units,
 #     instead of this copy's bin/govern; an installed release sets it to its stable command) ·
 #     SCENE_RENDER (the scene-render engine bpmn --png runs) · GOVERN_CODEX_BIN (codex) · GOVERN_CLAUDE_BIN (claude) · GOVERN_GROK_BIN (grok) · GOVERN_ANTIGRAVITY_BIN (agy) · GOVERN_OPENCODE_BIN (opencode) · GOVERN_PYTHON (python3;
-#     fills {python}). SCENE_RENDER_BIN (scene-render; the engine the infographic process's pipeline.py render stage runs).
+#     fills {python}).
 #     Limits and models: GOVERN_CTX_WARN (150000) · GOVERN_TARGET_CTX (150000, tune) · GOVERN_MAX_INLINE (60000, ask)
 #     · GOVERN_QUEUE_MAX_INLINE (40000) · GOVERN_QUEUE_CLAUDE_MODEL (sonnet) · GOVERN_QUEUE_CODEX_EFFORT (medium)
 #     · GOVERN_QUEUE_REPAIR (1; 0 turns off the one envelope-repair call) · GOVERN_QUEUE_REPAIR_EFFORT (low, codex repair)
@@ -370,8 +370,8 @@
 #     - tools/govern/docs/SLACK.md (extension slack)
 #     - tools/govern/docs/BUSINESS.md (extension business) - tools/govern/docs/LIFECYCLE.md (extension business)
 # SEE ALSO
-#     tools/govern/SKILL.md (govern manual) - tools/govern/REFERENCE.md (govern manual --full) - tools/govern/processes/video/MANUAL.md (govern manual video)
-#     - tools/govern/processes/infographic/MANUAL.md (govern manual infographic) - tools/govern/docs/PURPOSE.md
+#     tools/govern/SKILL.md (govern manual) - tools/govern/REFERENCE.md (govern manual --full) - tools/govern/examples/processes/README.md (the video and
+#     infographic example processes) - tools/govern/docs/PURPOSE.md
 #     - tools/govern/docs/PORTABILITY.md - tools/govern/docs/BOX.md
 # MANPAGE <<<
 set -eu

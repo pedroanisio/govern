@@ -192,8 +192,7 @@ test("drift: MANPAGE ENVIRONMENT names every variable the code reads or sets, an
   const code = new Set<string>([...CLAUDE_MARKERS, ...CODEX_MARKERS, ...ANTIGRAVITY_MARKERS, ...OPENCODE_MARKERS, COMPACT_WINDOW_VAR]);
   const texts = sources().map((f) => readFileSync(f, "utf8")), consts = constNames(texts.join("\n"));
   for (const t of texts) for (const n of envNames(t, consts)) code.add(n);
-  for (const n of ["GOVERN_REPO", "GOVERN_JOB_DIR", "CLAUDE_CODE_SESSION_ID", "PATH", "GROK_MEMORY", "GROK_CONFIG_PATH", "GROK_*_*_ENABLED",
-    "SCENE_RENDER_BIN"])
+  for (const n of ["GOVERN_REPO", "GOVERN_JOB_DIR", "CLAUDE_CODE_SESSION_ID", "PATH", "GROK_MEMORY", "GROK_CONFIG_PATH", "GROK_*_*_ENABLED"])
     assert.ok(code.has(n), `the scan finds ${n}`);
   assert.ok(!code.has("GROK_MARKERS"), "a constant imported from another file is not a variable");
   assert.deepEqual(envProblems([MAN, ...EXT_MANS], code), []);

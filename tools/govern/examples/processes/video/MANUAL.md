@@ -12,7 +12,7 @@ The rules below remove those four.
 
 ## Start
 
-1. `govern status` lists the videos. If the video is not there, run `govern new <slug> --kind long|short --title "…" --lang en|pt-BR [--parent <film>]`. The slug is its folder under the workspace's projects folder, for example `a-millionth-apart/shorts`.
+1. `govern status` lists the videos. If the video is not there, run `govern new <slug> --process video --kind long|short --title "…" --lang en|pt-BR [--parent <film>]`. The slug is its folder under the workspace's projects folder, for example `a-millionth-apart/shorts`.
 2. `govern work <slug> <stage>`, with stage one of plan, script, script-check, sound, preview, produce, final or deliver. Do not read WORKFLOW.md, CHECKLIST.md, the style guide or old reports in full: the brief carries the stage's exit condition (from the workflow document the workspace's govern.config.json names), and `govern ask` carries the rules each step needs.
 3. A new video lane starts with its process's setup: the file `approval` (APPROVAL.md) and `sheet` (`**/*sheet*.png`), and, when the lane's folder holds a `film.json`, the command `fb` (`{python} {paths.filmBuild} film.json`, `paths.filmBuild` being the workspace's film_build.py) and the file `timings` (timings.json). Name the rest once:
    - `govern cmd <slug> preview -- {python} build_short1.py --preview`. Placeholders: `{python}`, `{repo}`, `{dir}`, `{paths.NAME}`.

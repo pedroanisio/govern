@@ -44,9 +44,8 @@ The append-only `govern/ledger.jsonl` records work segments, checks, advances, j
 |---|---|---|
 | `dev` | `plan`, `build`, `test`, `review`, `done` | `test` requires the named suite; no built-in owner gates |
 | `ops` | `plan`, `doing`, `review`, `done` | Operations work with no built-in owner gates; review is by someone other than the author |
-| `video` | `plan`, `script`, `script-check`, `sound`, `preview`, `produce`, `final`, `deliver` | Gates `script`, `final`, `publish`, with prerequisite approvals; exit conditions come from the workspace workflow |
 
-`govern manual video` describes the video process, including its verified prompt steps. `govern prompts video` lists those steps. The process supports `long` and `short` kinds and setup for named files and commands.
+Two fuller processes are examples a workspace installs into its processes folder: `video` (`plan`, `script`, `script-check`, `sound`, `preview`, `produce`, `final`, `deliver`, with gates `script`, `final` and `publish`) and `infographic`. Each carries its own manual and prompts; once installed, `govern manual video` describes it and `govern prompts video` lists its verified prompt steps.
 
 ## Workspace definitions and strict parsing
 

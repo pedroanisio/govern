@@ -7,21 +7,21 @@ const env = () => { const e = makeEnv(); e.env.GOVERN_QUEUE = join(e.root, "queu
 
 test("an ops lane has its own stages, no owner gates and no video files", () => {
   const e = env();
-  assert.equal(govern(e, ["new", "ops/engine", "--kind", "ops", "--title", "Engine releases"]).code, 0);
+  assert.equal(govern(e, ["new", "ops/engine", "--process", "ops", "--title", "Engine releases"]).code, 0);
   const b = govern(e, ["brief", "ops/engine"]).out;
-  assert.match(b, /kind ops · stage 1\/4 plan/);
+  assert.match(b, /^process ops · stage 1\/4 plan/m);
   assert.doesNotMatch(b, /approvals|lang/);
   assert.match(govern(e, ["work", "ops/engine", "script"]).err, /stage must be one of: plan, doing, review, done/);
   assert.match(govern(e, ["work", "ops/engine", "doing"]).out, /stage 2\/4 doing/);
   const invalid = govern(e, ["new", "x", "--kind", "film"]);
   assert.equal(invalid.code, 2);
-  assert.match(invalid.err, /choose a process: --process dev, .*--process ops.*--process video.*\(govern process list\)/);
+  assert.match(invalid.err, /--kind must be long or short for process video/, "the workspace's defaultProcess is video");
 });
 
 test("desk shows lanes, the open work segment, the owner's inbox, the queue and today's tokens", () => {
   const e = env();
   govern(e, ["new", "film", "--kind", "long", "--title", "Film"]);
-  govern(e, ["new", "ops/engine", "--kind", "ops"]);
+  govern(e, ["new", "ops/engine", "--process", "ops"]);
   govern(e, ["approve", "film", "script", "--quote", "ok"]);
   govern(e, ["note", "ops/engine", "v0.5.0 waits for CI"]);
   govern(e, ["work", "ops/engine", "doing"], { CLAUDE_CODE_SESSION_ID: "S1" });

@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { userInfo } from "node:os";
 import { create, load, laneSlugs, ledgerFile, checkSlug, REPLAY_PREFIX, type Project } from "../../lib/project.ts";
-import { getProcess, parseProcess, extraDir, freezeProcess, snapshotProcess, processName, processOf, type Process } from "../../lib/process.ts";
+import { getProcess, parseProcess, extraDir, freezeProcess, snapshotProcess, processOf, type Process } from "../../lib/process.ts";
 import { readReplay, writeReplay, replayByKey, type Replay, type ReplayCase } from "../../lib/replay.ts";
 import { fail, usage, nowIso, readJsonl } from "../../lib/util.ts";
 import type { Value } from "../../lib/business-schema.ts";
@@ -45,13 +45,13 @@ export function startReplay(name: string, o: { file?: string; cases?: number; si
     originals = o.lanes.map((l) => {
       const p = load(checkSlug(l));
       if (p.replay) fail(`${p.slug} is itself a replay`);
-      if (processName(p) !== name) fail(`${p.slug} is a case of ${processName(p)}, not ${name}`);
+      if (p.process !== name) fail(`${p.slug} is a case of ${p.process}, not ${name}`);
       if (!p.finished) fail(`${p.slug} has not finished: only a finished case can be replayed`);
       return p;
     });
   } else {
     originals = laneSlugs().flatMap((s) => { try { return [load(s)]; } catch { return []; } })
-      .filter((p) => processName(p) === name && p.finished && (!o.since || Date.parse(p.created) >= Date.parse(o.since)))
+      .filter((p) => p.process === name && p.finished && (!o.since || Date.parse(p.created) >= Date.parse(o.since)))
       .sort((a, b) => Date.parse(b.finished!) - Date.parse(a.finished!)).slice(0, n);
   }
   if (!originals.length) fail(`no finished case of ${name} to replay${o.since ? ` since ${o.since}` : ""}`);

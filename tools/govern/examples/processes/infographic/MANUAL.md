@@ -26,7 +26,7 @@ when needed; never silently change hosts.
 
 ```bash
 python -m pip install -e '/path/to/sr-core[validate]'
-python -m pip install -r /path/to/govern/tools/govern/processes/infographic/requirements.txt
+python -m pip install -r /path/to/govern/tools/govern/examples/processes/infographic/requirements.txt
 govern new graphics/topic --process infographic --lang pt-BR --title 'Topic'
 govern manual infographic
 ```

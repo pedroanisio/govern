@@ -1198,7 +1198,7 @@ export const COMMANDS: readonly Cmd[] = [
     lines: [["[<dir>] [--nested]", "make <dir> (default: here) a workspace by the convention: .govern/ with projects, queue, processes; inside another workspace only with --nested"]],
     run: (a) => out(`created ${initWorkspace(a._[1] ?? process.cwd(), { nested: flag(a, "nested") })}`) },
   { name: "new", section: 0, footer: false, flags: { value: ["kind", "process", "title", "lang", "parent"], bool:["pin"] },
-    lines: [["<slug> (--process NAME | --kind long|short|ops) [--title T] [--lang en|pt-BR] [--parent <slug>] [--pin]", "create a lane and print its brief"]],
+    lines: [["<slug> [--process NAME] [--kind K] [--title T] [--lang en|pt-BR] [--parent <slug>] [--pin]", "create a lane of a process (default: the config's defaultProcess) and print its brief"]],
     run: (a) => {
       const p = create(checkSlug(a._[1]), { kind: opt(a, "kind"), process: opt(a, "process"), title: opt(a, "title"), lang: opt(a, "lang"), parent: opt(a, "parent"), pin:flag(a,"pin") });
       out(`created ${relative(repo(), join(projectDir(p.slug), "govern.json"))}`);

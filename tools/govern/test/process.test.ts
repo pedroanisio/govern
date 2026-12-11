@@ -108,7 +108,7 @@ test("check runs the stage's exit check; advance needs the check, the gate or th
 
 test("a lane can set its own check for any stage; gates hold advance", () => {
   const e = env();
-  govern(e, ["new", "ops/x", "--kind", "ops"]);
+  govern(e, ["new", "ops/x", "--process", "ops"]);
   govern(e, ["cmd", "ops/x", "smoke", "--", "sh", "-c", "exit 0"]);
   assert.match(govern(e, ["check", "ops/x", "--set", "smoke", "--stage", "doing"]).out, /ops\/x: stage doing checked by "smoke"/);
   govern(e, ["work", "ops/x", "doing"]);
@@ -164,7 +164,7 @@ test("the Stop hook keeps a session on its lane until the stage's check passes, 
 test("lanes can wait on other lanes; status, desk, brief and advance show it", () => {
   const e = env();
   govern(e, ["new", "film", "--kind", "long"]);
-  govern(e, ["new", "ops/engine", "--kind", "ops"]);
+  govern(e, ["new", "ops/engine", "--process", "ops"]);
   govern(e, ["new", "lib", "--process", "dev"]);
   assert.match(govern(e, ["dep", "film", "--after", "ops/engine:review"]).out, /film: after ops\/engine:review/);
   assert.match(govern(e, ["dep", "film", "--after", "lib"]).out, /film: after ops\/engine:review, lib/);
@@ -248,7 +248,7 @@ test("work can move a lane forward only past stages whose check, gate and depend
   govern(e, ["approve", "film", "script", "--quote", "script ok"]);
   assert.match(govern(e, ["work", "film", "sound"]).out, /stage 4\/8 sound/);
 
-  govern(e, ["new", "ops/engine", "--kind", "ops"]);
+  govern(e, ["new", "ops/engine", "--process", "ops"]);
   govern(e, ["dep", "lib", "--after", "ops/engine"]);
   assert.match(govern(e, ["work", "lib", "build"]).err, /lib is blocked by ops\/engine/);
   assert.match(govern(e, ["work", "lib", "plan"]).out, /stage 1\/5 plan/);
@@ -308,7 +308,7 @@ test("check --set is ledgered with the stage's effective check; a swap is flagge
   assert.match(govern(e, ["brief", "lib"]).out, new RegExp(`^⚠ the check of stage test changed and ${accepted}: test → smoke → other → smoke$`, "m"));
 
   // A stage with no check at all getting one is setup: ledgered, not flagged. Changing it afterwards is a swap.
-  govern(e, ["new", "ops/x", "--kind", "ops"]);
+  govern(e, ["new", "ops/x", "--process", "ops"]);
   govern(e, ["check", "ops/x", "--set", "smoke", "--stage", "doing"]);
   assert.deepEqual(ledger(e, "ops/x").filter((x) => x.kind === "check-set").map(({ stage, from, to }) => ({ stage, from, to })), [{ stage: "doing", from: null, to: "smoke" }]);
   assert.doesNotMatch(govern(e, ["work", "ops/x", "doing"]).out, /⚠/);

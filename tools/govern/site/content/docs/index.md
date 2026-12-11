@@ -11,7 +11,7 @@ These guides cover setup, daily lane work, queue execution and the rules for hum
 
 `govern manual` prints the core operating manual. `govern help <command>` prints one command's usage, flags and rules. `govern help --topics` lists the reference documents.
 
-`govern manual --full` adds the detailed reference. A process may provide a manual of its own, such as `govern manual video`.
+`govern manual --full` adds the detailed reference. A process may provide a manual of its own, read with `govern manual PROCESS`.
 
 ## Guides
 

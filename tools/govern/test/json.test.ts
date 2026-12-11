@@ -14,7 +14,7 @@ const json = (e: ReturnType<typeof env>, args: string[]) => {
 test("status --json lists every lane with its stage, gates, state and last job", () => {
   const e = env();
   govern(e, ["new", "film", "--kind", "long", "--title", "Film"]);
-  govern(e, ["new", "ops/engine", "--kind", "ops"]);
+  govern(e, ["new", "ops/engine", "--process", "ops"]);
   govern(e, ["approve", "film", "script", "--quote", "ok"]);
   govern(e, ["cmd", "ops/engine", "hello", "--", "true"]);
   govern(e, ["run", "ops/engine", "hello"]);
@@ -35,8 +35,8 @@ test("status --json lists every lane with its stage, gates, state and last job",
 
 test("status --json shows an unreadable lane as {slug, error} and still exits 1", () => {
   const e = env();
-  govern(e, ["new", "ops/engine", "--kind", "ops"]);
-  govern(e, ["new", "ops/broken", "--kind", "ops"]);
+  govern(e, ["new", "ops/engine", "--process", "ops"]);
+  govern(e, ["new", "ops/broken", "--process", "ops"]);
   write(join(e.projects, "ops", "broken", "govern.json"), "{ not json");
   const r = json(e, ["status"]);
   assert.equal(r.code, 1);
@@ -48,7 +48,7 @@ test("status --json shows an unreadable lane as {slug, error} and still exits 1"
 
 test("brief --json and status <slug> --json give the brief's facts as fields", () => {
   const e = env();
-  govern(e, ["new", "ops/engine", "--kind", "ops", "--title", "Engine releases"]);
+  govern(e, ["new", "ops/engine", "--process", "ops", "--title", "Engine releases"]);
   govern(e, ["cmd", "ops/engine", "hello", "--", "echo", "hi"]);
   govern(e, ["note", "ops/engine", "v0.5.0 waits for CI"]);
   const r = json(e, ["brief", "ops/engine"]);
@@ -67,7 +67,7 @@ test("brief --json and status <slug> --json give the brief's facts as fields", (
 
 test("jobs --json lists the lane's latest jobs with status, exit code and seconds", () => {
   const e = env();
-  govern(e, ["new", "ops/engine", "--kind", "ops"]);
+  govern(e, ["new", "ops/engine", "--process", "ops"]);
   govern(e, ["cmd", "ops/engine", "good", "--", "true"]);
   govern(e, ["cmd", "ops/engine", "bad", "--", "false"]);
   govern(e, ["run", "ops/engine", "good"]);
@@ -100,7 +100,7 @@ test("task list --json lists the messages with their state and without their bod
 
 test("usage --json gives each lane's rows as numbers, with the target and the text sections that stay text", () => {
   const e = env();
-  govern(e, ["new", "ops/engine", "--kind", "ops"]);
+  govern(e, ["new", "ops/engine", "--process", "ops"]);
   govern(e, ["cmd", "ops/engine", "good", "--", "true"]);
   govern(e, ["run", "ops/engine", "good"]);
   const r = json(e, ["usage", "ops/engine"]);

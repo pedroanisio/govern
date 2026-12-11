@@ -45,7 +45,7 @@ function sealedText(body: Record<string, unknown>, format: string = FORMAT): str
 
 test("import refuses a bundle whose manifest or any file hash does not match", () => {
   const e = makeEnv("import-hash");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
   write(join(e.projects, "p", "notes", "plan.md"), "the plan");
   const out = join(e.root, "bundle.json");
   ok(e, ["export", "p", "--out", out]);
@@ -124,7 +124,7 @@ test("import refuses paths that escape the lane folder", () => {
 
 test("import refuses a conversation id or device id that escapes the lane folder", () => {
   const e = makeEnv("import-id-escape");
-  ok(e, ["new", "other", "--kind", "ops"]);
+  ok(e, ["new", "other", "--process", "ops"]);
   const otherBefore = readFileSync(statePath(e, "other"), "utf8");
   const before = readdirSync(e.projects).sort();
 
@@ -182,7 +182,7 @@ test("import refuses unknown fields and unknown bundle versions", () => {
 
 test("import creates a new lane with provenance and never reuses the source identity", () => {
   const e = makeEnv("import-identity");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
   const out = join(e.root, "bundle.json");
   ok(e, ["export", "p", "--out", out]);
   const bundle = JSON.parse(readFileSync(out, "utf8"));
@@ -206,7 +206,7 @@ test("import creates a new lane with provenance and never reuses the source iden
 
 test("import refuses a slug that already exists", () => {
   const e = makeEnv("import-exists");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
   const out = join(e.root, "bundle.json");
   ok(e, ["export", "p", "--out", out]);
   const before = readFileSync(statePath(e, "p"), "utf8");
@@ -240,7 +240,7 @@ test("imported approvals become history and every gate starts closed", () => {
 
 test("imported checks must be accepted by the owner before they can pass a stage", () => {
   const e = makeEnv("import-checks");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
   ok(e, ["cmd", "p", "built", "--", "true"]);
   ok(e, ["check", "p", "--set", "built", "--stage", "plan"]);
 
@@ -269,7 +269,7 @@ test("imported checks must be accepted by the owner before they can pass a stage
 
 test("a plain `govern check` refuses to run an imported, unaccepted check", () => {
   const e = makeEnv("import-checks-plain");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
   const marker = join(e.root, "marker");
   ok(e, ["cmd", "p", "built", "--", "node", "-e", 'require("node:fs").writeFileSync(process.argv[1], "ran")', marker]);
   ok(e, ["check", "p", "--set", "built", "--stage", "plan"]);
@@ -300,7 +300,7 @@ test("a plain `govern check` refuses to run an imported, unaccepted check", () =
 
 test("the Stop hook does not run an imported, unaccepted check, and does not block the stop on it", () => {
   const e = makeEnv("import-checks-hook");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
   const marker = join(e.root, "hook-marker");
   ok(e, ["cmd", "p", "built", "--", "node", "-e", 'require("node:fs").writeFileSync(process.argv[1], "ran")', marker]);
   ok(e, ["check", "p", "--set", "built", "--stage", "plan"]);
@@ -321,7 +321,7 @@ test("the Stop hook does not run an imported, unaccepted check, and does not blo
 
 test("govern run refuses an imported, unaccepted lane's command; --accept-import lets it run", () => {
   const e = makeEnv("import-quarantine-run");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
   const marker = join(e.root, "run-marker");
   ok(e, ["cmd", "p", "touch", "--", "node", "-e", 'require("node:fs").writeFileSync(process.argv[1], "ran")', marker]);
 
@@ -344,7 +344,7 @@ test("govern run refuses an imported, unaccepted lane's command; --accept-import
 
 test("--accept-import is refused without a quote, and on a lane with nothing to accept", () => {
   const e = makeEnv("import-quarantine-refuse-accept");
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
   const r1 = govern(e, ["check", "p", "--accept-import", "--quote", "nothing was imported here"]);
   assert.notEqual(r1.code, 0, r1.out);
   assert.match(r1.err, /nothing to accept/);
@@ -439,7 +439,7 @@ test("brief lists every command a quarantined lane carries, including a stage's 
 test("the quarantine listing shows each {paths.NAME} a command uses resolved on this workspace, or missing", () => {
   const e = makeEnv("import-quarantine-paths");
   setConfig(e, { paths: { tools: "vendor/tools" } });
-  ok(e, ["new", "p", "--kind", "ops"]);
+  ok(e, ["new", "p", "--process", "ops"]);
   ok(e, ["cmd", "p", "build", "--", "{paths.tools}/build.sh", "{paths.absent}/x"]);
 
   const out = join(e.root, "bundle.json");
@@ -453,8 +453,8 @@ test("the quarantine listing shows each {paths.NAME} a command uses resolved on 
 
 test("import refuses dependencies on lanes the workspace does not have unless --drop-deps", () => {
   const a = makeEnv("import-deps-source");
-  ok(a, ["new", "q", "--kind", "ops"]);
-  ok(a, ["new", "p", "--kind", "ops"]);
+  ok(a, ["new", "q", "--process", "ops"]);
+  ok(a, ["new", "p", "--process", "ops"]);
   ok(a, ["dep", "p", "--after", "q"]);
   const out = join(a.root, "bundle.json");
   ok(a, ["export", "p", "--out", out]);

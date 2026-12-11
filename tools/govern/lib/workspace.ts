@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fail } from "./util.ts";
-import { obj, str, bool, posInt, record, arr, parseFile, reject, literal, type Shape } from "./shape.ts";
+import { obj, str, name, bool, posInt, record, arr, parseFile, reject, literal, type Shape } from "./shape.ts";
 import { RESOURCES } from "./resources.ts";
 import { EXTENSION_NAMES } from "./ext-registry.ts";
 
@@ -25,7 +25,9 @@ export interface WorkspaceConfig {
   extensions?: string[];
   /** The lanes' folder (required unless GOVERN_PROJECTS). */
   mailboxes?: string[]; mailTtlHours?: number;
-  projects?: string; queue?: string; processes?: string; workflow?: string; tuningLog?: string; packages?: string; prompts?: string;
+  projects?: string; queue?: string; processes?: string;
+  /** The process `govern new` uses when given no --process (it must exist when a lane is made). */
+  defaultProcess?: string; workflow?: string; tuningLog?: string; packages?: string; prompts?: string;
   /** Named paths a lane's command can use as {paths.NAME}. */
   paths?: Record<string, string>; baseline?: Baseline;
   /** The workspace's capability grants folder (default: capabilities beside the lanes' folder). */
@@ -135,7 +137,7 @@ const CONFIG = obj({}, {
   watch: obj({}, { user: arr(unitName), system: arr(unitName) }),
   extensions: extensionsShape,
   mailboxes: arr(str), mailTtlHours: posInt,
-  projects: str, queue: str, processes: str, workflow: str, tuningLog: str, packages: str, prompts: str, paths: record(pathValue),
+  projects: str, queue: str, processes: str, defaultProcess: name, workflow: str, tuningLog: str, packages: str, prompts: str, paths: record(pathValue),
   baseline: obj({ mainMedianCtx: posInt, subagentMedianCtx: posInt, source: str }),
   capabilities: str, prices: str, resources: resourcesShape, allowances: (v: unknown) => v, state: str, decide: obj({}, { shadow: bool, envFile: str }),
   slack: (v: unknown, p: string) => SLACK(v, p),
@@ -281,6 +283,8 @@ export const tuningLogFile = (): string => required("tuningLog", "GOVERN_TUNING_
 export const packagesDir = (): string => required("packages");
 /** The workspace's own processes folder, or undefined (built-in processes only) when there is none or no workspace. */
 export const processesDir = (): string | undefined => optional("processes", "GOVERN_PROCESSES");
+/** The process `govern new` uses when given no --process: the config's "defaultProcess", or undefined. */
+export const defaultProcess = (): string | undefined => (findRepo() ? config().defaultProcess : undefined);
 /** The workspace's workflow document (the video process's exit table), or undefined. */
 export const workflowFile = (): string | undefined => optional("workflow", "GOVERN_WORKFLOW");
 /** The workspace-wide prompts folder (GOVERN_PROMPTS replaces every prompts folder), or undefined. */

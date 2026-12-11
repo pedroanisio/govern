@@ -9,7 +9,7 @@ import { validate, checkSchema, SchemaError, readPrompt } from "../lib/codex.ts"
 
 const ROOT = join(HERE, "..");
 const json = (f: string) => JSON.parse(readFileSync(join(ROOT, f), "utf8"));
-const hooks = json("processes/video/prompts/schemas/hooks.json");
+const hooks = json("examples/processes/video/prompts/schemas/hooks.json");
 const hook = (i: number) => ({ text: `Your phone lies ${i}`, approach: "a", on_screen: "s", risk: "r" });
 const goodHooks = { hooks: [hook(1), hook(2), hook(3)], chosen: 0, reason: "r" };
 
@@ -122,13 +122,14 @@ test("a malformed schema is a SchemaError: bad type name, tuple items, non-boole
 });
 
 test("every schema govern ships uses only keywords validate() enforces", () => {
-  const files = [...globSync("schemas/*.json", { cwd: ROOT }), ...globSync("processes/*/prompts/schemas/*.json", { cwd: ROOT })];
+  const files = [...globSync("schemas/*.json", { cwd: ROOT }), ...globSync("processes/*/prompts/schemas/*.json", { cwd: ROOT }),
+    ...globSync("examples/processes/*/prompts/schemas/*.json", { cwd: ROOT })];
   assert.ok(files.length >= 7, files.join(", "));
   for (const f of files) assert.doesNotThrow(() => checkSchema(json(f)), f);
 });
 
 test("every shipped prompt names an existing schema that checkSchema accepts", () => {
-  const files = globSync("processes/*/prompts/*.md", { cwd: ROOT });
+  const files = [...globSync("processes/*/prompts/*.md", { cwd: ROOT }), ...globSync("examples/processes/*/prompts/*.md", { cwd: ROOT })];
   assert.ok(files.length > 0);
   for (const f of files) {
     const pf = readPrompt(basename(f, ".md"), [dirname(join(ROOT, f))]);

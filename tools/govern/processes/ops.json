@@ -1,7 +1,7 @@
 {
   "version": 1,
   "name": "ops",
-  "description": "operations work with no owner gates: engine, lab, docs, channel set-up",
+  "description": "operations work with no owner gates: engine, lab, docs, set-up",
   "stages": [
     { "name": "plan", "exit": "the change and how to check it are written down" },
     { "name": "doing", "exit": "the change is made and its check passes" },

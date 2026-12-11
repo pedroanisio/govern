@@ -1,6 +1,6 @@
 // A process: the stages a lane goes through, what "done" means for each, which command checks it, and which owner
-// gates hold it. Built-ins live in tools/govern/processes/*.json; a workspace adds or overrides its own in its
-// processes folder (GOVERN_PROCESSES, else govern.config.json "processes").
+// gates hold it. Built-ins (dev, ops) live in tools/govern/processes/*.json; a workspace adds or overrides its own in its
+// processes folder (GOVERN_PROCESSES, else govern.config.json "processes"), examples/processes among them.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -260,8 +260,6 @@ export function adoptDraft(name: string): { process: Process; file: string; sha2
 
 /** The process's manual file, absolute, or undefined when it names none. */
 export const manualOf = (p: Process): string | undefined => (p.manual ? resolve(p.dir, p.manual) : undefined);
-/** The process a project runs by name: its `process` field, else "ops" for an ops project and "video" for any other. */
-export const processName = (p: Pick<Project, "process" | "kind">) => p.process ?? (p.kind === "ops" ? "ops" : "video");
 /** A snapshot of `pr` to store on a project: its definition (without `dir`) as JSON text, that text's sha256, its
  *  revision (1 when unset) and its folder. */
 export function freezeProcess(pr:Process):Snapshot {
@@ -276,8 +274,8 @@ export function snapshotProcess(snapshot:Snapshot):Process {
   if((pr.revision??1)!==snapshot.revision)fail('process snapshot revision mismatch');
   return pr;
 }
-/** The process a project runs: its frozen snapshot when it has one, else the current definition named by processName. */
-export const processOf = (p: Pick<Project, "process" | "kind"> & {processSnapshot?:Snapshot}) => p.processSnapshot ? snapshotProcess(p.processSnapshot) : getProcess(processName(p));
+/** The process a project runs: its frozen snapshot when it has one, else the current definition its `process` names. */
+export const processOf = (p: Pick<Project, "process"> & {processSnapshot?:Snapshot}) => p.processSnapshot ? snapshotProcess(p.processSnapshot) : getProcess(p.process);
 
 /** One `govern process` list line: name, description, and the stages (an arrow chain, or "graph:" and a comma list
  *  when any stage routes with `next`). */

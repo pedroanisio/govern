@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:net";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, cpSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,6 +30,15 @@ export const FAKE_GROK = join(HERE, "fake-grok.ts");
 export const FAKE_AGY = join(HERE, "fake-agy.ts");
 export const FAKE_OPENCODE = join(HERE, "fake-opencode.ts");
 export const fixture = (name: string) => join(HERE, "fixtures", name);
+/** The example processes (examples/processes): no longer built in, a workspace installs the ones it runs. */
+export const EXAMPLE_PROCESSES = join(HERE, "..", "examples", "processes");
+/** Install example process `name` (its JSON file and its folder of manual and prompts) into the workspace's processes folder. */
+export function installExample(e: Env, name: string): void {
+  const to = join(e.root, "PALS-Notes", "processes");
+  mkdirSync(to, { recursive: true });
+  cpSync(join(EXAMPLE_PROCESSES, `${name}.json`), join(to, `${name}.json`));
+  cpSync(join(EXAMPLE_PROCESSES, name), join(to, name), { recursive: true });
+}
 
 export interface Env { root: string; projects: string; env: { HOME: string; [name: string]: string } }
 
@@ -78,6 +87,10 @@ export function makeEnv(name = "test"): Env {
   const projects = join(root, "PALS-Notes", "projects");
   mkdirSync(projects, { recursive: true });
   mkdirSync(join(root, "PALS-Notes", "packages"), { recursive: true });
+  // the workspace runs the video example process, installed the way a workspace installs one (examples/processes/README.md)
+  mkdirSync(join(root, "PALS-Notes", "processes"), { recursive: true });
+  cpSync(join(EXAMPLE_PROCESSES, "video.json"), join(root, "PALS-Notes", "processes", "video.json"));
+  cpSync(join(EXAMPLE_PROCESSES, "video"), join(root, "PALS-Notes", "processes", "video"), { recursive: true });
   const wf = join(root, "WORKFLOW.md");
   writeFileSync(wf, "| # | Stage | Use | Exit when |\n|---|---|---|---|\n| 1 | Plan | x | the subject passes the [depth test](a.md) |\n| 2 | Script | x | a timed screenplay; no *not verified* row |\n");
   for (const d of ["claude"]) mkdirSync(join(root, d), { recursive: true });
@@ -85,7 +98,7 @@ export function makeEnv(name = "test"): Env {
   mkdirSync(home, { recursive: true });
   // the workspace's govern.config.json: where the lanes, the queue, the packages and the video process's tools live
   writeFileSync(join(root, "govern.config.json"), JSON.stringify({
-    projects: "PALS-Notes/projects", queue: "PALS-Notes/queue", processes: "PALS-Notes/processes", packages: "PALS-Notes/packages", workflow: "WORKFLOW.md",
+    projects: "PALS-Notes/projects", queue: "PALS-Notes/queue", processes: "PALS-Notes/processes", defaultProcess: "video", packages: "PALS-Notes/packages", workflow: "WORKFLOW.md",
     tuningLog: "PALS-Notes/costs/tuning.jsonl", paths: { filmBuild: "film_build.py" },
     baseline: { mainMedianCtx: 468000, subagentMedianCtx: 202000, source: "test baseline" },
   }));

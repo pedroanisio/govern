@@ -114,7 +114,7 @@ Creates a convention-based workspace in the current or named folder, with state 
 ### new
 
 ```text
-govern new SLUG (--process NAME | --kind long|short|ops) [--title T] [--lang L] [--parent SLUG] [--pin]
+govern new SLUG [--process NAME] [--kind K] [--title T] [--lang L] [--parent SLUG] [--pin]
 ```
 
 Starts a lane on a named process or a built-in kind. Optional title, language and parent describe the lane. `--pin` freezes the process definition even without a declared revision.
@@ -926,8 +926,8 @@ The manpage defines these flags and the commands that accept them. Unknown flags
     --replace               install-skill: remove a real directory or file at SKILLS-DIR/govern and link it (otherwise refused)
     --size                  manual: the bytes and approximate tokens (bytes / 3.6) of SKILL.md and REFERENCE.md
     --topics                help: the reference documents, one line each, with their paths
-    --process P             new: the process the lane follows (govern process list)
-    --kind K                new, task send, task reply: new: the lane's kind (long|short|ops, or one the process names);
+    --process P             new: the process the lane follows (govern process list); default: the config's defaultProcess
+    --kind K                new, task send, task reply: new: the lane's kind, one of those its process declares;
                             task: the message kind (TASK, the default for send; ACK, REVIEW, HANDOFF, BLOCKED…)
     --title T               conversation create, new, artifact add: conversation create: its title (default: its id); new: the
                             lane's title (default: its slug); artifact add: the artifact's title shown to the reviewer

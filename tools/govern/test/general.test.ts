@@ -122,12 +122,11 @@ test("govern manual prints the general manual; govern manual <process> prints th
   assert.match(gov(ws, ["manual", "audit"]).out, /Always quote the invoice number/);
   assert.match(gov(ws, ["manual", "ops"]).err, /ops has no manual/);
   assert.match(gov(ws, ["manual", "nope"]).err, /no process "nope"/);
-  assert.match(gov(ws, ["manual", "video"]).out, /film_build|hooks|script-check/);
 });
 
 test("the general manual keeps no video text; the video manual keeps every video rule", () => {
   const general = readFileSync(join(TOOL, "SKILL.md"), "utf8");
-  const video = readFileSync(join(TOOL, "processes", "video", "MANUAL.md"), "utf8");
+  const video = readFileSync(join(TOOL, "examples", "processes", "video", "MANUAL.md"), "utf8");
   // Video-only phrases: the video "hooks" prompt is matched as its command, so
   // the general manual can still say "hooks" for Claude Code or grok hooks.
   const words = ["film_build", "APPROVAL.md", "ask <slug> hooks", "pt-BR", "smm", "WORKFLOW\\.md"];
@@ -194,19 +193,20 @@ test("a workspace prompt overrides a process prompt of the same name, in ask and
 
 test("govern prompts with no process shows, per process, which file wins", () => {
   const ws = auditWithWorkspacePrompts();
+  write(join(ws, "procs", "audit", "prompts", "summary.md"), "---\nschema: schemas/findings.json\n---\nSummarise {{title}} as JSON.\n");
   const out = gov(ws, ["prompts"]).out;
   const findings = out.split("\n").filter((l) => /^findings\s/.test(l));
   assert.equal(findings.length, 1, out); // the audit process's own file loses everywhere, so it is not listed
   assert.match(findings[0]!, /wsp\/findings\.md/);
   assert.match(findings[0]!, /audit/); // names the process(es) the file serves
-  assert.match(out, /^hooks\s.*video/m); // a process prompt the workspace does not override still shows its process
+  assert.match(out, /^summary\s.*audit/m); // a process prompt the workspace does not override still shows its process
 });
 
 test("with no workspace, prompts and caps list the built-in ones instead of failing", () => {
   const lonely = tempDir("lonely");
   const p = gov(lonely, ["prompts"]);
   assert.equal(p.code, 0, p.err);
-  assert.match(p.out, /^hooks\s/m);
+  assert.equal(p.out, "", "no built-in process ships prompts");
   const c = gov(lonely, ["caps"]);
   assert.equal(c.code, 0, c.err);
 });

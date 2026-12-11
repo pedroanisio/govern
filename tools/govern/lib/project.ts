@@ -3,21 +3,19 @@ import { DELEGATION, type Delegation } from "./delegation.ts";
 // A lane: its folder, its govern.json (state, commands, process) and its brief. A lane follows a process (lib/process.ts).
 import { existsSync, readFileSync, appendFileSync, mkdirSync, readdirSync } from "node:fs";
 import { join, dirname, resolve, relative, basename } from "node:path";
+import { fileURLToPath } from "node:url";
 import { WORKFLOW, HUMAN_TASKS, VOTES, value, type Value, type Workflow, type HumanTask, type Vote } from './business-schema.ts';
 import { initializeBusiness, validateCase, gateApproved, setData } from './business.ts';
 import { GovernError, fail, usage, readJson, writeJson, nowIso, latest, plain, clip, readJsonl } from "./util.ts";
 import type { Source } from "./approval.ts";
-import { repo, projectsDir, workflowFile, config, configFile, pathEntry } from "./workspace.ts";
-import { getProcess, processOf, processes, processName, manualOf, freezeProcess, snapshotProcess, type Process } from "./process.ts";
+import { repo, projectsDir, workflowFile, config, configFile, pathEntry, defaultProcess } from "./workspace.ts";
+import { getProcess, processOf, processes, manualOf, freezeProcess, snapshotProcess, type Process } from "./process.ts";
 import { RUNTIME, EVENTS, ALERTS, SNAPSHOT, INVOCATION, type StageRuntime, type EventReceipt, type Alert, type Snapshot, type Invocation } from './lifecycle-schema.ts';
 import { validateRuntime } from './lifecycle-runtime.ts';
 import { withMutex } from "./locks.ts";
 import { assignment } from "./canary.ts";
 import { chainHead, sealedLine } from "./ledgerchain.ts";
 import { obj, arr, record, emptyRecord, str, name, posInt, literal, parseFile, reject, keyPath, type Shape } from "./shape.ts";
-
-/** Lane kinds that need no --process: a video (long, short) or ops work (engine, lab, docs, channel set-up). */
-export const KINDS = ["long", "short", "ops"] as const;
 
 /** A command with settings: its argv, how long it may run in the foreground (seconds), and the resource it runs on (so
  *  `govern run` needs no --on). A plain argv array is the same command with the default timeout and no resource. */
@@ -49,10 +47,10 @@ export interface Project {
   version: 1;
   slug: string;
   title: string;
-  /** long or short for a video, ops, or the process name for any other process. */
+  /** One of the kinds the process declares (`kinds`), or the process name for a process that declares none. */
   kind: string;
-  /** The process the lane follows (processes/*.json); absent on old lanes: ops → ops, else video. */
-  process?: string;
+  /** The process the lane follows (a built-in processes/*.json, or one of the workspace's). */
+  process: string;
   lang: string;
   parent?: string;
   stage: string;
@@ -126,13 +124,18 @@ const nat: Shape<number> = (v, p) => (Number.isInteger(v) && (v as number) >= 0 
 const IMPORTED_FROM: Shape<ImportedFrom> = obj({ slug: name, workspace: str, exportedAt: iso, ledgerOffset: nat, bundleSha256: str, mode: literal("full", "template") });
 const IMPORTED_APPROVAL: Shape<ImportedApproval> = obj({ gate: name, at: iso, quote: str }, { by: name, source: SOURCE, note: str, delegation: DELEGATION });
 const PROJECT = obj(
-  { version: literal(1), slug: name, title: str, kind: name, lang: name, stage: name, created: iso,
+  { version: literal(1), slug: name, title: str, kind: name, process: name, lang: name, stage: name, created: iso,
     commands: record(COMMAND), files: record(str), approvals: record(obj({ at: iso, quote: str }, { by: name, source: SOURCE, note: str, delegation: DELEGATION })),
     notes: arr(obj({ at: iso, stage: name, text: str }, { by: name, via: literal("slack") })) },
-  {processSnapshot:SNAPSHOT, runtime:RUNTIME, events:EVENTS, alerts:ALERTS, invocation:INVOCATION, data: record(value), workflow: WORKFLOW, humanTasks: HUMAN_TASKS, votes: VOTES, process: name, parent: str, finished: iso, checks: record(name), after: arr(obj({ lane: name }, { stage: name })), frozen: FROZEN,
+  {processSnapshot:SNAPSHOT, runtime:RUNTIME, events:EVENTS, alerts:ALERTS, invocation:INVOCATION, data: record(value), workflow: WORKFLOW, humanTasks: HUMAN_TASKS, votes: VOTES, parent: str, finished: iso, checks: record(name), after: arr(obj({ lane: name }, { stage: name })), frozen: FROZEN,
    importedFrom: IMPORTED_FROM, importedApprovals: arr(IMPORTED_APPROVAL),
    canary: obj({ id: name, arm: literal("candidate", "base") }), replay: obj({ run: name, of: str }), intake: record(value) },
 );
+
+/** The script that brings a workspace an older govern wrote up to date (lanes, config, process files). */
+export const MIGRATE_SCRIPT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "scripts", "migrate-workspace.ts");
+/** Why a govern.json without "process" is refused: a lane once fell back to a process by its kind. */
+const LEGACY_LANE = `missing: every lane names its process, and this one was made when govern still chose one by its kind. Migrate the workspace: node ${MIGRATE_SCRIPT} (a dry run; --apply writes)`;
 
 /** Parse the text of lane `slug`'s govern.json (`file`): typed, unknown keys refused, then checked against what the types
  *  cannot say: the slug is the lane's folder, the process exists and the kind fits it, the stage and every stage a check
@@ -142,13 +145,13 @@ const PROJECT = obj(
  *  returned as the folder's slug. */
 export function parseProject(file: string, text: string, slug: string): Project {
   return parseFile(file, text, (v, at) => {
+    if (v !== null && typeof v === "object" && !Array.isArray(v) && !Object.hasOwn(v, "process")) reject(`${at}.process`, LEGACY_LANE);
     const p: Project = PROJECT(v, at);
     if (laneSlug(p.slug) !== slug) reject(`${at}.slug`, `is ${JSON.stringify(p.slug)}, but the lane is ${JSON.stringify(slug)} (its folder)`);
     p.slug = slug;
-    const pname = processName(p);
+    const pname = p.process;
     const all = p.processSnapshot ? new Map([[pname,snapshotProcess(p.processSnapshot)]]) : processes();
-    const pr = all.get(pname) ?? reject(p.process !== undefined ? `${at}.process` : `${at}.kind`, `no process "${pname}" (have: ${[...all.keys()].join(", ")})`);
-    if (p.process === undefined && !(KINDS as readonly string[]).includes(p.kind)) reject(`${at}.kind`, `must be long, short or ops when there is no process (got ${JSON.stringify(p.kind)})`);
+    const pr = all.get(pname) ?? reject(`${at}.process`, `no process "${pname}" (have: ${[...all.keys()].join(", ")})`);
     if (pr.kinds && !pr.kinds.includes(p.kind)) reject(`${at}.kind`, `must be ${pr.kinds.join(" or ")} for process ${pr.name} (got ${JSON.stringify(p.kind)})`);
     const stages = pr.stages.map((s) => s.name);
     if (!stages.includes(p.stage)) reject(`${at}.stage`, `no stage "${p.stage}" in process ${pr.name}`);
@@ -167,7 +170,7 @@ export function parseProject(file: string, text: string, slug: string): Project 
 export function load(given: string | undefined): Project {
   const slug = checkSlug(given);
   const f = stateFile(slug);
-  if (!existsSync(f)) fail(`${slug}: no govern.json — start it with: govern new ${slug} --process NAME (or --kind long|short|ops) --title "…"`);
+  if (!existsSync(f)) fail(`${slug}: no govern.json — start it with: govern new ${slug} --process NAME --title "…"`);
   return parseProject(f, readFileSync(f, "utf8"), slug);
 }
 /** The message every freeze refusal gives, naming the freeze and how to lift it. */
@@ -192,7 +195,7 @@ export function save(p: Project, o: { allowFrozen?: boolean } = {}): void {
   writeJson(f, q);
 }
 
-/** Create and save a new lane's govern.json from a process (or a frozen snapshot of one) or a legacy kind: commands and
+/** Create and save a new lane's govern.json from a process (given, else the config's defaultProcess; or a frozen snapshot of one): commands and
  *  files from the process setup, the first stage, initial business state and optional case data. Fails when the lane
  *  exists or the kind does not fit the process; warns on stderr about {paths.NAME} keys the config lacks. */
 export function create(given: string, o: { kind?: string; process?: string; title?: string; lang?: string; parent?: string; pin?:boolean; data?:Record<string,Value>; snapshot?:Snapshot; invocation?:Invocation; replay?:{run:string; of:string} }): Project {
@@ -200,23 +203,19 @@ export function create(given: string, o: { kind?: string; process?: string; titl
   if (existsSync(stateFile(slug))) fail(`${slug}: govern.json already exists`);
   if (!o.replay && slug.startsWith(REPLAY_PREFIX)) fail(`${slug}: lanes under ${REPLAY_PREFIX} are replays; only govern replay makes them`);
   if (o.replay && !slug.startsWith(REPLAY_PREFIX)) fail(`${slug}: a replay lane is named ${REPLAY_PREFIX}<run>/<case>`);
-  let kind: string, proc: string;
+  let kind: string;
+  const dflt = o.process === undefined ? defaultProcess() : undefined;
+  if (dflt !== undefined && !processes().has(dflt)) fail(`${relative(repo(), configFile())}: "defaultProcess" names no process "${dflt}" (have: ${[...processes().keys()].sort().join(", ")})`);
+  const proc = o.process ?? dflt ?? usage(`choose a process: ${[...processes().keys()].sort().map((n) => `--process ${n}`).join(", ")} (govern process list), or name one as "defaultProcess" in ${relative(repo(), configFile())}`);
   // While a canary of the process runs, a new case (not one given its definition, not a replay) takes its arm's.
-  const asg = o.process && !o.snapshot && !o.replay ? assignment(o.process, slug) : undefined;
+  const asg = !o.snapshot && !o.replay ? assignment(proc, slug) : undefined;
   const snapshot = o.snapshot ?? asg?.snapshot;
-  if (o.process) {
-    const pr = snapshot ? snapshotProcess(snapshot) : getProcess(o.process);
-    if(pr.name!==o.process)fail("snapshot names a different process");
-    proc = pr.name;
-    if (pr.kinds) {
-      if (!o.kind || !pr.kinds.includes(o.kind)) usage(`--kind must be ${pr.kinds.join(" or ")}`);
-      kind = o.kind!;
-    } else kind = pr.name;
-  } else {
-    if (!o.kind || !(KINDS as readonly string[]).includes(o.kind)) usage(`choose a process: ${[...processes().keys()].sort((a, b) => a === "dev" ? -1 : b === "dev" ? 1 : a.localeCompare(b)).map((n) => `--process ${n}`).join(", ")} (govern process list)`);
+  const pr = snapshot ? snapshotProcess(snapshot) : getProcess(proc);
+  if(pr.name!==proc)fail("snapshot names a different process");
+  if (pr.kinds) {
+    if (!o.kind || !pr.kinds.includes(o.kind)) usage(`--kind must be ${pr.kinds.join(" or ")} for process ${proc}`);
     kind = o.kind!;
-    proc = kind === "ops" ? "ops" : "video";
-  }
+  } else kind = pr.name;
   const definition = snapshot ? snapshotProcess(snapshot) : getProcess(proc);
   const dir = projectDir(slug);
   const { commands, files } = setupOf(definition, dir);
@@ -551,7 +550,7 @@ export function brief(p: Project, o: { notes?: number } = {}): string {
   const n = list.indexOf(p.stage) + 1;
   const kinded = pr.kinds !== undefined;
   L.push(`# ${p.slug} — ${p.title}`);
-  const label = kinded || pr.name === "ops" ? `kind ${p.kind}` : `process ${pr.name}`;
+  const label = `process ${pr.name}${kinded ? ` · kind ${p.kind}` : ""}`;
   L.push(`${label}${kinded ? ` · lang ${p.lang}` : ""}${p.parent ? ` · from ${p.parent}` : ""} · stage ${n}/${list.length} ${p.stage}${p.finished ? " (finished)" : ""} · folder ${rel(dir)}`);
   if (p.frozen) L.push(`⚠ ${frozenNote(p.frozen)}`);
   const led = readJsonl(ledgerFile(p.slug));

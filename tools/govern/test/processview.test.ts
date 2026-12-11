@@ -99,9 +99,9 @@ test("a process with no check and no gate is only agents and flows", () => {
   assert.equal(L.flows.length, 3);
 });
 
-test("every built-in process lays out under the invariants", () => {
-  for (const f of ["video", "dev", "ops"]) {
-    const p = parseProcess(`${f}.json`, readFileSync(new URL(`../processes/${f}.json`, import.meta.url), "utf8"));
+test("every built-in and example process lays out under the invariants", () => {
+  for (const f of ["examples/processes/video", "examples/processes/infographic", "processes/dev", "processes/ops"]) {
+    const p = parseProcess(`${f}.json`, readFileSync(new URL(`../${f}.json`, import.meta.url), "utf8"));
     invariants(layout(p), p);
   }
 });

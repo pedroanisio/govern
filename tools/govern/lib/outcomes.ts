@@ -5,7 +5,7 @@
 // from a later `govern outcome` entry, which wins: a complaint can arrive after the case closed.
 import { userInfo } from "node:os";
 import { load, laneSlugs, appendLedger, ledgerFile, type Project } from "./project.ts";
-import { processName, processOf } from "./process.ts";
+import { processOf } from "./process.ts";
 import { readJsonl } from "./util.ts";
 
 /** One case's outcome. `exceptions`: stages that gave up (drive-failed); `unrouted`: those left with no destination.
@@ -35,7 +35,7 @@ export function laneOutcome(p: Project): LaneOutcome {
   for (const e of ledger) if (e.kind === "drive-money" && e.charged === true && typeof e.amount === "number" && typeof e.currency === "string")
     moved[e.currency] = Math.round(((moved[e.currency] ?? 0) + e.amount) * 100) / 100;
   return {
-    slug: p.slug, process: processName(p), revision,
+    slug: p.slug, process: p.process, revision,
     ...(p.canary ? { arm: p.canary.arm, canary: p.canary.id } : {}),
     created: p.created, ...(p.finished ? { finished: p.finished, seconds: Math.max(0, Math.round((Date.parse(p.finished) - Date.parse(p.created)) / 1000)) } : {}),
     ...(correct !== undefined ? { correct } : {}), ...(customerImpact !== undefined ? { customerImpact } : {}),
@@ -98,7 +98,7 @@ export function outcomesOf(name: string, o: { since?: string } = {}): LaneOutcom
   for (const slug of laneSlugs()) {
     let p: Project;
     try { p = load(slug); } catch { continue; }
-    if (processName(p) !== name || p.replay) continue;
+    if (p.process !== name || p.replay) continue;
     if (o.since && Date.parse(p.created) < Date.parse(o.since)) continue;
     out.push(laneOutcome(p));
   }
