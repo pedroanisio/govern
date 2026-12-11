@@ -1424,9 +1424,9 @@ export const COMMANDS: readonly Cmd[] = [
     if (d.failed) unreadable(d.failed, d.lanes);
   } },
   { name: "doctor", section: 7, footer: false, flags: { bool: ["json"], value: ["manifest", "only"] },
-    lines: [["[--manifest FILE] [--only GROUP[,GROUP]...] [--json]", "whether this box can run its lanes (BOX.md): govern, the engines and their logins, each workspace's config,\nprocesses and profile self-tests, its systemd units, its Slack connection, and the images and commands the box\nmanifest names (default ~/.config/govern/box.json; without one, this workspace). Groups: govern, engines,\nworkspaces, services, slack, checks. Reads only, except the check commands the manifest declares; each failure\nnames its fix and who applies it (agent or operator); exit 1 when one fails"]], run: cmdDoctor },
+    lines: [["[--manifest FILE] [--only GROUP[,GROUP]...] [--json]", "whether this box can run its lanes (docs/BOX.md): govern, the engines and their logins, each workspace's config,\nprocesses and profile self-tests, its systemd units, its Slack connection, and the images and commands the box\nmanifest names (default ~/.config/govern/box.json; without one, this workspace). Groups: govern, engines,\nworkspaces, services, slack, checks. Reads only, except the check commands the manifest declares; each failure\nnames its fix and who applies it (agent or operator); exit 1 when one fails"]], run: cmdDoctor },
   { name: "onboard", section: 7, footer: false, flags: { value: ["manifest", "port", "host"] },
-    lines: [["[--manifest FILE] [--port 5020] [--host 127.0.0.1]", "the guided setup page for this box (BOX.md): each doctor group as a step, each failure with a Fix it button\nfor what the box can do itself (start a unit, make a secret private, turn slack on, run the self-tests, save a pasted\nSlack bot token) and the operator's part to copy; serves loopback host names only, the API behind the printed token"]], run: cmdOnboard },
+    lines: [["[--manifest FILE] [--port 5020] [--host 127.0.0.1]", "the guided setup page for this box (docs/BOX.md): each doctor group as a step, each failure with a Fix it button\nfor what the box can do itself (start a unit, make a secret private, turn slack on, run the self-tests, save a pasted\nSlack bot token) and the operator's part to copy; serves loopback host names only, the API behind the printed token"]], run: cmdOnboard },
   { name: "artifact", section: 7, noSub: "govern artifact add|list (lane evidence)",
     subs: {
       add: { flags: { value: ["name", "title", "caption"] },
@@ -1516,7 +1516,7 @@ function topicsText(): string {
   const root = findRepo();
   const show = (file: string, about: string) => {
     const f = join(HERE, file);
-    return `${file.padEnd(17)} ${root && f.startsWith(`${root}/`) ? relative(root, f) : f}\n${" ".repeat(18)}${about}`;
+    return `${basename(file).padEnd(17)} ${root && f.startsWith(`${root}/`) ? relative(root, f) : f}\n${" ".repeat(18)}${about}`;
   };
   return [...TOPICS.map((t) => show(t.file, t.about)), ...extensions.topicLines(show)].join("\n");
 }

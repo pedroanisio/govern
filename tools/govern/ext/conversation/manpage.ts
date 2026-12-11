@@ -10,7 +10,7 @@ export const MANPAGE = `SYNOPSIS
     govern conversation context ID --summary TEXT --through MESSAGE-ID | events ID [--after N] [--follow [--timeout S]]
 DESCRIPTION
     A conversation is durable and local to the workspace: its history, its turns, its runs, recovery of an interrupted
-    run and context checkpoints (CONVERSATIONS.md). send persists a turn, and --run executes it; run and cancel manage
+    run and context checkpoints (docs/CONVERSATIONS.md). send persists a turn, and --run executes it; run and cancel manage
     the runs; recover continues, retries or cancels an interrupted run; context records a checkpoint summary instead of
     truncating; events reads the durable NDJSON events.
 OPTIONS

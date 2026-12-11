@@ -8,7 +8,7 @@ Use Node 24 or later and a POSIX shell. No package installation or contributor s
 
 ## Put govern on your path
 
-Either unpack a govern release archive or check out super-tools. In the unpacked archive's top folder, or the super-tools checkout's top folder, run:
+Either unpack a govern release archive or check out the govern repository. In the unpacked archive's top folder, or the checkout's top folder, run:
 
 ```sh
 export PATH="$PWD/bin:$PATH"

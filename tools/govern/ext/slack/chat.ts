@@ -2,7 +2,7 @@
 // a turn of a govern conversation (lib/conversation.ts), run by the conversation runtime with slack.chat's profile or
 // adapter; the reply is posted where the question was asked. The channel's top-level messages are one conversation, and
 // each thread is its own. This is the one place govern posts a model's reply without a person clicking Publish: a
-// workspace opts in by naming the people (SLACK.md, "Chat").
+// workspace opts in by naming the people (docs/SLACK.md, "Chat").
 //
 // Delivery is at least once on both sides: the server may send an event again, and this process may stop between a reply
 // and its post. A journal (<state dir>/slack/chat.json) records each question by its channel and ts: a question already

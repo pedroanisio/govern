@@ -38,7 +38,7 @@ export async function doctor(t: DoctorTarget): Promise<Finding[]> {
   const cfg = slackConfig();
   if (!cfg || !cfg.channel) {
     add("config", "fail", cfg ? "no slack.channel: notify has nowhere to post" : "the workspace enables slack but its config has no slack section",
-      { actor: "operator", fix: `Add "slack": {"team": "T…", "channel": "C…", "envFile": "secrets/slack.env"} to ${configFile()} (SLACK-TUTORIAL.md walks through it).` });
+      { actor: "operator", fix: `Add "slack": {"team": "T…", "channel": "C…", "envFile": "secrets/slack.env"} to ${configFile()} (docs/SLACK-TUTORIAL.md walks through it).` });
     return out;
   }
   add("config", "ok", `team ${cfg.team}, channel ${cfg.channel}`);

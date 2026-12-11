@@ -1,4 +1,4 @@
-// Publishing a routed reply (SLACK.md): a reply to a routed Slack request whose content check passed is offered to the
+// Publishing a routed reply (docs/SLACK.md): a reply to a routed Slack request whose content check passed is offered to the
 // configured publishers in a review channel, never to the requester's channel. A publisher's signed click records an
 // approval; `govern slack listen` (the inbox's one writer) then posts the reply once, keyed, in the request's thread,
 // after checking again that it is the same verified text. Unverified, unchecked and BLOCKED replies are never offered.

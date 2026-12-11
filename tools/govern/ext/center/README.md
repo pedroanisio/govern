@@ -10,9 +10,9 @@ disclaimer:
 
 # center extension
 
-Part of [super-tools](../../../../README.md); one of the [govern extensions](../README.md).
+One of the [govern extensions](../README.md).
 
-Command: `govern center` (`show`, `serve`, `url`). Document: its section of [PEERS.md](../../PEERS.md).
+Command: `govern center` (`show`, `serve`, `url`). Document: its section of [PEERS.md](../../docs/PEERS.md).
 
 It shows every federated host's health, alerts, agents, 24 h spend and latest messages, in the terminal or in a browser on a
 loopback host. Enable it with `govern ext enable center`; it reads the state the [peer](../peer/README.md) extension keeps.

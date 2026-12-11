@@ -16,7 +16,7 @@ export const MANPAGE = `SYNOPSIS
     govern replay start PROCESS [--file F] [--cases 20] [--since ISO] [--lane L]...
     govern replay report RUN [--fields a,b] [--min 0.9] [--json]
 DESCRIPTION
-    The commands for the typed business processes (BUSINESS.md) and their lifecycle (LIFECYCLE.md). data reads or merges typed
+    The commands for the typed business processes (docs/BUSINESS.md) and their lifecycle (docs/LIFECYCLE.md). data reads or merges typed
     case fields; human lists, claims, delegates or completes human tasks, and human-inbox shows the active tasks of this OS
     account; reject rejects a policy gate. event delivers a deduplicated event to one matching active stage and event-listen
     is its loopback POST /events listener, whose POST /cases opens a case (process, slug, title, data) from a webhook. tick emits due reminders and escalations and, with --advance, advances the ready

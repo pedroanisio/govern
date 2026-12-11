@@ -10,17 +10,19 @@ const GOVERN_DIR = resolve(HERE, "..");
 const README = readFileSync(join(GOVERN_DIR, "README.md"), "utf8");
 const linked = new Set([...README.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)].flatMap((m) => (m[1] ? [m[1].replace(/^\.\//, "")] : [])));
 
-/** Top-level documents, each process manual, and the Android app's README. */
+/** Top-level documents, every document in docs/, each process manual, and the Android app's README. */
 function documents(): string[] {
   const top = readdirSync(GOVERN_DIR).filter((f) => f.endsWith(".md") && f !== "README.md");
+  const docs = readdirSync(join(GOVERN_DIR, "docs")).filter((f) => f.endsWith(".md")).map((f) => `docs/${f}`);
   const processes = join(GOVERN_DIR, "processes");
   const manuals = readdirSync(processes, { withFileTypes: true })
     .filter((d) => d.isDirectory() && existsSync(join(processes, d.name, "MANUAL.md")))
     .map((d) => `processes/${d.name}/MANUAL.md`);
-  return [...top, ...manuals, "android/README.md"];
+  return [...top, ...docs, ...manuals, "android/README.md"];
 }
 
 test("every govern document is linked from the README's documentation index", () => {
+  assert.ok(documents().filter((d) => d.startsWith("docs/")).length > 10, "the docs/ folder is read");
   const missing = documents().filter((d) => !linked.has(d));
   assert.deepEqual(missing, [], `README.md does not link: ${missing.join(", ")}`);
 });

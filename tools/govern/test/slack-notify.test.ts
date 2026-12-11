@@ -1,4 +1,4 @@
-// govern slack notify (ext/slack/notify.ts, SLACK.md): what a lane waits on from people (human tasks, gates) and its timer
+// govern slack notify (ext/slack/notify.ts, docs/SLACK.md): what a lane waits on from people (human tasks, gates) and its timer
 // alerts are posted to Slack once, with buttons bound to the case; a message is updated when its decision is made or the
 // case changes. Against a fake Slack Web API on loopback.
 import { test } from "node:test";

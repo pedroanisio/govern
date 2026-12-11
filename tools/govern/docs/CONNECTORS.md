@@ -1,13 +1,15 @@
 # Connectors
 
+Part of [govern](../README.md).
+
 A connector is a service-stage command ([BUSINESS.md](BUSINESS.md#agent-and-service-stages)) that acts on an outside
 system: it opens a ticket, charges a card, posts a message. `govern drive` may run it more than once for one stage
 entry. It retries after a failure, and runs it again after a driver that died mid-command. This contract makes those
 repeats safe. It is what lets a process run such a stage without a person watching.
 
-The reference implementation is [examples/connector/connector.ts](examples/connector/connector.ts). A sample connector
-is [examples/connector/tickets.ts](examples/connector/tickets.ts), and its tests run against a fake API on loopback
-([test/connector.test.ts](test/connector.test.ts)).
+The reference implementation is [examples/connector/connector.ts](../examples/connector/connector.ts). A sample connector
+is [examples/connector/tickets.ts](../examples/connector/tickets.ts), and its tests run against a fake API on loopback
+([test/connector.test.ts](../test/connector.test.ts)).
 
 ## What govern gives the command
 
@@ -149,10 +151,10 @@ the reason in `motivo`.
 
 ## Writing one
 
-Implement `Connector<E>` from [connector.ts](examples/connector/connector.ts): `probe`, `execute`, `confirm`, `plan`
+Implement `Connector<E>` from [connector.ts](../examples/connector/connector.ts): `probe`, `execute`, `confirm`, `plan`
 and, optionally, `compensate`. `http()` classes HTTP failures by the table above. Then end the file with
 `process.exitCode = await main(connector, "<verb>", process.argv.slice(2))`. Test it as
-[test/connector.test.ts](test/connector.test.ts) does:
+[test/connector.test.ts](../test/connector.test.ts) does:
 
 - a lost answer followed by a retry makes one effect;
 - 503 exits 75, 422 exits 65, a missing key exits 65;
@@ -163,7 +165,7 @@ and, optionally, `compensate`. `http()` classes HTTP failures by the table above
 
 Before a process acts on a system unattended, it can run in shadow: the agents decide, the connector runs only as a dry
 run, and the decision the people made on the same case is read back and compared. The process advances to acting once
-the agreement meets a criterion over enough cases. [examples/ops-cell](examples/ops-cell) does this for a cell that
+the agreement meets a criterion over enough cases. [examples/ops-cell](../examples/ops-cell) does this for a cell that
 settles billing disputes:
 
 - `billing.ts coletar` and `billing.ts decisao-humana` only read. The second exits 75 while the team has not decided,
@@ -176,5 +178,5 @@ settles billing disputes:
   least N cases were compared and the agreement is at least R. With `--alcada`, the criterion is judged only on the cases
   the agent would settle alone: those whose amount is within the approval limit V.
 
-The tests ([test/ops-cell.test.ts](test/ops-cell.test.ts)) run a shadow case end to end under `govern drive` against a
+The tests ([test/ops-cell.test.ts](../test/ops-cell.test.ts)) run a shadow case end to end under `govern drive` against a
 fake billing API.

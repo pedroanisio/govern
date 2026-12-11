@@ -1,7 +1,7 @@
 # Slack app manifest for the govern bot.
 # Use: api.slack.com/apps → Create New App → From an app manifest (new app), or the app's
 # "App Manifest" page (existing app). After changing scopes, reinstall the app to the workspace.
-# Replace request_url with your public endpoint (see SLACK-TUTORIAL.md, step 5); on an existing
+# Replace request_url with your public endpoint (see docs/SLACK-TUTORIAL.md, step 5); on an existing
 # app keep the URL it already has.
 display_information:
   name: govern
@@ -35,8 +35,8 @@ oauth_config:
       # - groups:read
 settings:
   # Events `govern slack serve` takes at /slack/events: a reply in a case card's thread becomes a lane note
-  # (slack.cards, SLACK.md), and a message in a Lead channel is a turn for that workspace's Squad Lead (slack.lead,
-  # LEAD.md). Remove this block when neither is on; with Socket Mode the events come over the connection and
+  # (slack.cards, docs/SLACK.md), and a message in a Lead channel is a turn for that workspace's Squad Lead (slack.lead,
+  # docs/LEAD.md). Remove this block when neither is on; with Socket Mode the events come over the connection and
   # request_url is not used.
   event_subscriptions:
     request_url: https://example.invalid/slack/events

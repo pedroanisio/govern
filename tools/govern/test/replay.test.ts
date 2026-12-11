@@ -1,4 +1,4 @@
-// Replaying past cases (lib/replay.ts, ext/business/replay.ts; BUSINESS.md "Replaying past cases"): finished cases run
+// Replaying past cases (lib/replay.ts, ext/business/replay.ts; docs/BUSINESS.md "Replaying past cases"): finished cases run
 // again on a candidate as replay/<run>/… lanes that govern drive moves on with no effect outside the lane (a command is
 // never run; its outputs are the original's), stopping where a person or a sub-case would be needed, and the report
 // compares them with the originals.

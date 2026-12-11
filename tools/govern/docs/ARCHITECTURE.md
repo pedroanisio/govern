@@ -10,12 +10,7 @@ disclaimer:
 
 # govern architecture
 
-Part of [govern](README.md), in [super-tools](../../README.md).
-
-![govern architecture, one 3840x2160 frame](../../generated/govern-architecture/govern-architecture.png)
-
-The frame above is built by [scripts/govern_architecture.py](../../scripts/govern_architecture.py) and shows the same structure as
-this text.
+Part of [govern](../README.md).
 
 govern runs lanes of agent work through the checked stages of a process. Its design follows four rules from
 [PURPOSE.md](PURPOSE.md):
@@ -29,7 +24,7 @@ govern runs lanes of agent work through the checked stages of a process. Its des
 
 - A **process** is a template: a JSON file naming stages, exit checks and gates (`processes/*.json`).
 - A **lane** is one instance of a process, at its own current stage. The code calls it a `Project`
-  ([lib/project.ts](lib/project.ts)), and it lives in `projects/<slug>/`, so "project" and "lane" name the same thing.
+  ([lib/project.ts](../lib/project.ts)), and it lives in `projects/<slug>/`, so "project" and "lane" name the same thing.
   A lane may pin the process revision it started under, and it may have a parent lane: a subprocess, a foreach child
   or `govern new --parent`.
 - A **work segment** is one session's measured stretch of work on one lane and one stage, opened by `govern work`.
@@ -39,7 +34,7 @@ govern runs lanes of agent work through the checked stages of a process. Its des
 | Part | What it is |
 |---|---|
 | Actors | The owner, a paired phone, the working agent session, the headless runners the queue starts, external systems that deliver events, and peer hosts that exchange queue messages |
-| CLI | [bin/govern](../../bin/govern) runs [govern.ts](govern.ts) under Node with type stripping; the command table dispatches into [lib/](lib/), and into [ext/](ext/) for a command of an enabled extension |
+| CLI | [bin/govern](../../../bin/govern) runs [govern.ts](../govern.ts) under Node with type stripping; the command table dispatches into [lib/](../lib/), and into [ext/](../ext/) for a command of an enabled extension |
 | Subsystems | Twelve groups of `lib/` modules, listed below |
 | Servers | `govern remote serve` for paired phones and `govern event-listen` for webhooks, `govern peer serve` for signed queue delivery, agent discovery, telemetry and mesh membership between hosts, and `govern center serve` for the operator's command center on loopback |
 | State | A workspace folder of JSON and JSONL files; every command and all four servers read there, every server but the command center writes there, and nothing else holds state |
@@ -53,30 +48,30 @@ re-reads them on every request or tick. A worker stopped in the middle of a turn
 
 ## The CLI layer
 
-`govern.ts` holds the table of the core commands; the commands of an extension (below) are entries of the same shape in `ext/<name>/index.ts`, and the core knows which command belongs to which extension from [lib/ext-registry.ts](lib/ext-registry.ts) alone. For each command it records the flags the command takes, its usage lines and the
+`govern.ts` holds the table of the core commands; the commands of an extension (below) are entries of the same shape in `ext/<name>/index.ts`, and the core knows which command belongs to which extension from [lib/ext-registry.ts](../lib/ext-registry.ts) alone. For each command it records the flags the command takes, its usage lines and the
 handler that runs it. Parsing is strict. An unknown flag, a switch given a value other than `true` or `false`, or a value
 flag with no value exits 2 and prints the command's valid flags. A command that changes a lane runs under the lane's lock
-([lib/lane-lock.ts](lib/lane-lock.ts)). It then appends an entry to the lane's ledger. The manpage is the `MANPAGE`
-block in `bin/govern`, and the operating manual for agents is the short core [SKILL.md](SKILL.md) (`govern manual`), with the
-detailed rules in [REFERENCE.md](REFERENCE.md) (`govern manual --full`) and in each command's rules text
-([lib/helprules.ts](lib/helprules.ts), shown by `govern help <command>`).
+([lib/lane-lock.ts](../lib/lane-lock.ts)). It then appends an entry to the lane's ledger. The manpage is the `MANPAGE`
+block in `bin/govern`, and the operating manual for agents is the short core [SKILL.md](../SKILL.md) (`govern manual`), with the
+detailed rules in [REFERENCE.md](../REFERENCE.md) (`govern manual --full`) and in each command's rules text
+([lib/helprules.ts](../lib/helprules.ts), shown by `govern help <command>`).
 
-An extension loads with a dynamic `import()` ([lib/ext.ts](lib/ext.ts)) only when the command typed belongs to it, when `help` shows one of its commands, when `desk` asks for its lines, or when the queue calls it (a `NAME@PEER` recipient, the dispatcher loop's relay, the shadow ask). A command of a disabled extension is recognised and refused with exit 4. A test fails when `govern.ts` statically reaches a file only an extension loads. An extension's commands reach the core's `advance` and policy decision through `lib/cli.ts`, never by importing `govern.ts`.
+An extension loads with a dynamic `import()` ([lib/ext.ts](../lib/ext.ts)) only when the command typed belongs to it, when `help` shows one of its commands, when `desk` asks for its lines, or when the queue calls it (a `NAME@PEER` recipient, the dispatcher loop's relay, the shadow ask). A command of a disabled extension is recognised and refused with exit 4. A test fails when `govern.ts` statically reaches a file only an extension loads. An extension's commands reach the core's `advance` and policy decision through `lib/cli.ts`, never by importing `govern.ts`.
 
 ## Servers
 
 The four servers are Node `http` servers started from `govern.ts`. Each is a front door to the same functions the
 CLI calls. None has a database, a session store or a write path of its own: a request is authenticated, then parsed
 into a typed shape. The phone's actions and external events are applied under the lane's lock
-([lib/lane-lock.ts](lib/lane-lock.ts), via `transaction` in [lib/lifecycle.ts](lib/lifecycle.ts)) and recorded in the
+([lib/lane-lock.ts](../lib/lane-lock.ts), via `transaction` in [lib/lifecycle.ts](../lib/lifecycle.ts)) and recorded in the
 lane's ledger. A peer delivery is filed with `queue.send` under the peer lock. Relaying runs no model, and the
 receiving host keeps its own execution policy ([PEERS.md](PEERS.md)).
 
 ### `govern remote serve`: the phone's API
 
-[ext/remote/remote.ts](ext/remote/remote.ts) serves `govern-remote/2`, specified in [REMOTE.md](REMOTE.md), to the Android app in
-[android/](android/README.md). [ext/remote/remote-view.ts](ext/remote/remote-view.ts) builds the read views from the lane files,
-and [ext/remote/remote-pair.ts](ext/remote/remote-pair.ts) handles pairing.
+[ext/remote/remote.ts](../ext/remote/remote.ts) serves `govern-remote/2`, specified in [REMOTE.md](REMOTE.md), to the Android app in
+[android/](../android/README.md). [ext/remote/remote-view.ts](../ext/remote/remote-view.ts) builds the read views from the lane files,
+and [ext/remote/remote-pair.ts](../ext/remote/remote-pair.ts) handles pairing.
 
 | Concern | How it works |
 |---|---|
@@ -92,7 +87,7 @@ and [ext/remote/remote-pair.ts](ext/remote/remote-pair.ts) handles pairing.
 
 ### `govern event-listen`: external events
 
-[ext/business/event-server.ts](ext/business/event-server.ts) is the entry point for the correlated events of [LIFECYCLE.md](LIFECYCLE.md),
+[ext/business/event-server.ts](../ext/business/event-server.ts) is the entry point for the correlated events of [LIFECYCLE.md](LIFECYCLE.md),
 the HTTP form of `govern event`.
 
 | Concern | How it works |
@@ -105,7 +100,7 @@ the HTTP form of `govern event`.
 
 ### `govern peer serve`: signed queue delivery between hosts
 
-[ext/peer/peer.ts](ext/peer/peer.ts) serves `govern-peer/2` and, on a mesh registrar, [ext/peer/mesh.ts](ext/peer/mesh.ts) serves
+[ext/peer/peer.ts](../ext/peer/peer.ts) serves `govern-peer/2` and, on a mesh registrar, [ext/peer/mesh.ts](../ext/peer/mesh.ts) serves
 `govern-mesh/1`; both are specified in [PEERS.md](PEERS.md). A remote queue address is `NAME@HOST`, where HOST is a
 static peer or a mesh member; each host keeps its own profiles, gates, allowances and maxRuns.
 
@@ -115,9 +110,9 @@ static peer or a mesh member; each host keeps its own profiles, gates, allowance
 | Health | Unauthenticated `GET /v1/health` returns `{protocol, name}` |
 | Trust | A sender is a live static peer, found by the SHA-256 fingerprint of its key in `Govern-Peer-Key`, or a mesh member: listed in the last sync, or proven by a certificate the mesh key signed in `Govern-Peer-Cert`. `Govern-Signature` is an Ed25519 signature over the exact body bytes, verified before JSON parsing |
 | Delivery | `POST /v1/peer/deliver` accepts `{protocol, id, at, toKey, message}`. `toKey` must be this host's key fingerprint, so a delivery captured at one host or tunnel cannot be replayed to another |
-| Discovery | `POST /v1/peer/directory` answers a signed `{protocol, kind, at, toKey, id}` with what the signer may address here: granted runners, profiles and names, and agents registered for intersecting projects ([lib/agents.ts](lib/agents.ts)). The answer is signed by this host's key |
-| Telemetry | `POST /v1/peer/telemetry` answers a mesh member this host names as observer (by default the registrar) with a signed closed `govern-telemetry/1` snapshot from [ext/peer/telemetry.ts](ext/peer/telemetry.ts): dispatcher, queue, relay, 24 h runs and spend, agents and recent message summaries, never bodies. [ext/center/center.ts](ext/center/center.ts) merges every member's answer for `govern center`, and `govern center serve` shows it on the selected loopback host (127.0.0.1 by default) behind a bearer token and a loopback Host check |
-| Lanes and processes | `POST /v1/peer/lanes` and `POST /v1/peer/process` answer an observer with a signed closed `govern-lanes/1` (lane summaries from [lib/lanestate.ts](lib/lanestate.ts), process names, revisions and hashes) or `govern-process/1` (one definition by hash), built by [lib/livestate.ts](lib/livestate.ts); the command center merges them in `gatherLive` and draws processes with [lib/processview.ts](lib/processview.ts) (the BPMN graph from [lib/processgraph.ts](lib/processgraph.ts), placed on lanes and routed by [lib/processlayout.ts](lib/processlayout.ts), rendered to SVG; [lib/processscene.ts](lib/processscene.ts) for scene-render). A host without the routes answers 404 and shows as unknown |
+| Discovery | `POST /v1/peer/directory` answers a signed `{protocol, kind, at, toKey, id}` with what the signer may address here: granted runners, profiles and names, and agents registered for intersecting projects ([lib/agents.ts](../lib/agents.ts)). The answer is signed by this host's key |
+| Telemetry | `POST /v1/peer/telemetry` answers a mesh member this host names as observer (by default the registrar) with a signed closed `govern-telemetry/1` snapshot from [ext/peer/telemetry.ts](../ext/peer/telemetry.ts): dispatcher, queue, relay, 24 h runs and spend, agents and recent message summaries, never bodies. [ext/center/center.ts](../ext/center/center.ts) merges every member's answer for `govern center`, and `govern center serve` shows it on the selected loopback host (127.0.0.1 by default) behind a bearer token and a loopback Host check |
+| Lanes and processes | `POST /v1/peer/lanes` and `POST /v1/peer/process` answer an observer with a signed closed `govern-lanes/1` (lane summaries from [lib/lanestate.ts](../lib/lanestate.ts), process names, revisions and hashes) or `govern-process/1` (one definition by hash), built by [lib/livestate.ts](../lib/livestate.ts); the command center merges them in `gatherLive` and draws processes with [lib/processview.ts](../lib/processview.ts) (the BPMN graph from [lib/processgraph.ts](../lib/processgraph.ts), placed on lanes and routed by [lib/processlayout.ts](../lib/processlayout.ts), rendered to SVG; [lib/processscene.ts](../lib/processscene.ts) for scene-render). A host without the routes answers 404 and shows as unknown |
 | Mesh | On the registrar, `POST /v1/mesh/join` admits a host once per invite (HMAC proof under the hash of the invite secret, plus the joining key's signature) and `POST /v1/mesh/sync` renews a live member's 30-day certificate. Both answer with every live member's certificate and the revoked keys, signed by the mesh key. Applying a snapshot requires the registrar certificate and learns its URL from that certificate |
 | Limits and authorization | At most 262144 request or response body bytes (oversized responses abort as transport failures); a closed typed parse rejects unknown fields and checks protocol, kind, local sender/recipient names and a nonblank summary of at most 200 characters. The timestamp must be within five minutes. The sender's grants (per peer, or this host's mesh policy) must cover the project, and the recipient must be granted or the name or alias of a registered mailbox agent for it. A registration with any name now reserved for a runner, profile or govern is excluded. `replyTo` must name a message exchanged with that sender; an answer to a message this host sent reaches its non-runner author without a grant, so conversations run both ways |
 | Names | Mesh host names are unique (the registrar refuses a taken name); agent names and aliases are unique per host and held by the registering session, stable or ephemeral (`e-` plus eight base32 letters, at most 24 hours), so `NAME@HOST` names one agent. An alias files under the agent's own name; a live session's name can be registered only by that session |
@@ -143,7 +138,7 @@ static peer or a mesh member; each host keeps its own profiles, gates, allowance
 | Owner gates | `approval.ts` | Any session can work a lane; only the owner's own words approve. `approve`, `reject`, `allow` and human tasks need the owner's verbatim words, found in a message the person typed. A quote recorded from a Codex or Grok session is refused, because govern cannot check there that the person typed it |
 | Owner surfaces and measurement | `desk.ts`, `remote.ts`, `remote-view.ts`, `remote-pair.ts`, `qr.ts`, `artifacts.ts`, `usage.ts`, `tune.ts`, `skill.ts`, `decide.ts`, `typesafeCall.ts` | The desk; `govern-remote/2` with pairing and signed approvals (see [Servers](#servers)); artifact digests; tokens per lane and segment; hourly tuning; a decision classifier asked in shadow mode only, whose answers are recorded and scored and never acted on |
 
-[lib/util.ts](lib/util.ts) holds argument parsing, the typed `GovernError` and JSONL helpers, and every group uses it.
+[lib/util.ts](../lib/util.ts) holds argument parsing, the typed `GovernError` and JSONL helpers, and every group uses it.
 
 ### Extensions
 
@@ -156,7 +151,7 @@ static peer or a mesh member; each host keeps its own profiles, gates, allowance
 | conversation | `conversation` | `conversation-cli.ts`, `-runtime.ts`, `-adapters.ts`, `-host.ts`, `-worker.ts` | `conversation.ts` and `conversation-owner.ts`: `usage` reads the sessions |
 | business | `event`, `event-listen`, `tick`, `alerts`, `subprocess`, `recover`, `human`, `human-inbox`, `data`, `reject` | `event-server.ts` | `business.ts`, `business-schema.ts`, `lifecycle.ts`, `lifecycle-runtime.ts`, `lifecycle-schema.ts`, `fanout.ts`: `advance`, `approve`, `work`, the brief and the lane state depend on them |
 
-The extensions' modules are listed by name here and in the registry; their `index.ts` files are in [ext/](ext/README.md).
+The extensions' modules are listed by name here and in the registry; their `index.ts` files are in [ext/](../ext/README.md).
 
 ## State layout
 
@@ -198,7 +193,7 @@ pass as its check.
 
 ## How govern keeps token use low
 
-[SKILL.md](SKILL.md) names four places where the money in agent work goes. govern replaces each with code, and it
+[SKILL.md](../SKILL.md) names four places where the money in agent work goes. govern replaces each with code, and it
 measures the result instead of assuming it.
 
 | Where agent tokens go | What govern does instead | Where |
@@ -270,4 +265,4 @@ Open local mail expires after workspace `mailTtlHours` (positive integer, defaul
 
 Claude's sealed argv includes the serialized queue-reply schema as `--json-schema`. Its JSON transport's `structured_output` is serialized for `parseReply`, which remains the strict validation boundary. Missing structured output never falls back to prose, and another JSON shape is never wrapped into `body`. Failed payloads remain whole beside the failed message. The installed Claude 2.1.300 executable's result schema includes `structured_output`; `claude --help` documents the schema flag. Help did not document the output field, and a documentation fetch was unavailable on this host.
 
-Each host installs the dispatcher as standard setup. The existing user-unit command still writes the user service. `task install-service --system` previews a system unit with the current OS user and `multi-user.target`; `--write` writes the system path only for UID 0 and never escalates. A non-root request prints the unit and refusal. Environment quoting uses the same renderer for both units; PATH with spaces already worked and its escaping is unchanged.
+Each host installs the dispatcher as standard setup. The existing user-unit command still writes the user service; on macOS it writes a launchd user agent (`~/Library/LaunchAgents/dev.govern.dispatch.plist`) instead, prints its `launchctl bootstrap` command, and sends the agent's output to the queue's `dispatcher.log`. `task install-service --system` previews a system unit with the current OS user and `multi-user.target`; `--write` writes the system path only for UID 0 and never escalates. A non-root request prints the unit and refusal. Environment quoting uses the same renderer for both units; PATH with spaces already worked and its escaping is unchanged.

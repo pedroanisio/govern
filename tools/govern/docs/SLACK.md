@@ -10,8 +10,8 @@ disclaimer:
 
 # govern slack
 
-Part of [super-tools](../../README.md); the tool is [govern](README.md). The command belongs to the `slack` extension: a
-workspace enables it with `govern ext enable slack` (see [REFERENCE.md](REFERENCE.md#extensions)).
+Part of [govern](../README.md). The command belongs to the `slack` extension: a
+workspace enables it with `govern ext enable slack` (see [REFERENCE.md](../REFERENCE.md#extensions)).
 
 To set up a real Slack app step by step, follow [SLACK-TUTORIAL.md](SLACK-TUTORIAL.md).
 
@@ -66,7 +66,7 @@ not changed since the button was made.
 ## The button
 
 A decision is a Slack button with `action_id` `govern.decide`, or `govern.decide.` and a suffix (Slack wants ids unique within a block). Its `value` is the JSON govern makes with `decisionValue()` in
-[ext/slack/slack.ts](ext/slack/slack.ts):
+[ext/slack/slack.ts](../ext/slack/slack.ts):
 
 ```json
 {"v": 1, "lane": "sup-123", "gate": "validacao", "decision": "approve", "digest": "<64 hex>"}
@@ -127,7 +127,7 @@ With `"cards": true` in `slack` (it implies `threads`), the card is where people
 server as `/slack/actions` (same signing secret, same clock check; Slack's URL check is answered). Every delivery that
 passes the signature is answered 200, refused or not, so Slack does not retry a refusal. Over Socket Mode they come as
 `events_api` envelopes. The Slack app subscribes to the bot events `message.channels` (and `message.groups` for a private
-channel): see [slack-app-manifest.yml](slack-app-manifest.yml). Cards stay on the moving parts govern already has: the
+channel): see [slack-app-manifest.yml](../slack-app-manifest.yml). Cards stay on the moving parts govern already has: the
 gate buttons in the thread still decide, and only the people who may.
 
 ### Alert buttons
@@ -211,7 +211,7 @@ messages. Give it an app of its own, or use a Lead, which `serve` itself feeds.
 both readers: a message in a Lead channel goes to that workspace's Lead ([LEAD.md](LEAD.md)), and an event whose
 `event_id` was seen in the last hour is dropped there, which is how Slack's retries end; any other message goes on to
 cards ([Cards](#cards-the-cases-place-in-slack)). Turn on Event Subscriptions with that URL and the bot events
-`message.channels` and `message.groups` ([slack-app-manifest.yml](slack-app-manifest.yml)).
+`message.channels` and `message.groups` ([slack-app-manifest.yml](../slack-app-manifest.yml)).
 
 ## What is recorded
 
@@ -511,7 +511,7 @@ configured `chat.adapter`, with `timeoutSeconds` and `maxContextChars` (default 
 A message with files is a turn too; the turn is told its files were not passed on (the Squad Lead fetches them). A
 message of one of those people that is not a turn is answered "Not taken" with why; edits, deletions and joins are not.
 The reply is posted where the question was asked, in parts of at most 3,500 characters, its Markdown turned into Slack's mrkdwn
-(`**bold**` is `*bold*`, `[text](url)` is `<url|text>`, a heading is a bold line, a list item starts with `•`, a table
+(`**bold**` is `*bold*`, `[text](../url)` is `<url|text>`, a heading is a bold line, a list item starts with `•`, a table
 is a code block; code stays as it is).
 
 - The channel's top-level messages are one conversation (`chat-<channel>-<n>`); each thread is its own
@@ -523,7 +523,7 @@ is a code block; code stays as it is).
   first question: what the agent should know about where it runs, such as what it may run and that a message cannot widen
   that. Claude runs without settings files or CLAUDE.md, so this is where such notes go. It is read when a conversation
   starts; a brief that cannot be read stops the question with ❌.
-- A reply's Markdown images of local files (`![title](path)`, the path relative to the conversation's folder; not URLs,
+- A reply's Markdown images of local files (`![title](../path)`, the path relative to the conversation's folder; not URLs,
   not inside code) are attached: each file is uploaded into the reply's thread (the question's thread, for a question in
   one) and the image becomes a `📎 title` line. This needs `slack.upload` (roots, maxBytes) and `slack.inbox`, as
   `govern slack upload` does, with the same checks; each file is sent once, and one that cannot be is named in the channel

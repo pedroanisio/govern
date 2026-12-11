@@ -1,4 +1,4 @@
-// `govern slack lead adapter`: the conversation adapter (govern-conversation-v1, CONVERSATIONS.md) that answers each turn
+// `govern slack lead adapter`: the conversation adapter (govern-conversation-v1, docs/CONVERSATIONS.md) that answers each turn
 // of the Squad Lead's conversation by continuing the Lead's Claude Code session on the host: `claude -p --resume`, in
 // slack.lead.cwd (default the workspace root), with the user's settings, CLAUDE.md, memory and MCP servers, in the
 // permission mode the Lead's people chose. Only the newest message is sent: the Claude session holds the context.
@@ -94,7 +94,7 @@ export function builtinBrief(o: { name: string; ws: string; squad?: string; lead
     `before writing anything. Ask, in one reply, only what you cannot read from the workspace: what work comes in and what`,
     `"done" is; which steps an agent does, which a command does on an outside system, which a person does; who decides`,
     `what, by name; what must never happen without a person. Keep the first version narrow: three to five stages, one use`,
-    `case, a gate before anything is published, sent, deleted or paid. Then write the process file (BUSINESS.md is the`,
+    `case, a gate before anything is published, sent, deleted or paid. Then write the process file (docs/BUSINESS.md is the`,
     `format; \`govern process show <name>\` and the examples folder show working ones), keep it with \`govern process draft`,
     `<name> --file F\`, fix what it refuses, and reply with the stages, who decides each gate, and what you assumed. A draft`,
     `is not in force: only a person adopts it, with \`govern process adopt <name> --quote "<their words>"\` from their own`,

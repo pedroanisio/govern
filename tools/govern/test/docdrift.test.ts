@@ -41,10 +41,10 @@ function section(man: string, name: string): string[] {
 const MAN = manText(readFileSync(join(ROOT, "bin", "govern"), "utf8"));
 // the agents' manual is the core SKILL.md and the REFERENCE.md it points to (govern manual --full)
 const SKILL = `${src("SKILL.md")}\n${src("REFERENCE.md")}`;
-const REMOTE = src("REMOTE.md");
+const REMOTE = src("docs/REMOTE.md");
 /** The manpage text of each extension (what `govern help <its command>` adds), beside the core MANPAGE. */
 const EXT_MANS = await Promise.all(EXTENSIONS.map(async (e) => ((await import(`../ext/${e.name}/index.ts`)) as { manpage: string }).manpage));
-const DOCS: Record<string, string> = { MANPAGE: [MAN, ...EXT_MANS].join("\n"), "SKILL.md": SKILL, "REMOTE.md": REMOTE };
+const DOCS: Record<string, string> = { MANPAGE: [MAN, ...EXT_MANS].join("\n"), "SKILL.md": SKILL, "docs/REMOTE.md": REMOTE };
 /** A document with its line breaks and indentation folded to single spaces, so a phrase may wrap. */
 const flat = (doc: string): string => present(DOCS[doc], `document ${doc}`).replace(/\s+/g, " ");
 
@@ -152,7 +152,7 @@ const STATED: readonly Stated[] = [
     docs: [["MANPAGE", /event-listen \[--port (\d+)\]/], ["MANPAGE", /loopback webhook port \(default (\d+)\)/]] },
   { what: "remote serve's default port", code: () => codeNumber("ext/remote/index.ts", /opt\(a, "port"\) \?\? (\d+)/),
     docs: [["MANPAGE", /remote serve \[--host H\] \[--port (\d+)\]/], ["MANPAGE", /the API port \(default (\d+)\)/],
-      ["REMOTE.md", /--url https:\/\/<host>:(\d+)/]] },
+      ["docs/REMOTE.md", /--url https:\/\/<host>:(\d+)/]] },
   { what: "the pairing code's default minutes", code: () => codeNumber("ext/remote/index.ts", /opt\(a, "minutes"\) \?\? (\d+)/),
     docs: [["MANPAGE", /1\.\.60, default (\d+)\)/]] },
   { what: "the pairing code's longest minutes", code: () => codeNumber("ext/remote/remote.ts", /minutes > (\d+)\) usage\(/),
@@ -207,7 +207,7 @@ const STATED: readonly Stated[] = [
     docs: [["MANPAGE", /conversation events: N, the event number to read after \(default (\d+)\)/]] },
 ];
 
-test("drift: every number the MANPAGE, SKILL.md and REMOTE.md state is the code's", () => {
+test("drift: every number the MANPAGE, SKILL.md and docs/REMOTE.md state is the code's", () => {
   assert.deepEqual(numberProblems(STATED, flat), []);
 });
 

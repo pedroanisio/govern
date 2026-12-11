@@ -1,9 +1,9 @@
 # govern FIELD for Android
 
-Part of [govern](../README.md), in [super-tools](../../../README.md).
+Part of [govern](../README.md).
 
 An Android app that shows every govern lane and today's telemetry, and lets the owner approve gates and acknowledge
-alerts from the phone. It speaks `govern-remote/2`, the protocol in [REMOTE.md](../REMOTE.md), to `govern remote serve`.
+alerts from the phone. It speaks `govern-remote/2`, the protocol in [REMOTE.md](../docs/REMOTE.md), to `govern remote serve`.
 
 ## What it shows
 
@@ -72,7 +72,6 @@ background runs complete. The screens submit these actions only after device con
 The app needs a JDK 17 or newer and an Android SDK with platform 35. It sets no `buildToolsVersion`, so the Android
 Gradle plugin (8.7.3) picks the build-tools version it needs. The Gradle wrapper fetches Gradle and the dependencies.
 
-<!-- readme-example: skip: needs a JDK and an Android SDK -->
 ```sh
 export ANDROID_HOME=/path/to/android-sdk      # or: echo "sdk.dir=/path/to/android-sdk" > local.properties
 ./gradlew testDebugUnitTest assembleDebug     # from tools/govern/android; or `make android` at the repository root
@@ -92,7 +91,6 @@ links, comparison-code vectors, closed pairing wire types and certificate pinnin
 
 1. On the machine that holds the workspace, publish the server. With Tailscale:
 
-   <!-- readme-example: skip: starts a long-running server and needs Tailscale -->
    ```sh
    govern remote serve &                  # loopback, port 5002
    tailscale serve --bg 5002              # https://<machine>.<tailnet>.ts.net
@@ -100,7 +98,6 @@ links, comparison-code vectors, closed pairing wire types and certificate pinnin
 
 2. At your own terminal (not inside an agent session), create a pairing code:
 
-   <!-- readme-example: skip: needs a running govern remote server -->
    ```sh
    govern remote pair --url https://<machine>.<tailnet>.ts.net
    ```
@@ -115,7 +112,7 @@ links, comparison-code vectors, closed pairing wire types and certificate pinnin
    The phone must have a screen lock.
 
 `govern remote devices` lists paired phones; `govern remote revoke <id>` cuts one off at once. For a self-signed
-certificate instead of Tailscale, see [REMOTE.md](../REMOTE.md#reachability-and-transport-security).
+certificate instead of Tailscale, see [REMOTE.md](../docs/REMOTE.md#reachability-and-transport-security).
 
 ## Phone-initiated pairing protocol
 

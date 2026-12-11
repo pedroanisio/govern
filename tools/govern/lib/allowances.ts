@@ -109,7 +109,7 @@ export interface Request {
   usd?: number;
   /** A machine job's estimate in hours, and its price for the same time when the resource is time-priced. */
   hours?: number; money?: { amount: number; currency: string };
-  /** A service's effect that moves money (govern drive, CONNECTORS.md "Money"): metered only by money allowances in its
+  /** A service's effect that moves money (govern drive, docs/CONNECTORS.md "Money"): metered only by money allowances in its
    *  currency. */
   effect?: { amount: number; currency: string };
   /** The process that holds the reservation (default: this one). */

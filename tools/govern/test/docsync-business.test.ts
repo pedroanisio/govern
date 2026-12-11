@@ -1,4 +1,4 @@
-// Doc-sync: the condition operators BUSINESS.md documents are exactly the ones lib/business-schema.ts accepts,
+// Doc-sync: the condition operators docs/BUSINESS.md documents are exactly the ones lib/business-schema.ts accepts,
 // and each documented value form is the one the schema enforces.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -9,7 +9,7 @@ import { CONDITION } from "../lib/business-schema.ts";
 
 const GOVERN_DIR = resolve(HERE, "..");
 const SCHEMA = readFileSync(resolve(GOVERN_DIR, "lib/business-schema.ts"), "utf8");
-const DOC = readFileSync(resolve(GOVERN_DIR, "BUSINESS.md"), "utf8");
+const DOC = readFileSync(resolve(GOVERN_DIR, "docs/BUSINESS.md"), "utf8");
 
 /** The operator names in the `op: literal(...)` call of CONDITION; the schema exports no standalone list. */
 function schemaOps(): string[] {
@@ -21,11 +21,11 @@ function schemaOps(): string[] {
 }
 
 type ValueForm = "none" | "list" | "scalar";
-/** Rows of the BUSINESS.md table whose header starts `| Operator | Value |`, as op -> documented value form. */
+/** Rows of the docs/BUSINESS.md table whose header starts `| Operator | Value |`, as op -> documented value form. */
 function docOps(): Map<string, ValueForm> {
   const lines = DOC.split("\n");
   const start = lines.findIndex((l) => /^\|\s*Operator\s*\|\s*Value\s*\|/.test(l));
-  assert.ok(start >= 0, "BUSINESS.md has no `| Operator | Value | ...` condition table");
+  assert.ok(start >= 0, "docs/BUSINESS.md has no `| Operator | Value | ...` condition table");
   const rows = new Map<string, ValueForm>();
   for (const line of lines.slice(start + 2)) {
     if (!line.startsWith("|")) break;
@@ -40,11 +40,11 @@ function docOps(): Map<string, ValueForm> {
   return rows;
 }
 
-test("every schema condition operator is documented in BUSINESS.md and vice versa", () => {
+test("every schema condition operator is documented in docs/BUSINESS.md and vice versa", () => {
   const schema = new Set(schemaOps());
   const doc = new Set(docOps().keys());
-  assert.deepEqual([...schema].filter((o) => !doc.has(o)), [], "operators accepted by the schema but missing from BUSINESS.md");
-  assert.deepEqual([...doc].filter((o) => !schema.has(o)), [], "operators documented in BUSINESS.md but not accepted by the schema");
+  assert.deepEqual([...schema].filter((o) => !doc.has(o)), [], "operators accepted by the schema but missing from docs/BUSINESS.md");
+  assert.deepEqual([...doc].filter((o) => !schema.has(o)), [], "operators documented in docs/BUSINESS.md but not accepted by the schema");
 });
 
 test("the documented value form of each operator is the one the schema enforces", () => {

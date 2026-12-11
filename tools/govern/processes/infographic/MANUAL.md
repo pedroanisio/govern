@@ -5,7 +5,7 @@ version: 1.0.0
 
 # Infographic lane
 
-Part of [super-tools](../../../../README.md).
+Part of [govern](../../README.md).
 
 Produce one self-contained editorial infographic from the operator's content. Default:
 3840 × 2160; requested portrait: 2160 × 3840. Recompose for portrait. No animation,
@@ -26,7 +26,7 @@ when needed; never silently change hosts.
 
 ```bash
 python -m pip install -e '/path/to/sr-core[validate]'
-python -m pip install -r /path/to/super-tools/tools/govern/processes/infographic/requirements.txt
+python -m pip install -r /path/to/govern/tools/govern/processes/infographic/requirements.txt
 govern new graphics/topic --process infographic --lang pt-BR --title 'Topic'
 govern manual infographic
 ```

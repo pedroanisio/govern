@@ -1,4 +1,4 @@
-// govern slack: decisions people make with buttons in Slack (SLACK.md). Slack signs every interactivity request with the
+// govern slack: decisions people make with buttons in Slack (docs/SLACK.md). Slack signs every interactivity request with the
 // app's signing secret; govern checks that signature, the clock and that the request was never received before, maps the
 // Slack user to a process person through `people.<id>.slack`, and records the decision as that person's own, with the
 // signed request as its source. A button carries a digest of the case it was made for, so a decision on a case that has

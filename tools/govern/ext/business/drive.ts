@@ -7,7 +7,7 @@
 // of one entry into the stage; its run is recorded as running before it starts, so a driver that dies mid-command leaves
 // a mark the next pass reads as an interrupted attempt. The command runs as a background job: a pass waits for it up to
 // GOVERN_DRIVE_SERVICE_WAIT seconds (default 5), then leaves it running and drives the other lanes; a later pass reads how
-// it ended (a job lost without an exit, as after a reboot, is an interrupted attempt) and stops it past its timeout; exit 75 is retried after a backoff, exit 65 never (CONNECTORS.md).
+// it ended (a job lost without an exit, as after a reboot, is an interrupted attempt) and stops it past its timeout; exit 75 is retried after a backoff, exit 65 never (docs/CONNECTORS.md).
 // When the last attempt ends with its outcome uncertain and the service declares a probe, the probe (a dry run) says
 // whether the effect happened; a definite answer buys more attempts with the same key, an unknown one leaves it to a person.
 // A service that moves money has the amount reserved against the lane's money allowance before its command runs: a case

@@ -1,5 +1,5 @@
 // Socket Mode for `govern slack serve` (slack.transport "socket"): govern opens the connection, so nothing has to reach it
-// from outside: no request URL, no tunnel. Slack, and a Tayet sidecar (TAYET.md), send clicks as `interactive` envelopes
+// from outside: no request URL, no tunnel. Slack, and a Tayet sidecar (docs/TAYET.md), send clicks as `interactive` envelopes
 // on it; each is decided as a signed request is (slack.ts handleSocketInteraction) and acked. Events (events_api) are
 // acked at once and passed to `onEvent` when there is one (`govern slack chat`, chat.ts); slash commands, and anything a
 // client has no handler for, are acked and left alone: `govern slack listen` reads the channel itself.

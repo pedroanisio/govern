@@ -10,10 +10,10 @@ disclaimer:
 
 # conversation extension
 
-Part of [super-tools](../../../../README.md); one of the [govern extensions](../README.md).
+One of the [govern extensions](../README.md).
 
 Command: `govern conversation` (`create`, `list`, `show`, `history`, `send`, `run`, `cancel`, `recover`, `context`, `events`,
-`close`). Document: [CONVERSATIONS.md](../../CONVERSATIONS.md).
+`close`). Document: [CONVERSATIONS.md](../../docs/CONVERSATIONS.md).
 
 It keeps persistent conversations: history, turns, runs, recovery of an interrupted run and context checkpoints. Enable it with
 `govern ext enable conversation`.

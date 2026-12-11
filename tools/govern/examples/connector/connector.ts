@@ -1,4 +1,4 @@
-// The reference implementation of the connector contract (CONNECTORS.md): what a govern service command that acts on an
+// The reference implementation of the connector contract (docs/CONNECTORS.md): what a govern service command that acts on an
 // outside system does so that govern drive may run it again without doing the work twice.
 //
 //   execute mode   probe for the effect the idempotency key names; if absent, execute it (passing the key along);
@@ -106,7 +106,7 @@ export async function main<E>(c: Connector<E>, verb: string, argv: string[]): Pr
     }
     if (ctx.dryRun) {
       const answer = JSON.stringify({ connector: c.name, key, done: found !== undefined, plan: c.plan(ctx) });
-      // Run as a stage's probe, govern drive reads the answer from this file (CONNECTORS.md, Recovery).
+      // Run as a stage's probe, govern drive reads the answer from this file (docs/CONNECTORS.md, Recovery).
       if (process.env.GOVERN_PROBE) writeFileSync(process.env.GOVERN_PROBE, answer);
       process.stdout.write(answer + "\n");
       return EXIT.ok;

@@ -1,6 +1,6 @@
 # govern press release
 
-Part of [super-tools](../../../README.md).
+Part of [govern](../README.md).
 
 `release.md` is the press release. `render.py` validates its structure and renders
 `govern-press-release.pdf` with ReportLab. `requirements.txt` pins the PDF layout
@@ -9,7 +9,6 @@ metadata, images, and CLI failures. No model is called.
 
 From `tools/govern`, with the pinned requirements installed:
 
-<!-- readme-example: skip: runs from tools/govern and writes press/dist; test_render.py covers the CLI -->
 ```sh
 python press/render.py --out press/dist
 ```
@@ -22,7 +21,6 @@ Generated PDFs belong in `dist/` and are not committed.
 
 From the repository root, with pytest installed in the Python environment:
 
-<!-- readme-example: cwd=repo requires=pytest,reportlab,pypdf -->
 ```sh
 python -m pytest tools/govern/press -q
 ```
@@ -38,7 +36,7 @@ The release's facts are grounded in these package documents:
 
 | Fact or topic | Source |
 | --- | --- |
-| Purpose, chat overhead, intended users, lane ledger | [PURPOSE.md](../PURPOSE.md) |
+| Purpose, chat overhead, intended users, lane ledger | [PURPOSE.md](../docs/PURPOSE.md) |
 | File state, built-in processes, advancement conditions, Node runtime | [README.md](../README.md) |
 | Briefs, owner approval words, fresh queue sessions, profile self-tests, usage attribution | [SKILL.md](../SKILL.md), sections Start, The task queue, The owner's gates, and usage guidance |
 | Profiles, reply verification, command center | [CHANGELOG.md](../CHANGELOG.md), 0.1.0 and Unreleased |

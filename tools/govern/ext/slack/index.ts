@@ -1,5 +1,5 @@
 // Slack: decisions people make with buttons in Slack, verified by Slack's request signature and recorded as the mapped
-// person's own (SLACK.md). A workspace turns this extension on with `govern ext enable slack`.
+// person's own (docs/SLACK.md). A workspace turns this extension on with `govern ext enable slack`.
 import { readFileSync } from "node:fs";
 import { slackServer, handleSocketInteraction, handleSocketEvent } from "./slack.ts";
 import { runSocket } from "./socket.ts";
@@ -38,7 +38,7 @@ async function cmdServe(a: Args): Promise<void> {
   // slack.cards: a refused thread reply is explained to its author with chat.postEphemeral, under the bot token too.
   const call = cfg.forms || cfg.cards ? slackCall(server.api, botToken(cfg)) : undefined;
   const log = (l: string) => process.stderr.write(`${l}\n`);
-  // Messages in the Lead channels of the served workspaces go to each one's Lead process (slack.lead, LEAD.md).
+  // Messages in the Lead channels of the served workspaces go to each one's Lead process (slack.lead, docs/LEAD.md).
   const leads: LeadRouter = leadRouter({ log });
   const opts = { server, lead: (p: unknown) => leads.route(p), ...(call ? { call } : {}) };
   for (const sig of ["SIGTERM", "SIGINT"] as const) process.once(sig, () => { leads.close(); process.exit(0); });
@@ -88,7 +88,7 @@ async function cmdChat(): Promise<void> {
   await bot.idle();
 }
 
-/** `govern slack lead enable|status|mode|run|adapter|approve-mcp`: the Squad Lead (LEAD.md). */
+/** `govern slack lead enable|status|mode|run|adapter|approve-mcp`: the Squad Lead (docs/LEAD.md). */
 async function cmdLead(a: Args): Promise<void> {
   const verb = a._[2];
   if (verb === "enable") {
@@ -253,13 +253,13 @@ function cmdHeartbeat(a: Args): void {
 
 export const name = "slack";
 export const description = "Slack: decisions people make with buttons in Slack, verified by Slack's signature";
-export const docs: ExtDoc[] = [{ title: "Slack: decisions from Slack buttons, signature checks, people mapping", path: "SLACK.md" }];
+export const docs: ExtDoc[] = [{ title: "Slack: decisions from Slack buttons, signature checks, people mapping", path: "docs/SLACK.md" }];
 export const manpage = MANPAGE;
 /** `govern doctor`'s Slack probes for this workspace (doctor.ts). */
 export { doctor };
 
 export const commands: Cmd[] = [
-  { name: "slack", section: 7, noSub: "govern slack serve|chat|lead|notify|listen|post|upload|resolve|digest|triage|dismiss|heartbeat|install-service (the protocol: tools/govern/SLACK.md)",
+  { name: "slack", section: 7, noSub: "govern slack serve|chat|lead|notify|listen|post|upload|resolve|digest|triage|dismiss|heartbeat|install-service (the protocol: tools/govern/docs/SLACK.md)",
     subs: {
       "install-service": { lines: [["", "write user units for listen, notify and a daily digest timer; print enable instructions without starting them"]], run: () => out(installServices()) },
       upload: { flags: { value: ["thread", "file", "title", "text", "key"] },
@@ -281,7 +281,7 @@ export const commands: Cmd[] = [
         lines: [["[--port 5003]", "serve Slack's interactivity requests (POST /slack/actions) and events (POST /slack/events) on loopback, and\nrun the Lead of each served workspace with slack.lead; the signing secret comes from SLACK_SIGNING_SECRET or the\nconfig's slack.envFile, the team from slack.team"]], run: cmdServe },
       lead: { flags: { value: ["channel", "session", "cwd", "mode", "name", "brief", "model"], multi: ["user"] },
         lines: [["enable --channel C --user U [--user U]... [--session ID] [--cwd DIR] [--mode M] [--name N] [--brief F] [--model M]",
-          "write slack.lead: the Squad Lead answers these people in its own channel C by continuing a Claude Code session on\nthis host (LEAD.md); slack serve routes the channel's messages to it and decides its permission cards"],
+          "write slack.lead: the Squad Lead answers these people in its own channel C by continuing a Claude Code session on\nthis host (docs/LEAD.md); slack serve routes the channel's messages to it and decides its permission cards"],
           ["status", "the Lead's channel, people, Claude session, permission mode, open turns and asks waiting on a person"],
           ["mode [default|edit|auto|plan]", "show or set the Lead's permission mode, from its next turn (people in the channel: `mode auto`)"],
           ["run | adapter | approve-mcp", "internal: the Lead's process (started by slack serve), its conversation adapter, its permission prompt tool"]],

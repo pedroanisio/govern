@@ -10,7 +10,7 @@ disclaimer:
 
 # Support example: an autonomous support process
 
-Part of [super-tools](../../../../README.md); an example of [govern](../../README.md).
+An example of [govern](../../README.md).
 
 A Zendesk ticket runs on its own from intake to closed. Agents analyse and write, commands do the Slack, Jira and Zendesk
 work, and people are asked in Slack only for decisions: the manager's validation, the operator's choice of response,
@@ -38,7 +38,6 @@ nothing, and every later response goes out only after the operator picks it.
 
 1. In a govern workspace (`govern init`), enable the extensions and copy the files:
 
-   <!-- readme-example: skip: needs a govern workspace and $GOVERN set to the govern tool folder -->
    ```sh
    govern ext enable business && govern ext enable slack
    mkdir -p .govern/processes/suporte
@@ -47,7 +46,7 @@ nothing, and every later response goes out only after the operator picks it.
    ```
 
 2. In `.govern/config.json`: `paths.suporte` (the folder of `act.ts`, absolute), the Slack settings
-   ([SLACK.md](../../SLACK.md)) and a mailbox for the driver:
+   ([SLACK.md](../../docs/SLACK.md)) and a mailbox for the driver:
 
    ```json
    { "extensions": ["business", "slack"], "mailboxes": ["govern-drive"],
@@ -73,7 +72,6 @@ nothing, and every later response goes out only after the operator picks it.
 
 Six long-running commands, each as a service:
 
-<!-- readme-example: skip: long-running services that need a configured workspace, Slack, Jira and Zendesk -->
 ```sh
 govern task dispatch --loop          # runs the agents' tasks (govern task install-service writes its unit)
 govern drive --loop --interval 30    # agent and command stages, decisions, sub-cases

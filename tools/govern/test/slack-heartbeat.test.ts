@@ -1,4 +1,4 @@
-// The session heartbeat alert (ext/slack/heartbeat.ts, SLACK.md): a file another program touches is the heartbeat; when its
+// The session heartbeat alert (ext/slack/heartbeat.ts, docs/SLACK.md): a file another program touches is the heartbeat; when its
 // mtime is older than slack.heartbeat.staleSeconds, notify posts one `blocked:`, and one `note:` once it moves again. The
 // alert state survives restarts, a damaged state file is rebuilt from the send journal, and a dry run changes nothing.
 import { test } from "node:test";

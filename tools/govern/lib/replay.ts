@@ -1,4 +1,4 @@
-// A replay run (BUSINESS.md "Replaying past cases"): past finished cases of a process are run again, as replay lanes
+// A replay run (docs/BUSINESS.md "Replaying past cases"): past finished cases of a process are run again, as replay lanes
 // named `replay/<run>/<case>`, on a candidate definition. Agents work as they would; a command (a service stage) is never
 // run: its outputs are the original case's, recorded here when the run started, so a replay has no effect outside its
 // lane. This module holds the run's state; ext/business/replay.ts starts runs and reports them, and ext/business/drive.ts

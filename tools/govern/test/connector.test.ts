@@ -1,4 +1,4 @@
-// The connector contract (CONNECTORS.md) and its reference implementation (examples/connector): a command that acts on an
+// The connector contract (docs/CONNECTORS.md) and its reference implementation (examples/connector): a command that acts on an
 // outside system probes for the effect its idempotency key names before acting, confirms what it did, classes its
 // failures by exit code (75 transient, 65 permanent), has a dry run with no effect, and an idempotent compensation.
 // Tested against a fake tickets API on loopback, and end to end under govern drive.

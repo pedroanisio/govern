@@ -228,7 +228,7 @@ test("govern help lists the core commands only, then one line naming each extens
 
 test("govern help --topics lists an extension's documents only while it is enabled, each marked with the extension", () => {
   const e = makeEnv("ext-topics");
-  const docs = ["BUSINESS.md", "LIFECYCLE.md", "CONVERSATIONS.md", "REMOTE.md", "PEERS.md", "SLACK.md"];
+  const docs = ["docs/BUSINESS.md", "docs/LIFECYCLE.md", "docs/CONVERSATIONS.md", "docs/REMOTE.md", "docs/PEERS.md", "docs/SLACK.md"];
   const off = govern(e, ["help", "--topics"], { GOVERN_EXTENSIONS: "" });
   assert.equal(off.code, 0, off.err);
   for (const d of docs) assert.doesNotMatch(off.out, new RegExp(d), `${d} is hidden while its extension is off`);
@@ -254,9 +254,9 @@ test("manual --size prints a third line: what the enabled extensions' documents 
   assert.equal(lines.length, 3);
   assert.match(lines[2]!, /^extensions\s+0 bytes\s+≈ 0 tokens \(bytes \/ 3\.6, none enabled\)$/);
   const remote = govern(e, ["manual", "--size"], { GOVERN_EXTENSIONS: "remote" }).out.trimEnd().split("\n");
-  assert.match(remote[2]!, new RegExp(`^extensions\\s+${bytes("REMOTE.md")} bytes\\s+≈ ${Math.round(bytes("REMOTE.md") / 3.6)} tokens \\(bytes / 3\\.6, REMOTE\\.md\\)$`));
-  const all = bytes("REMOTE.md", "PEERS.md", "BUSINESS.md", "LIFECYCLE.md", "CONVERSATIONS.md", "SLACK.md");
-  assert.match(govern(e, ["manual", "--size"], { GOVERN_EXTENSIONS: ALL }).out, new RegExp(`\\nextensions\\s+${all} bytes\\s+≈ ${Math.round(all / 3.6)} tokens`), "PEERS.md counts once for peer and center");
+  assert.match(remote[2]!, new RegExp(`^extensions\\s+${bytes("docs/REMOTE.md")} bytes\\s+≈ ${Math.round(bytes("docs/REMOTE.md") / 3.6)} tokens \\(bytes / 3\\.6, docs/REMOTE\\.md\\)$`));
+  const all = bytes("docs/REMOTE.md", "docs/PEERS.md", "docs/BUSINESS.md", "docs/LIFECYCLE.md", "docs/CONVERSATIONS.md", "docs/SLACK.md");
+  assert.match(govern(e, ["manual", "--size"], { GOVERN_EXTENSIONS: ALL }).out, new RegExp(`\\nextensions\\s+${all} bytes\\s+≈ ${Math.round(all / 3.6)} tokens`), "docs/PEERS.md counts once for peer and center");
 });
 
 test("desk and status run with every extension disabled and with all enabled, and a broken extension never fails them", () => {

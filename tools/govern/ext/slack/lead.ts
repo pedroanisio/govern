@@ -1,4 +1,4 @@
-// The Squad Lead (LEAD.md): a workspace's Claude Code session that the people slack.lead.users name drive from their
+// The Squad Lead (docs/LEAD.md): a workspace's Claude Code session that the people slack.lead.users name drive from their
 // messages in slack.lead.channel. One app and one `govern slack serve` per deployment carry every Lead: serve maps each Lead
 // channel to its workspace (its own and slack.serveRepos), keeps one `govern slack lead run` child per Lead workspace, and
 // hands it that channel's events. The child is a chat (chat.ts) whose turns all go to one conversation, answered by the
@@ -310,7 +310,7 @@ export const VIEW_CHARS = 60_000, VIEW_CHUNK = 2900;
 /** How much of it a card shows on a server whose card is its text and that opens no read-only view (Tayet). */
 export const TEXT_CARD_CHARS = 20_000;
 /** A server that shows a card's text and not its blocks, closes a card on its first click, opens no view without a form
- *  to send and asks nothing again before a click counts (TAYET.md): the card carries everything itself. */
+ *  to send and asks nothing again before a click counts (docs/TAYET.md): the card carries everything itself. */
 const textOnly = (server?: SlackServer): boolean => server?.kind === "tayet";
 /** The start of `text` a card shows, and whether more follows. */
 function preview(text: string, whole = false): { shown: string; cut: boolean } {

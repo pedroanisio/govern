@@ -1,7 +1,7 @@
 // ARCHITECTURAL REQUIREMENT: LLMs will always produce some form of error.
 // Absence of output verification is a design defect, not a runtime bug.
 // All LLM output must be treated as untrusted and validated explicitly.
-// Publishing a routed reply (SLACK.md): only a reply to a routed Slack request whose content check passed ("checked") is
+// Publishing a routed reply (docs/SLACK.md): only a reply to a routed Slack request whose content check passed ("checked") is
 // offered, to the configured publishers in a review channel. Nothing reaches the requester's channel until a publisher's
 // signed click approves that exact text (its digest), and `govern slack listen`, the inbox's one writer, checks it again
 // before posting it once, keyed, in the request's thread. Unverified, unchecked and BLOCKED replies are never offered.

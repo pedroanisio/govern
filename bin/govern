@@ -134,7 +134,7 @@
 #     logged in, each workspace's config, processes and profile self-tests, its systemd user units and linger, its Slack
 #     token, team, channel membership and listener, and the images and check commands the manifest declares. It reads
 #     only, except those check commands; every failure names its fix and who applies it, the agent or the operator
-#     (tools/govern/BOX.md). `onboard` serves the same probes as a next-next-finish setup page: each group a step that,
+#     (tools/govern/docs/BOX.md). `onboard` serves the same probes as a next-next-finish setup page: each group a step that,
 #     on entry, applies every fix the box can make itself and then asks only for the operator's part (a login, a token);
 #     it accepts loopback host names only and prints its address with a fresh token in the fragment.
 #     Standard host setup includes task install-service and its printed enable command (on macOS it writes a launchd user
@@ -300,8 +300,7 @@
 #     Conversation workers: GOVERN_CONVERSATION_RUN (set by the runtime; model-origin approvals are refused).
 #     Drive: GOVERN_DRIVE_RAN (set by govern drive on the advance it runs after a stage's agent or command ran; without it a
 #     note does not pass such a stage).
-#     Test and diagnostic: GOVERN_NOW (the allowances clock) · GOVERN_PROC=ps (read the process table with ps)
-#     · NODE_TEST_CONTEXT (set by a parent node --test; plans/lane-portability/check.ts removes it from its child runs).
+#     Test and diagnostic: GOVERN_NOW (the allowances clock) · GOVERN_PROC=ps (read the process table with ps).
 #     Coverage: ST_VAR (npm run coverage writes V8 profiles and coverage.json under $ST_VAR/out/govern/coverage;
 #     default <repo>/var) · NODE_V8_COVERAGE (set by npm run coverage so every child node process writes its profile)
 #     · SOURCE_DATE_EPOCH (npm run package: the archive's file times; default the last commit's time).
@@ -350,13 +349,13 @@
 #     Peer, mesh, agents, center, remote, decide, conversation, slack and the business event commands are extensions: a workspace enables each
 #     with `govern ext enable NAME` ("extensions" in .govern/config.json, or GOVERN_EXTENSIONS), and `govern help COMMAND` prints an enabled
 #     extension's own manpage text. A command of a disabled extension is refused (exit 4). `govern ext list` shows the state of each.
-#     tools/govern/PEERS.md (extensions peer and center) - tools/govern/REMOTE.md (extension remote) - tools/govern/CONVERSATIONS.md (extension conversation)
-#     - tools/govern/SLACK.md (extension slack)
-#     - tools/govern/BUSINESS.md (extension business) - tools/govern/LIFECYCLE.md (extension business)
+#     tools/govern/docs/PEERS.md (extensions peer and center) - tools/govern/docs/REMOTE.md (extension remote) - tools/govern/docs/CONVERSATIONS.md (extension conversation)
+#     - tools/govern/docs/SLACK.md (extension slack)
+#     - tools/govern/docs/BUSINESS.md (extension business) - tools/govern/docs/LIFECYCLE.md (extension business)
 # SEE ALSO
 #     tools/govern/SKILL.md (govern manual) - tools/govern/REFERENCE.md (govern manual --full) - tools/govern/processes/video/MANUAL.md (govern manual video)
-#     - tools/govern/processes/infographic/MANUAL.md (govern manual infographic) - tools/govern/PURPOSE.md
-#     - tools/govern/PORTABILITY.md - tools/govern/BOX.md
+#     - tools/govern/processes/infographic/MANUAL.md (govern manual infographic) - tools/govern/docs/PURPOSE.md
+#     - tools/govern/docs/PORTABILITY.md - tools/govern/docs/BOX.md
 # MANPAGE <<<
 set -eu
 # Help stays shell-only; other commands check before loading TypeScript.

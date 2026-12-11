@@ -1,4 +1,4 @@
-// The Squad Lead (ext/slack/lead.ts, LEAD.md): one per workspace, in a Slack channel of its own, all through the one app
+// The Squad Lead (ext/slack/lead.ts, docs/LEAD.md): one per workspace, in a Slack channel of its own, all through the one app
 // and the one `govern slack serve`. Serve takes the Events API on /slack/events (signed) and routes each Lead channel's
 // messages to its workspace's Lead process; the Lead's turns continue a Claude Code session (here a fake claude); a tool
 // use its mode does not allow becomes a card whose click serve records. No test calls Slack or a paid model.

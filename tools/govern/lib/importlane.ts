@@ -3,7 +3,7 @@
 // every conversation and device id, the rewritten lane state (against the lane's own PROJECT shape, including its
 // pinned process snapshot's checksum), the target slug, its dependencies and every device approval's signature. Only
 // then write the lane into a temporary folder under the lanes folder and rename it into place, so a failed import
-// leaves nothing behind. plans/lane-portability/PLAN.md, Import.
+// leaves nothing behind. docs/PORTABILITY.md, "Import".
 import { existsSync, statSync, readFileSync, mkdtempSync, mkdirSync, writeFileSync, renameSync, rmSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { createPublicKey, verify as verifySignature, type KeyObject } from "node:crypto";

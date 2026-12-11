@@ -1,4 +1,4 @@
-// Business outcomes (lib/outcomes.ts, BUSINESS.md "Business outcomes"): whether a case was right, read from the boolean
+// Business outcomes (lib/outcomes.ts, docs/BUSINESS.md "Business outcomes"): whether a case was right, read from the boolean
 // fields a process names in `outcomes` or from a later `govern outcome` entry, which wins; and `govern metrics`, which sums
 // a process's cases per revision or canary arm.
 import { test } from "node:test";

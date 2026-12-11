@@ -1,10 +1,12 @@
 # Business workflows
 
-The commands `govern data`, `govern human`, `govern human-inbox` and `govern reject` belong to the `business` extension: a workspace enables it with `govern ext enable business` (see [REFERENCE.md](REFERENCE.md#extensions)). The graph processes themselves are the core's, and `govern advance` works without the extension.
+Part of [govern](../README.md).
+
+The commands `govern data`, `govern human`, `govern human-inbox` and `govern reject` belong to the `business` extension: a workspace enables it with `govern ext enable business` (see [REFERENCE.md](../REFERENCE.md#extensions)). The graph processes themselves are the core's, and `govern advance` works without the extension.
 
 Govern supports five declarative business-workflow features: conditional routes, parallel stages with joins, typed case data, assigned human tasks, and approval policies. Existing version-1 processes without `next` remain linear and keep their existing commands and gate semantics.
 
-An example is in [examples/purchase.json](examples/purchase.json). Copy it into your workspace's processes folder (`.govern/processes` for a convention-based workspace), set `manual` to a path valid relative to that copy or remove it, and map the example people to real OS account names before using it. Each OS account maps to exactly one person. Do not add shared accounts as multiple people.
+An example is in [examples/purchase.json](../examples/purchase.json). Copy it into your workspace's processes folder (`.govern/processes` for a convention-based workspace), set `manual` to a path valid relative to that copy or remove it, and map the example people to real OS account names before using it. Each OS account maps to exactly one person. Do not add shared accounts as multiple people.
 
 ## Routing and parallel stages
 
@@ -112,7 +114,7 @@ govern human purchase-42 complete legal --as bob --quote 'The terms are acceptab
 
 Mutations require `--quote` and use govern's existing human-source verification: plain terminals record the OS user; Claude sessions require a quote from a human turn; Codex sessions cannot record unverifiable human decisions. The audit ledger records actor, source, stage, and instruction.
 
-This is local OS-account authentication. Process/state files and the ledger remain writable by whoever has filesystem access; this is not an SSO service or protection against a user editing those files directly. The ledger is hash-chained, so `govern ledger verify` finds an edited, removed or inserted entry, and `govern ledger export` to append-only storage catches a rewritten or cut tail ([REFERENCE.md](REFERENCE.md)); without an export, a writer with the files can still rewrite the whole chain. Configure filesystem permissions and separate OS accounts for real role separation. Agents can prepare case data, but cannot use the human-decision commands to manufacture approvals in a Codex session.
+This is local OS-account authentication. Process/state files and the ledger remain writable by whoever has filesystem access; this is not an SSO service or protection against a user editing those files directly. The ledger is hash-chained, so `govern ledger verify` finds an edited, removed or inserted entry, and `govern ledger export` to append-only storage catches a rewritten or cut tail ([REFERENCE.md](../REFERENCE.md)); without an export, a writer with the files can still rewrite the whole chain. Configure filesystem permissions and separate OS accounts for real role separation. Agents can prepare case data, but cannot use the human-decision commands to manufacture approvals in a Codex session.
 
 With the `slack` extension, people can also decide from Slack buttons: a person with `slack` (their Slack user id) in the `people` map votes on a policy gate, approves a gate they own, or completes a human task, and the decision records the request Slack signed as its source. See [SLACK.md](SLACK.md).
 

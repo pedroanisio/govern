@@ -14,7 +14,7 @@ export const MANPAGE = `SYNOPSIS
     govern agents list [--refresh]  |  agents unregister [NAME] [--as NAME]
     govern agents register --project P... [--as NAME | --ephemeral] [--alias NAME]... [--description TEXT] [--ttl S]
 DESCRIPTION
-    Peer delivery uses signed HTTP behind a TLS tunnel (PEERS.md). Peer add and revoke require the owner's
+    Peer delivery uses signed HTTP behind a TLS tunnel (docs/PEERS.md). Peer add and revoke require the owner's
     terminal. Remote sends require a live peer and refuse --write, --profile, --lane, --estimate-usd, --file and
     auto@PEER: the receiving host decides these. Sessions on PEER are not woken. Dispatch --loop also relays;
     unverified output never leaves. Peer list shows grants, fingerprints, open outbound counts and last errors.

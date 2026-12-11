@@ -1,6 +1,6 @@
 // The lane bundle `govern export` writes and `govern import` will read: one JSON file carrying a lane's state and,
 // in full mode, its folder files, ledger, conversations and the public keys of any device that signed an approval.
-// plans/lane-portability/PLAN.md, "The bundle: govern-lane-bundle/1" and "Export".
+// docs/PORTABILITY.md, "The bundle: `govern-lane-bundle/1`" and "Export".
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync, globSync } from "node:fs";
 import { join } from "node:path";
 import { fail, sha256, stamp, nowIso, readJsonl } from "./util.ts";

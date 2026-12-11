@@ -1,5 +1,5 @@
 // govern remote: the HTTP API a paired device (the Android app in android/) uses to read the lanes and telemetry and to
-// act as the owner. The protocol is specified in REMOTE.md. Reads need the device's bearer token; an action (approving a
+// act as the owner. The protocol is specified in docs/REMOTE.md. Reads need the device's bearer token; an action (approving a
 // gate, acknowledging an alert) also needs the request body signed by the device's own P-256 key, which never leaves the
 // device. Pairing needs a one-time code or a comparison confirmed at the owner's own terminal.
 import { createServer as createHttp, type IncomingMessage, type ServerResponse, type Server } from "node:http";

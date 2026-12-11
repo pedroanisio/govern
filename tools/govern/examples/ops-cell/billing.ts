@@ -4,7 +4,7 @@
 //
 //   billing.ts coletar [DIR]                -> {fatura, cliente, valorContestado}; writes contexto/disputa.json, contexto/fatura.json
 //   billing.ts decisao-humana [DIR]         -> {decisaoHumana, valorHumano}; exits 75 while the team has not decided
-//   billing.ts ajustar [DIR]                -> {notaCredito, valorAjustado}: one credit note per idempotency key (CONNECTORS.md)
+//   billing.ts ajustar [DIR]                -> {notaCredito, valorAjustado}: one credit note per idempotency key (docs/CONNECTORS.md)
 //   billing.ts compensate [DIR] --key K     voids the credit note issued with key K
 //
 // BILLING_API (base URL) and BILLING_TOKEN (bearer token) come from the environment. coletar and decisao-humana only read:

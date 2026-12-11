@@ -1,4 +1,4 @@
-// Alert buttons in Slack (SLACK.md): a timer alert can be acknowledged, snoozed for an hour or taken (its stage's task
+// Alert buttons in Slack (docs/SLACK.md): a timer alert can be acknowledged, snoozed for an hour or taken (its stage's task
 // claimed), and a stage govern drive left to the operator can be retried, each by a person of the lane's process, with
 // the signed request recorded as the source. The notifier posts the buttons and closes the message when the alert is
 // settled anywhere (here or at the terminal).

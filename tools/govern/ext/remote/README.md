@@ -10,9 +10,9 @@ disclaimer:
 
 # remote extension
 
-Part of [super-tools](../../../../README.md); one of the [govern extensions](../README.md).
+One of the [govern extensions](../README.md).
 
-Command: `govern remote` (`pair`, `requests`, `confirm`, `refuse`, `link`, `devices`, `revoke`, `serve`). Document: [REMOTE.md](../../REMOTE.md).
+Command: `govern remote` (`pair`, `requests`, `confirm`, `refuse`, `link`, `devices`, `revoke`, `serve`). Document: [REMOTE.md](../../docs/REMOTE.md).
 
 It pairs the owner's phone, lists and revokes the paired devices, and serves the remote API. Pairing and revoking run only from
 the owner's own terminal. Enable it with `govern ext enable remote`.
