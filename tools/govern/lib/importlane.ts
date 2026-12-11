@@ -14,10 +14,10 @@ import {
   type Bundle, type BundleBody, type BundleFile, type BundleDevice,
 } from "./bundle.ts";
 import {
-  projectDir, stateFile, checkSlug, parseProject, stagesOf, checkOf, MIGRATE_SCRIPT,
+  projectDir, stateFile, checkSlug, parseProject, stagesOf, checkOf,
   type Project, type ImportedApproval,
 } from "./project.ts";
-import { projectsDir } from "./workspace.ts";
+import { projectsDir, MIGRATE_SCRIPT } from "./workspace.ts";
 import { getProcess, snapshotProcess } from "./process.ts";
 import { type Snapshot } from "./lifecycle-schema.ts";
 import { initializeBusiness, activeStages } from "./business.ts";
@@ -112,7 +112,7 @@ function templateBase(lane: Record<string, unknown>, now: string): Record<string
   if (typeof lane.process !== "string") fail(`the bundle's lane names no process: it was exported by a govern that still chose a process by the lane's kind. Migrate the workspace it came from (node ${MIGRATE_SCRIPT}) and export it again`);
   const pr = snapshot ? snapshotProcess(snapshot) : getProcess(lane.process as string);
   const base: Record<string, unknown> = {
-    version: 1, title: lane.title ?? "imported", kind: lane.kind, process: lane.process, lang: "en",
+    version: 1, title: lane.title ?? "imported", kind: lane.kind, process: lane.process,
     stage: pr.stages[0]!.name, created: now,
     commands: lane.commands ?? emptyRecord(), files: lane.files ?? emptyRecord(),
     ...(lane.checks !== undefined ? { checks: lane.checks } : {}),

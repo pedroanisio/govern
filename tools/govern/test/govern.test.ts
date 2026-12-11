@@ -14,7 +14,7 @@ const ledger = (e: ReturnType<typeof makeEnv>, slug: string) => jsonl(join(e.pro
 
 function video(kind = "short", slug = "film/shorts") {
   const e = makeEnv();
-  const r = govern(e, ["new", slug, "--kind", kind, "--title", "A Test", "--lang", "en"]);
+  const r = govern(e, ["new", slug, "--kind", kind, "--title", "A Test"]);
   assert.equal(r.code, 0, r.err);
   return { e, slug };
 }
@@ -397,7 +397,7 @@ test("ask: overlapping same-name asks with a fixed clock keep distinct artifacts
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-10-29T12:00:00Z") });
   write(join(prompts, "free.md"), "---\nschema: reply.json\nrepairs: 0\n---\nSay something as JSON.\n");
   write(join(prompts, "reply.json"), JSON.stringify({ type: "object", additionalProperties: false, properties: { said: { type: "string" } }, required: ["said"] }));
-  const p: Project = { version: 1, slug: "film", title: "Test", kind: "short", process: "video", lang: "en", stage: "plan", created: new Date().toISOString(), commands: {}, files: {}, approvals: {}, notes: [] };
+  const p: Project = { version: 1, slug: "film", title: "Test", kind: "short", process: "video", stage: "plan", created: new Date().toISOString(), commands: {}, files: {}, approvals: {}, notes: [] };
   const paths: string[] = [];
   let nested: AskResult | undefined;
   t.mock.method(cp, "spawnSync", (_bin: string, args: string[]) => {

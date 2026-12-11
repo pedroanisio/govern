@@ -15,7 +15,7 @@ const sent = (e: Env): string[] => {
 /** A video lane in a fresh fixture workspace, and a prompts folder (GOVERN_PROMPTS) holding one prompt, `inc`. */
 function lane(body: string) {
   const e = makeEnv("prompts");
-  const r = govern(e, ["new", "film/shorts", "--kind", "short", "--title", "A Test", "--lang", "en"]);
+  const r = govern(e, ["new", "film/shorts", "--kind", "short", "--title", "A Test"]);
   assert.equal(r.code, 0, r.err);
   const prompts = join(e.root, "my-prompts");
   write(join(prompts, "inc.md"), `---\neffort: low\nschema: reply.json\n---\n${body}\n`);
@@ -31,6 +31,18 @@ test("{{include:paths.KEY}} inlines the file the workspace config names, resolve
   const r = ask();
   assert.equal(r.code, 0, r.err);
   assert.equal(sent(e)[0], "Rules:\nNever say obviously.\n\nEnd.\n"); // the included file's front matter is dropped
+});
+
+test("{{data.FIELD}} fills a case field of the lane, and a field the lane lacks stops the step before any call", () => {
+  const { e, ask } = lane("Write in {{data.lang}}.");
+  const r = ask();
+  assert.equal(r.code, 0, r.err);
+  assert.equal(sent(e)[0], "Write in en.\n", "the video example's lang field defaults to en");
+  const missing = lane("Write for {{data.audience}}.");
+  const m = missing.ask();
+  assert.notEqual(m.code, 0);
+  assert.match(m.err, /prompt inc: \{\{data\.audience\}\}: lane film\/shorts has no case field audience/);
+  assert.deepEqual(sent(missing.e), [], "no model call");
 });
 
 test("--file contents over the inline limit stop the step before any call: 60000 chars by default, GOVERN_MAX_INLINE overrides", () => {
@@ -117,7 +129,7 @@ for (const { name, folder, def } of processes) {
     if (folder !== "processes") installExample(e, name);
     // a process that declares kinds needs one of them; one that declares none takes no --kind
     const kind = def.kinds ? ["--kind", present(def.kinds[0], `${name} kind`)] : [];
-    const r0 = govern(e, ["new", "lane/one", "--process", name, ...kind, "--title", "A Test", "--lang", "en"]);
+    const r0 = govern(e, ["new", "lane/one", "--process", name, ...kind, "--title", "A Test"]);
     assert.equal(r0.code, 0, r0.err);
     const keys = [...new Set(bodies.flatMap((b) => [...b.matchAll(/\{\{\s*include:paths\.(\w+)\s*\}\}/g)].map((m) => present(m[1], "key"))))];
     const paths: Record<string, string> = { filmBuild: "film_build.py" };

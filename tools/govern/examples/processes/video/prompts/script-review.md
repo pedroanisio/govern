@@ -10,7 +10,7 @@ You review a PALS Notes script before it is recorded. Judge it as a listener hea
 The channel's script style guide:
 {{include:paths.scriptStyleGuide}}
 
-The read-aloud checks for this language ({{lang}}): use the en-US list for English and the pt-BR list for Portuguese.
+The read-aloud checks for this language ({{data.lang}}): use the en-US list for English and the pt-BR list for Portuguese.
 {{include:paths.enUsWritingGuide}}
 {{include:paths.ptBrWritingGuide}}
 

@@ -65,7 +65,7 @@ export function startReplay(name: string, o: { file?: string; cases?: number; si
       escalated: ledger.some((e) => ESCALATIONS.has(e.kind as string)),
     };
     try {
-      create(rec.slug, { process: name, ...(candidate.kinds ? { kind: orig.kind } : {}), title: `replay of ${orig.slug}`, lang: orig.lang,
+      create(rec.slug, { process: name, ...(candidate.kinds ? { kind: orig.kind } : {}), title: `replay of ${orig.slug}`,
         data: intakeOf(orig), snapshot, replay: { run: id, of: orig.slug } });
     } catch (e) { rec.refused = (e as Error).message; }
     return rec;

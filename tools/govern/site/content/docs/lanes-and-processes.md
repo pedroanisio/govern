@@ -51,7 +51,7 @@ Two fuller processes are examples a workspace installs into its processes folder
 
 Workspace files in `.govern/processes/` add processes or override a built-in name. `govern process list` lists them and `govern process show NAME` prints a definition.
 
-A definition contains `version: 1`, `name` and `stages`, and may name gates, kinds, a description, exit-condition source, manual, prompts, recipes and setup. A stage names its exit condition, check and whether it requires a check. A gate names its stage, prerequisite gates, owner and message. Paths are relative to the process file. Graph, case and lifecycle fields extend this structure as described in [business processes](/docs/business-processes/).
+A definition contains `version: 1`, `name` and `stages`, and may name gates, kinds, fields, a description, manual, prompts, recipes and setup. A stage names its exit condition, check and whether it requires a check. A gate names its stage, prerequisite gates, owner and message. Paths are relative to the process file. Graph, case and lifecycle fields extend this structure as described in [business processes](/docs/business-processes/).
 
 Unknown keys, wrong types, duplicate stage or gate names, invalid stage/gate references and cyclic gate prerequisites fail with exit 4 and the file's JSON path. Lane state is also parsed strictly: its slug must match its folder, process and kind must fit, stages and checks must exist, and timestamps must be ISO values. Status and desk still show other lanes when one is invalid, but exit 1. Nothing guesses past invalid state.
 

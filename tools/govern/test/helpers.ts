@@ -89,17 +89,19 @@ export function makeEnv(name = "test"): Env {
   mkdirSync(join(root, "PALS-Notes", "packages"), { recursive: true });
   // the workspace runs the video example process, installed the way a workspace installs one (examples/processes/README.md)
   mkdirSync(join(root, "PALS-Notes", "processes"), { recursive: true });
-  cpSync(join(EXAMPLE_PROCESSES, "video.json"), join(root, "PALS-Notes", "processes", "video.json"));
+  // with the exit conditions of its first two stages written in, as a workspace writes its own
+  const video = JSON.parse(readFileSync(join(EXAMPLE_PROCESSES, "video.json"), "utf8")) as { stages: { name: string; exit?: string }[] };
+  video.stages[0]!.exit = "the subject passes the depth test";
+  video.stages[1]!.exit = "a timed screenplay; no *not verified* row";
+  writeFileSync(join(root, "PALS-Notes", "processes", "video.json"), JSON.stringify(video));
   cpSync(join(EXAMPLE_PROCESSES, "video"), join(root, "PALS-Notes", "processes", "video"), { recursive: true });
-  const wf = join(root, "WORKFLOW.md");
-  writeFileSync(wf, "| # | Stage | Use | Exit when |\n|---|---|---|---|\n| 1 | Plan | x | the subject passes the [depth test](a.md) |\n| 2 | Script | x | a timed screenplay; no *not verified* row |\n");
   for (const d of ["claude"]) mkdirSync(join(root, d), { recursive: true });
   const home = join(root, "home");
   mkdirSync(home, { recursive: true });
   // the workspace's govern.config.json: where the lanes, the queue, the packages and the video process's tools live
   writeFileSync(join(root, "govern.config.json"), JSON.stringify({
-    projects: "PALS-Notes/projects", queue: "PALS-Notes/queue", processes: "PALS-Notes/processes", defaultProcess: "video", packages: "PALS-Notes/packages", workflow: "WORKFLOW.md",
-    tuningLog: "PALS-Notes/costs/tuning.jsonl", paths: { filmBuild: "film_build.py" },
+    projects: "PALS-Notes/projects", queue: "PALS-Notes/queue", processes: "PALS-Notes/processes", defaultProcess: "video",
+    tuningLog: "PALS-Notes/costs/tuning.jsonl", paths: { filmBuild: "film_build.py", packages: "PALS-Notes/packages" },
     baseline: { mainMedianCtx: 468000, subagentMedianCtx: 202000, source: "test baseline" },
   }));
   const fakeBin = join(root, "fake-codex.sh");
@@ -116,7 +118,7 @@ export function makeEnv(name = "test"): Env {
   return {
     root, projects,
     env: {
-      GOVERN_REPO: root, GOVERN_PROJECTS: projects, GOVERN_WORKFLOW: wf, GOVERN_CODEX_BIN: fakeBin,
+      GOVERN_REPO: root, GOVERN_PROJECTS: projects, GOVERN_CODEX_BIN: fakeBin,
       GOVERN_EXTENSIONS: EXTENSION_NAMES.join(","), // every subsystem test runs with every extension enabled; test/ext.test.ts runs without
 
       GOVERN_GROK_BIN: fakeGrok, GOVERN_GROK_SESSIONS: join(root, "grok-sessions"), FAKE_GROK_ARGV_OUT: join(root, "grok.log"),

@@ -9,7 +9,7 @@ import { withLaneLock } from './lib/lane-lock.ts';
 // govern — run lanes of work (videos, software, ops, any process) through their stages with agents, cheaply and under the owner's gates.
 // The manual for the AI operating it is SKILL.md (govern manual). Usage: govern help.
 import { activeStages, enterTasks, isGraph, requireActive, validateRequired, nextStages, completeStage, authenticatedPerson, requireHumanComplete, gateApproved, policyVote, rejectRoute, ownerApproval } from './lib/business.ts';
-import { value } from './lib/business-schema.ts';
+import { value, type Value } from './lib/business-schema.ts';
 import { check, record } from './lib/shape.ts';
 import { spawnSync } from "node:child_process";
 import { readFileSync, globSync, mkdirSync, appendFileSync } from "node:fs";
@@ -21,7 +21,7 @@ import { stagesOf, load, save, create, stageOf, brief, briefData, appendLedger, 
 import { importBundle } from "./lib/importlane.ts";
 import * as conversation from "./lib/conversation.ts";
 import { processes, getProcess, processOf, listLine, show, manualOf, draftProcess, drafts, getDraft, dropDraft, adoptDraft, type StageDef } from "./lib/process.ts";
-import { repo, findRepo, projectsDir, packagesDir, initWorkspace, stateDir, decideConfig } from "./lib/workspace.ts";
+import { repo, findRepo, projectsDir, pathNamed, initWorkspace, stateDir, decideConfig } from "./lib/workspace.ts";
 import { emptyRecord, PROTO } from "./lib/shape.ts";
 import * as jobs from "./lib/jobs.ts";
 import { ask, readPrompt, promptFiles } from "./lib/codex.ts";
@@ -801,14 +801,23 @@ function cmdManual(a: Args): void {
   out(readFileSync(f!, "utf8"));
 }
 
+/** `govern new --data`: the case fields to start the lane with, a JSON object of the values its process declares. */
+function caseData(text: string | undefined): Record<string, Value> | undefined {
+  if (text === undefined) return undefined;
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { usage("--data must be a JSON object"); }
+  return check("--data", raw, record(value));
+}
+
 function cmdPublish(a: Args): void {
   const p = load(a._[1]);
   const pr = processOf(p), step = pr.publish;
   if (!step) fail(`${p.slug}: process "${pr.name}" has no publish step`);
   const missing = step.gates.filter((g) => !gateApproved(p, pr.gates.find((x) => x.name === g)));
   if (missing.length) fail(`${p.slug}: no owner approval recorded for: ${missing.join(", ")} (govern approve ${p.slug} <gate> --quote "…")`);
-  const values: Record<string, string> = { slug: p.slug, repo: repo(), dir: projectDir(p.slug), packages: packagesDir() };
-  const render = (template: string): string => template.replace(/\{([^{}]+)\}/g, (_, key: string) => values[key] ?? fail(`${p.slug}: unresolved publish placeholder {${key}}`));
+  const values: Record<string, string> = { slug: p.slug, repo: repo(), dir: projectDir(p.slug) };
+  const render = (template: string): string => template.replace(/\{([^{}]+)\}/g, (_, key: string) =>
+    values[key] ?? (key.startsWith("paths.") ? pathNamed(key.slice(6)) : fail(`${p.slug}: unresolved publish placeholder {${key}}`)));
   // Resolve every named file before rendering templates, independent of declaration order.
   for (const [name, spec] of Object.entries(step.files ?? {})) {
     const file = resolveFile(p, name);
@@ -1197,10 +1206,10 @@ export const COMMANDS: readonly Cmd[] = [
   { name: "init", section: 0, flags: { bool: ["nested"] },
     lines: [["[<dir>] [--nested]", "make <dir> (default: here) a workspace by the convention: .govern/ with projects, queue, processes; inside another workspace only with --nested"]],
     run: (a) => out(`created ${initWorkspace(a._[1] ?? process.cwd(), { nested: flag(a, "nested") })}`) },
-  { name: "new", section: 0, footer: false, flags: { value: ["kind", "process", "title", "lang", "parent"], bool:["pin"] },
-    lines: [["<slug> [--process NAME] [--kind K] [--title T] [--lang en|pt-BR] [--parent <slug>] [--pin]", "create a lane of a process (default: the config's defaultProcess) and print its brief"]],
+  { name: "new", section: 0, footer: false, flags: { value: ["kind", "process", "title", "data", "parent"], bool:["pin"] },
+    lines: [["<slug> [--process NAME] [--kind K] [--title T] [--data JSON] [--parent <slug>] [--pin]", "create a lane of a process (default: the config's defaultProcess) and print its brief"]],
     run: (a) => {
-      const p = create(checkSlug(a._[1]), { kind: opt(a, "kind"), process: opt(a, "process"), title: opt(a, "title"), lang: opt(a, "lang"), parent: opt(a, "parent"), pin:flag(a,"pin") });
+      const p = create(checkSlug(a._[1]), { kind: opt(a, "kind"), process: opt(a, "process"), title: opt(a, "title"), data: caseData(opt(a, "data")), parent: opt(a, "parent"), pin:flag(a,"pin") });
       out(`created ${relative(repo(), join(projectDir(p.slug), "govern.json"))}`);
       out(brief(p));
     } },

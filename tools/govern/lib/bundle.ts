@@ -58,7 +58,7 @@ export const defaultBundleName = (slug: string): string => `${slug.replaceAll("/
 
 /** The keys a template bundle's `lane` keeps: configuration only — no folder files, data, notes, approvals, ledger or
  *  conversations (PLAN, Export). */
-const TEMPLATE_KEYS = ["title", "kind", "lang", "process", "processSnapshot", "commands", "files", "checks"] as const;
+const TEMPLATE_KEYS = ["title", "kind", "process", "processSnapshot", "commands", "files", "checks"] as const;
 
 /** Lane `slug`'s govern.json, as stored (full mode), or trimmed to `TEMPLATE_KEYS` (template mode). Read directly, not
  *  through `load()`, so the embedded value is exactly the file's own JSON, not a re-derived one. */

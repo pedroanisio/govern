@@ -76,7 +76,7 @@ test("claudeCalls reads tool calls once per block id: repeats, polls, agents, bi
 test("usage shows tool behaviour per segment and in the total; repeats are counted within a segment", () => {
   const e = makeEnv();
   const slug = "film/shorts";
-  assert.equal(govern(e, ["new", slug, "--kind", "short", "--title", "A Test", "--lang", "en"]).code, 0);
+  assert.equal(govern(e, ["new", slug, "--kind", "short", "--title", "A Test"]).code, 0);
   govern(e, ["work", slug, "plan"], { CLAUDE_CODE_SESSION_ID: "S1" });
   const w = Date.now();
   while (Date.now() - w < 20) { /* distinct timestamps */ }
@@ -104,7 +104,7 @@ test("usage shows tool behaviour per segment and in the total; repeats are count
 test("usage measures a grok segment from the session store: one call per turn in the segment, store input includes cache reads, cost from ticks", () => {
   const e = makeEnv();
   const slug = "film/shorts";
-  assert.equal(govern(e, ["new", slug, "--kind", "short", "--title", "A Test", "--lang", "en"]).code, 0);
+  assert.equal(govern(e, ["new", slug, "--kind", "short", "--title", "A Test"]).code, 0);
   const env = { GROK_AGENT: "grok", GROK_SESSION_ID: "gs-7" };
   govern(e, ["work", slug, "plan"], env);
   const t1 = Date.parse(present(jsonl(join(e.projects, slug, "govern", "ledger.jsonl")).find((x) => x.kind === "work"), "the work entry").t);
@@ -141,7 +141,7 @@ const workStart = (e: ReturnType<typeof makeEnv>, slug: string) => Date.parse(pr
 test("usage: a grok turn that started before the segment belongs to it only by majority of its running time; without start times the figure is flagged", () => {
   const e = makeEnv();
   const slug = "film/shorts2";
-  assert.equal(govern(e, ["new", slug, "--kind", "short", "--title", "A Test", "--lang", "en"]).code, 0);
+  assert.equal(govern(e, ["new", slug, "--kind", "short", "--title", "A Test"]).code, 0);
   govern(e, ["work", slug, "plan"], { GROK_AGENT: "grok", GROK_SESSION_ID: "gs-a" });
   const t1 = workStart(e, slug);
   // turn 1 ran 9 s before the segment and ended 1 s inside it: by end time it would count, by overlap it does not.
@@ -164,7 +164,7 @@ test("usage: a grok turn that started before the segment belongs to it only by m
 test("usage: grok sessions are found in govern's private home as well as in the real ~/.grok", () => {
   const e = makeEnv();
   const slug = "film/shorts3";
-  assert.equal(govern(e, ["new", slug, "--kind", "short", "--title", "A Test", "--lang", "en"]).code, 0);
+  assert.equal(govern(e, ["new", slug, "--kind", "short", "--title", "A Test"]).code, 0);
   const home = join(e.root, "home"), priv = join(e.root, "priv-grok");
   const env = { GOVERN_GROK_SESSIONS: "", HOME: home, GOVERN_GROK_HOME: priv };
   govern(e, ["work", slug, "plan"], { ...env, GROK_AGENT: "grok", GROK_SESSION_ID: "gs-open" });

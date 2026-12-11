@@ -86,7 +86,7 @@ Replacing bytes invalidates reviews of older bytes.
 Paired phones can read artifacts, sessions and job logs through the remote API.
 
 1. `govern status` lists the lanes.
-   If the lane is not there, run `govern new <slug> --process <name> --title "…"` (`govern process list` shows the processes; a process with kinds needs `--kind`, and `--lang` sets the language;
+   If the lane is not there, run `govern new <slug> --process <name> --title "…"` (`govern process list` shows the processes; a process with kinds needs `--kind`, and `--data JSON` sets case fields the process declares, such as the video example's `lang`;
    `--parent <lane>` links a lane to another;
    `--pin` freezes the process definition into the lane even when the process declares no revision).
    Without `--process`, the lane follows the workspace config's `defaultProcess`; with neither, `new` is refused and lists the processes.
@@ -128,7 +128,7 @@ A process may declare `publish: {gates: ["release"], files: {report: {}}, comman
 `govern publish` requires those declared gates to exist and be approved, resolves the declared named files, validates them, then prints the command templates.
 It executes no publishing command and refuses processes without this step.
 This keeps delivery policy in the process description instead of adding domain branches to the CLI.
-Templates support `{slug}`, `{repo}`, `{dir}`, `{packages}`, `{files.NAME}` (workspace-relative path) and `{basenames.NAME}`; file placeholders must name a declared file.
+Templates support `{slug}`, `{repo}`, `{dir}`, `{paths.NAME}` (a path the workspace config names), `{files.NAME}` (workspace-relative path) and `{basenames.NAME}`; file placeholders must name a declared file.
 Each file can set `missing` (a diagnostic template), `directory` (a required parent folder template, workspace-relative unless absolute) and `checksumGlob` (checksum-list files beside the named file which must contain its SHA-256).
 Unknown keys, gate references and placeholders are refused.
 The example video process declares its final/publish gates, filed package and YouTube instructions this way.
@@ -137,7 +137,7 @@ The example video process declares its final/publish gates, filed package and Yo
   Two fuller processes, `video` and `infographic`, are examples a workspace installs into its processes folder ([examples/processes](examples/processes/README.md)); each carries its own manual, prompts and setup in the folder beside its JSON file.
   `govern process show <name>` prints the stages, checks and gates.
   A workspace adds its own as JSON in its processes folder; a file with a built-in's name overrides it.
-  A process file is parsed strictly: `version` 1, `name`, `stages` (`{name, exit?, check?, requires?: "check"}`), and optionally `description`, `kinds`, `exitFrom: "workflow"`, `gates` (`{name, stage?, needs?, message?, owner?}`;
+  A process file is parsed strictly: `version` 1, `name`, `stages` (`{name, exit?, check?, requires?: "check"}`), and optionally `description`, `kinds`, `fields`, `gates` (`{name, stage?, needs?, message?, owner?}`;
   `owner` is who decides the gate, default "owner"), `manual` (the process's manual file), `prompts` (its prompts folder) and `recipes` (see Recipe jobs) and `setup` (groups of `commands` and `files` a new lane starts with, a group with `ifFile` only when that file is in the lane's folder; a command is an argv, or `{"argv": [...], "timeout": S}` for one that needs longer than the default 30 minutes, as the `--timeout` of `govern cmd` would set).
   `setup` is read at `govern new`: a lane keeps the commands it started with.
   `govern cmd <slug> --refresh` reads it again (the pinned revision for a pinned lane) and adds or updates the commands it names, keeping any a person set or removed with `govern cmd` (it names them) and any it does not name; the ledger records a `cmd-refresh`.
@@ -163,13 +163,13 @@ The example video process declares its final/publish gates, filed package and Yo
   In a `.govern/` workspace the lanes, queue, processes, capabilities, state (`.govern/state`) and tuning log (`.govern/tuning.jsonl`) live inside it with no config at all (`state` is govern-state beside the projects folder otherwise; below, `<state>` is that folder); an optional `.govern/config.json` takes the same keys, relative to `.govern/`, and overrides any of them.
   The workspace root (`{repo}`, where commands run) is the folder that holds `.govern/`.
   A folder holding both `.govern/` and `govern.config.json` is refused, never a silent pick; the nearest marker wins.
-  The `govern.config.json` form names every path itself: the file (`projects` required, and `queue`, `processes`, `defaultProcess` (the process `govern new` uses without `--process`), `workflow`, `tuningLog`, `packages`, `prompts`, `paths`, `baseline`, `capabilities`, `prices`, `resources`, `state`; paths relative to the file, strict like a process file) says where a lane, the queue, the processes and the tuning log live.
+  The `govern.config.json` form names every path itself: the file (`projects` required, and `queue`, `processes`, `defaultProcess` (the process `govern new` uses without `--process`), `tuningLog`, `prompts`, `paths`, `baseline`, `capabilities`, `prices`, `resources`, `state`; paths relative to the file, strict like a process file) says where a lane, the queue, the processes and the tuning log live.
   A command that needs a key the file lacks names the file and the key.
   `resources` is checked as the resources list (or a path to it); a relative or trailing-slash `GOVERN_REPO` is resolved to an absolute path.
   `{paths.NAME}` is expanded in process commands and queue runner argv alike; a `paths` entry names a file or folder, and a URL there (`https://…`, `git@host:repo`) is refused when the config is read, since it would resolve to a folder under the workspace;
   `govern new` warns on stderr (and still creates the lane) for a `{paths.X}` the config lacks.
   With no workspace, `govern prompts` and `govern caps` list the built-in prompts and profiles only.
-  The env overrides (`GOVERN_PROJECTS`, `GOVERN_QUEUE`, `GOVERN_PROCESSES`, `GOVERN_WORKFLOW`, `GOVERN_PROMPTS`, `GOVERN_TUNING_LOG`, `GOVERN_CAPABILITIES`, `GOVERN_RESOURCES`, `GOVERN_STATE`) win over the file.
+  The env overrides (`GOVERN_PROJECTS`, `GOVERN_QUEUE`, `GOVERN_PROCESSES`, `GOVERN_PROMPTS`, `GOVERN_TUNING_LOG`, `GOVERN_CAPABILITIES`, `GOVERN_RESOURCES`, `GOVERN_STATE`) win over the file.
   A different team or project runs govern with a config and its own processes folder, with no change to govern.
 - **Exit checks.** A stage whose process names a check (dev's test stage checks `test`) is done only when that command passes: `govern cmd <slug> test -- <command>` names it once, and `govern check <slug> --set <cmd> --stage <stage>` points any other stage at a command.
   `govern check <slug>` runs the check now.
@@ -642,7 +642,7 @@ Use it to decide whether Jev's answers are worth acting on before anything route
 
 govern reads these variables; the MANPAGE (`govern --help`) gives each one's default.
 - Workspace: `GOVERN_REPO`;
-  `GOVERN_CEILING`, a folder the search for a workspace above the working directory does not reach or pass, as git's `GIT_CEILING_DIRECTORIES`; and the path overrides listed under **The workspace** (`GOVERN_PROJECTS`, `GOVERN_QUEUE`, `GOVERN_PROCESSES`, `GOVERN_WORKFLOW`, `GOVERN_PROMPTS`, `GOVERN_TUNING_LOG`, `GOVERN_CAPABILITIES`, `GOVERN_RESOURCES`, `GOVERN_ALLOWANCES`, `GOVERN_STATE`, `GOVERN_PRICES`).
+  `GOVERN_CEILING`, a folder the search for a workspace above the working directory does not reach or pass, as git's `GIT_CEILING_DIRECTORIES`; and the path overrides listed under **The workspace** (`GOVERN_PROJECTS`, `GOVERN_QUEUE`, `GOVERN_PROCESSES`, `GOVERN_PROMPTS`, `GOVERN_TUNING_LOG`, `GOVERN_CAPABILITIES`, `GOVERN_RESOURCES`, `GOVERN_ALLOWANCES`, `GOVERN_STATE`, `GOVERN_PRICES`).
 - Sessions: `GOVERN_AS` (your queue name), `GOVERN_SESSIONS_DIR` (the Claude Code session registry), `GOVERN_CLAUDE_PROJECTS`, `GOVERN_CODEX_SESSIONS` and `GOVERN_GROK_SESSIONS` (where `govern usage` finds transcripts), `GOVERN_CLAUDE_SETTINGS` (the settings file `govern tune` writes), `GOVERN_GROK_HOME`.
 - Programs: `GOVERN_CODEX_BIN`, `GOVERN_CLAUDE_BIN`, `GOVERN_GROK_BIN`, `GOVERN_ANTIGRAVITY_BIN`, `GOVERN_OPENCODE_BIN`, `GOVERN_PYTHON` (fills `{python}`). `GOVERN_BIN` (an absolute path) is the govern that `task install-service` and `slack install` write into units, instead of this copy's `bin/govern`.
 - Limits and models: `GOVERN_CTX_WARN` (the context warning), `GOVERN_TARGET_CTX` (what `govern tune` aims at), `GOVERN_MAX_INLINE` (file text `govern ask` inlines), `GOVERN_QUEUE_MAX_INLINE` (file text a queued message inlines), `GOVERN_QUEUE_TIMEOUT_SEC` (one dispatched run; default 900 s), which a message's `--timeout` replaces for that run; the holderless-claim bound is twice the run's limit, at least 3600 s, `GOVERN_QUEUE_REPAIR` (`0` turns the envelope repair off) and `GOVERN_QUEUE_REPAIR_EFFORT` (Codex effort for it, default `low`), `GOVERN_QUEUE_CLAUDE_MODEL`, `GOVERN_QUEUE_CODEX_EFFORT`, `GOVERN_QUEUE_GROK_MODEL`, `GOVERN_GROK_MAX_TURNS`, `GOVERN_QUEUE_ANTIGRAVITY_MODEL`, `GOVERN_QUEUE_OPENCODE_MODEL`, `GOVERN_CAPS_CHECK_MODEL`, `GOVERN_GROK_CHECK_MODEL`, `GOVERN_ANTIGRAVITY_CHECK_MODEL`, `GOVERN_OPENCODE_CHECK_MODEL`, `GOVERN_JEV_MODEL`, `GOVERN_TYPESAFE_URL`.

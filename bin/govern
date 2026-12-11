@@ -7,7 +7,7 @@
 # SYNOPSIS
 #     govern version [--json]  |  govern --version [--json]
 #     govern init [DIR] [--nested]
-#     govern new SLUG [--process NAME] [--kind K] [--title T] [--lang L] [--parent SLUG] [--pin]
+#     govern new SLUG [--process NAME] [--kind K] [--title T] [--data JSON] [--parent SLUG] [--pin]
 #     govern work SLUG STAGE [--engine claude|codex|grok|antigravity|opencode] [--open]  |  brief SLUG  |  status [SLUG]
 #     govern note SLUG TEXT  |  approve SLUG GATE --quote "owner's words"  |  done SLUG [--engine E]
 #     govern delegate PROCESS GATE|* --to PERSON --quote "owner's words" [--revoke]  |  delegate --list
@@ -147,7 +147,7 @@
 #                             `govern help advance`; as the first word (`govern --help`, `-h`), this manpage
 #     --pin                   new: freeze the process definition even without a declared revision
 #     --map JSON              process migrate: old stage names mapped to the new revision
-#     --data JSON             process migrate: converted fields (null removes)
+#     --data JSON             new, process migrate: new: case fields the process declares, a JSON object; migrate: converted fields (null removes)
 #     --nested                init: make a workspace inside another workspace (refused otherwise)
 #     --full                  manual: the core manual followed by REFERENCE.md
 #     --replace               install-skill: remove a real directory or file at SKILLS-DIR/govern and link it (otherwise refused)
@@ -160,7 +160,6 @@
 #     --title T               new, artifact add: new: the lane's title (default: its slug); artifact add: the artifact's title shown to the reviewer
 #     --name N                artifact add: the artifact's name in the lane (default: the file's base name)
 #     --caption C             artifact add: a caption shown with the artifact
-#     --lang L                new: the lane's language, en (default) or pt-BR
 #     --parent SLUG           new: the lane this one comes from (shown in its brief)
 #     --engine E              work, done: claude, codex, grok, antigravity or opencode (default: claude inside a Claude Code
 #                             session, grok inside a grok session, antigravity inside an agy session, opencode inside an
@@ -281,7 +280,7 @@
 # ENVIRONMENT
 #     Workspace: GOVERN_REPO (the workspace; else the nearest .govern/ or govern.config.json above the cwd, and below
 #     GOVERN_CEILING when set: that folder and those above it are not searched).
-#     Each overrides its config key: GOVERN_PROJECTS · GOVERN_QUEUE · GOVERN_TUNING_LOG · GOVERN_PROCESSES · GOVERN_WORKFLOW
+#     Each overrides its config key: GOVERN_PROJECTS · GOVERN_QUEUE · GOVERN_TUNING_LOG · GOVERN_PROCESSES
 #     · GOVERN_CAPABILITIES (must exist when set) · GOVERN_PRICES (a price table merged over prices.json) · GOVERN_STATE (locks and reap state; default .govern/state in a
 #     .govern/ workspace, else govern-state beside the projects folder) · GOVERN_PROMPTS (replaces every prompts
 #     folder) · GOVERN_RESOURCES, GOVERN_ALLOWANCES (a file read instead of the resources or allowances key).

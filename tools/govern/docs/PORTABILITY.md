@@ -82,7 +82,7 @@ not need a fresh quote check beyond the one `govern freeze` always requires, and
   `JSON.stringify` of that text reproduces it exactly and `govern import` can recompute the hash with no canonical-JSON
   scheme of its own. Each file also carries the SHA-256 of its own decoded bytes, checked again against its recorded
   size.
-- **Two modes.** `--template` (export and clone) carries configuration only: title, kind, lang, process, the pinned
+- **Two modes.** `--template` (export and clone) carries configuration only: title, kind, process, the pinned
   process snapshot, named commands, files and checks. It carries no folder files, case data, notes, approvals, ledger
   or conversations — a template is a shape to start a new lane from, not a copy of one that ran. Without `--template`
   (`full`), the bundle carries the lane's whole state as of the moment it was read: the lane's `govern.json`, every

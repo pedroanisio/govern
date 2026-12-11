@@ -18,7 +18,7 @@ test('infographic installs its process, commands, manual and prompts', () => {
   installExample(e, 'infographic');
   e.env.GOVERN_PYTHON = python;
   setConfig(e, { paths: { infographicPipeline: join(folder, 'pipeline.py') } });
-  const created = govern(e, ['new', 'graphics/topic', '--process', 'infographic', '--lang', 'pt-BR']);
+  const created = govern(e, ['new', 'graphics/topic', '--process', 'infographic']);
   assert.equal(created.code, 0, created.err);
   const state = JSON.parse(readFileSync(join(e.projects, 'graphics/topic/govern.json'), 'utf8'));
   assert.equal(state.stage, 'intake');

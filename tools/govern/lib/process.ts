@@ -9,7 +9,7 @@ import { obj, arr, str, name, literal, record, posInt, check, reject, keyPath, t
 import { NAME_CHARS } from "./resources.ts";
 import { ROUTE, JOIN, HUMAN, FIELD, PEOPLE, POLICY, AGENT, SERVICE, GATE_OPTION, validateBusinessProcess, type Route, type Join, type Human, type Field, type Person, type Policy, type AgentDef, type ServiceDef, type GateOption } from './business-schema.ts';
 import { TIMER, EVENT_WAIT, ERROR_POLICY, CALL, CALENDARS, validateLifecycleProcess, type Timer, type EventWait, type ErrorPolicy, type Call, type Calendar, type Snapshot, FOREACH, type ForEach } from './lifecycle-schema.ts';
-import { processesDir } from "./workspace.ts";
+import { processesDir, MIGRATE_SCRIPT } from "./workspace.ts";
 import type { Project } from "./project.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -39,7 +39,7 @@ export interface Recipe {
   pieceTimeout?: number; timeout?: number; attempts?: number;
 }
 /** Publishing prints process-owned instructions after required approvals and file checks.
- * Templates accept {slug}, {repo}, {dir}, {packages}, {files.NAME} (repo-relative),
+ * Templates accept {slug}, {repo}, {dir}, {paths.NAME} (a path the workspace config names), {files.NAME} (repo-relative),
  * and {basenames.NAME}. No publishing command is executed by govern. */
 export interface PublishDef {
   gates: string[];
@@ -54,8 +54,6 @@ export interface Process {
   description: string;
   /** For a process that keeps the lane's --kind (video: long or short). */
   kinds?: string[];
-  /** "workflow": the exit conditions come from WORKFLOW.md's stage table. */
-  exitFrom?: "workflow";
   /** At least one: the process file's check refuses an empty list. */
   stages: [StageDef, ...StageDef[]];
   gates: GateDef[];
@@ -119,7 +117,7 @@ const PUBLISH = obj({ gates: arr(name), commands: arr(name, { nonEmpty: true }) 
   files: record(obj({}, { missing: name, directory: name, checksumGlob: name })),
 });
 const PROCESS = obj({ version: literal(1), name, stages: arr(STAGE, { nonEmpty: true }) },
-  { publish: PUBLISH, revision:posInt, calendars:CALENDARS, description: str, kinds: arr(name, { nonEmpty: true }), exitFrom: literal("workflow"), gates: arr(GATE), manual: str, prompts: str,
+  { publish: PUBLISH, revision:posInt, calendars:CALENDARS, description: str, kinds: arr(name, { nonEmpty: true }), gates: arr(GATE), manual: str, prompts: str,
     fields: record(FIELD), people: PEOPLE, breaker: obj({ failures: posInt, window: posInt }, { cooldown: posInt }), outcomes: obj({}, { correct: name, customerImpact: name }), setup: arr(obj({}, { ifFile: str, commands: record(SETUP_COMMAND), files: record(str) })), recipes: RECIPES });
 
 /** Names unique within a list: the second one is refused at its path. */
@@ -143,7 +141,7 @@ function resolveRefs(p: ReturnType<typeof PROCESS>): void {
     const templates = [...p.publish.commands, ...Object.values(p.publish.files ?? {}).flatMap((f) => [f.directory ?? "", f.missing ?? ""])];
     for (const template of templates) for (const m of template.matchAll(/\{([^{}]+)\}/g)) {
       const key = m[1]!;
-      if (["slug", "repo", "dir", "packages"].includes(key)) continue;
+      if (["slug", "repo", "dir"].includes(key) || /^paths\.[A-Za-z0-9_-]+$/.test(key)) continue;
       const file = /^(?:files|basenames)\.(.+)$/.exec(key)?.[1];
       if (!file || !Object.hasOwn(p.publish.files ?? {}, file)) reject("$.publish", `unknown placeholder {${key}}`);
     }
@@ -173,6 +171,8 @@ export function parseProcess(file: string, text: string): Process {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch (e) { return fail(`${file}: not JSON (${(e as Error).message})`); }
   // a stage that requires anything but a check keeps the message it has always had: it names the stage
+  if (raw !== null && typeof raw === "object" && Object.hasOwn(raw, "exitFrom"))
+    fail(`${file}: $.exitFrom: removed: a stage's exit condition is its own "exit", no longer a workflow document's table. Migrate the workspace: node ${MIGRATE_SCRIPT} (a dry run; --apply writes)`);
   const st = (raw as { stages?: unknown })?.stages;
   if (Array.isArray(st)) for (const s of st as { name?: unknown; requires?: unknown }[]) {
     if (s && typeof s === "object" && "requires" in s && s.requires !== "check") fail(`${file}: stage ${String(s.name)}: requires must be "check" (got ${JSON.stringify(s.requires)})`);
@@ -288,7 +288,7 @@ export function listLine(p: Process): string {
 export function show(p: Process): string {
   const L = [`${p.name}${p.revision!==undefined?` (revision ${p.revision})`:""}: ${p.description}`];
   p.stages.forEach((s, i) => {
-    const bits = [s.exit ? `exit: ${s.exit}` : p.exitFrom === "workflow" ? "exit: from the workflow document" : "", s.check ? `check: command "${s.check}"` : "",
+    const bits = [s.exit ? `exit: ${s.exit}` : "", s.check ? `check: command "${s.check}"` : "",
       s.requires ? "requires a check" : "",
       s.next !== undefined ? `next${s.routes ? ' (first match, in order)' : ''}: ${s.next.length ? s.next.map(r => `${r.to.join(' + ')}${r.when ? ` when ${JSON.stringify(r.when)}` : ' (fallback)'}`).join('; ') : '(terminal)'}` : '',
       s.join ? `join ${s.join.mode}: ${s.join.stages.join(', ')}` : '',

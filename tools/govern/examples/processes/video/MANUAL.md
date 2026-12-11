@@ -12,8 +12,8 @@ The rules below remove those four.
 
 ## Start
 
-1. `govern status` lists the videos. If the video is not there, run `govern new <slug> --process video --kind long|short --title "…" --lang en|pt-BR [--parent <film>]`. The slug is its folder under the workspace's projects folder, for example `a-millionth-apart/shorts`.
-2. `govern work <slug> <stage>`, with stage one of plan, script, script-check, sound, preview, produce, final or deliver. Do not read WORKFLOW.md, CHECKLIST.md, the style guide or old reports in full: the brief carries the stage's exit condition (from the workflow document the workspace's govern.config.json names), and `govern ask` carries the rules each step needs.
+1. `govern status` lists the videos. If the video is not there, run `govern new <slug> --process video --kind long|short --title "…" [--data '{"lang":"pt-BR"}'] [--parent <film>]`; the language is `en` unless `--data` sets another. The slug is its folder under the workspace's projects folder, for example `a-millionth-apart/shorts`.
+2. `govern work <slug> <stage>`, with stage one of plan, script, script-check, sound, preview, produce, final or deliver. Do not read WORKFLOW.md, CHECKLIST.md, the style guide or old reports in full: the brief carries the stage's exit condition (each stage's `exit` in the workspace's copy of video.json), and `govern ask` carries the rules each step needs.
 3. A new video lane starts with its process's setup: the file `approval` (APPROVAL.md) and `sheet` (`**/*sheet*.png`), and, when the lane's folder holds a `film.json`, the command `fb` (`{python} {paths.filmBuild} film.json`, `paths.filmBuild` being the workspace's film_build.py) and the file `timings` (timings.json). Name the rest once:
    - `govern cmd <slug> preview -- {python} build_short1.py --preview`. Placeholders: `{python}`, `{repo}`, `{dir}`, `{paths.NAME}`.
    - `govern file <slug> script short-1.screenplay.json`
@@ -80,7 +80,7 @@ A workspace prompt can still include a file inside the workspace by path, `{{inc
 - **Publish.** `govern publish <slug>` publishes nothing itself. It stops, naming what is missing, unless all of these hold:
   1. the owner approved the gates `final` and `publish`;
   2. the lane names its files `vpkg` (the package; a glob means its newest match) and `release` (the release manifest);
-  3. the package sits directly in the workspace's packages folder (`packages` in govern.config.json);
+  3. the package sits directly in the workspace's packages folder (`paths.packages` in govern.config.json);
   4. its sha256 is listed in a `channel-vpkg-SHA256SUMS-*.txt` in that folder.
 
   It then prints `approvals ✓ (final, publish) · package filed ✓ <package>` and the smm commands to run on the publishing host: a plan (`smm youtube publish release.json --upload`), then the apply (`PACKAGE_FILED=<package> smm youtube publish release.json --upload --apply`). Run those printed commands through Bash, unchanged, so the publish guard sees them. Only do this after the owner's go in this session.

@@ -4,6 +4,7 @@
 // .govern/config.json (same keys, relative to .govern/) overrides. An env override wins over both.
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { fail } from "./util.ts";
 import { obj, str, name, bool, posInt, record, arr, parseFile, reject, literal, type Shape } from "./shape.ts";
 import { RESOURCES } from "./resources.ts";
@@ -27,7 +28,7 @@ export interface WorkspaceConfig {
   mailboxes?: string[]; mailTtlHours?: number;
   projects?: string; queue?: string; processes?: string;
   /** The process `govern new` uses when given no --process (it must exist when a lane is made). */
-  defaultProcess?: string; workflow?: string; tuningLog?: string; packages?: string; prompts?: string;
+  defaultProcess?: string; tuningLog?: string; prompts?: string;
   /** Named paths a lane's command can use as {paths.NAME}. */
   paths?: Record<string, string>; baseline?: Baseline;
   /** The workspace's capability grants folder (default: capabilities beside the lanes' folder). */
@@ -133,16 +134,30 @@ const pathValue: Shape<string> = (v, p) => {
     reject(p, `is a URL, not a path: paths name files and folders (${JSON.stringify(s)} would resolve to a folder under the workspace); give the URL to the command directly`);
   return s;
 };
+/** The script that brings a workspace an older govern wrote up to date (lanes, config, process files). */
+export const MIGRATE_SCRIPT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "scripts", "migrate-workspace.ts");
+/** Config keys govern no longer reads, each with what replaces it: the strict parse would only call them unknown. */
+const REMOVED_KEYS: Record<string, string> = {
+  workflow: "a stage's exit condition is the stage's \"exit\" in its process file, no longer a workflow document's table",
+  packages: "a folder a publish step names is a \"paths\" entry ({paths.NAME})",
+};
 const CONFIG = obj({}, {
   watch: obj({}, { user: arr(unitName), system: arr(unitName) }),
   extensions: extensionsShape,
   mailboxes: arr(str), mailTtlHours: posInt,
-  projects: str, queue: str, processes: str, defaultProcess: name, workflow: str, tuningLog: str, packages: str, prompts: str, paths: record(pathValue),
+  projects: str, queue: str, processes: str, defaultProcess: name, tuningLog: str, prompts: str, paths: record(pathValue),
   baseline: obj({ mainMedianCtx: posInt, subagentMedianCtx: posInt, source: str }),
   capabilities: str, prices: str, resources: resourcesShape, allowances: (v: unknown) => v, state: str, decide: obj({}, { shadow: bool, envFile: str }),
   slack: (v: unknown, p: string) => SLACK(v, p),
   conversationAdapters: record(obj({argv: arr(str, {nonEmpty: true})})),
 });
+/** CONFIG, refusing a removed key with what replaces it and how to migrate. */
+const CHECKED: Shape<WorkspaceConfig> = (v, p) => {
+  if (v !== null && typeof v === "object" && !Array.isArray(v))
+    for (const [k, why] of Object.entries(REMOVED_KEYS)) if (Object.hasOwn(v, k))
+      reject(`${p}.${k}`, `removed: ${why}. Migrate the workspace: node ${MIGRATE_SCRIPT} (a dry run; --apply writes)`);
+  return CONFIG(v, p) as WorkspaceConfig;
+};
 
 /** An http(s) URL with no credentials or fragment. */
 const httpUrl: Shape<string> = (v, p) => {
@@ -213,7 +228,7 @@ function above(dir: string): string | undefined {
 export const findRepo = (): string | undefined => (process.env.GOVERN_REPO ? resolve(process.env.GOVERN_REPO) : above(process.cwd()));
 /** The environment overrides that point a folder of every workspace at one place: a process that works in several
  *  workspaces (slack serve with slack.serveRepos) cannot honour them per workspace, so it refuses while one is set. */
-export const FOLDER_OVERRIDES = ["GOVERN_PROJECTS", "GOVERN_QUEUE", "GOVERN_TUNING_LOG", "GOVERN_PROCESSES", "GOVERN_WORKFLOW",
+export const FOLDER_OVERRIDES = ["GOVERN_PROJECTS", "GOVERN_QUEUE", "GOVERN_TUNING_LOG", "GOVERN_PROCESSES",
   "GOVERN_PROMPTS", "GOVERN_CAPABILITIES", "GOVERN_STATE"] as const;
 /** Run `f` with `dir` as the workspace (GOVERN_REPO), restoring the previous one after; `f` must be synchronous. */
 export function inRepo<T>(dir: string, f: () => T): T {
@@ -253,7 +268,7 @@ export function config(): WorkspaceConfig {
   const f = configFile();
   const hit = cache.get(f);
   if (hit) return hit;
-  const c: WorkspaceConfig = existsSync(f) ? parseFile(f, readFileSync(f, "utf8"), CONFIG) : {};
+  const c: WorkspaceConfig = existsSync(f) ? parseFile(f, readFileSync(f, "utf8"), CHECKED) : {};
   cache.set(f, c);
   return c;
 }
@@ -270,7 +285,7 @@ function required(key: keyof WorkspaceConfig & string, env?: string): string {
   return fail(existsSync(f) ? `${f} has no "${key}"${env ? ` (or set ${env})` : ""}` : `no ${CONFIG_FILE} in ${repo()}: it must set "${key}"${env ? ` (or set ${env})` : ""}`);
 }
 /** An optional folder: the env override, else the config's key; undefined when neither, and with no workspace. */
-const optional = (key: "processes" | "workflow" | "prompts" | "capabilities" | "state" | "prices", env: string): string | undefined =>
+const optional = (key: "processes" | "prompts" | "capabilities" | "state" | "prices", env: string): string | undefined =>
   process.env[env] || (findRepo() ? abs(config()[key]) ?? (Object.hasOwn(DOT_DEFAULTS, key) ? dotDefault(key as keyof typeof DOT_DEFAULTS) : undefined) : undefined);
 
 /** The lanes' folder: GOVERN_PROJECTS, else the config's "projects", else .govern/projects; none of them is a GovernError. */
@@ -279,14 +294,10 @@ export const projectsDir = (): string => required("projects", "GOVERN_PROJECTS")
 export const queueDir = (): string => required("queue", "GOVERN_QUEUE");
 /** The tuning log: GOVERN_TUNING_LOG, else the config's "tuningLog", else .govern/tuning.jsonl; none of them is a GovernError. */
 export const tuningLogFile = (): string => required("tuningLog", "GOVERN_TUNING_LOG");
-/** The packages folder from the config's "packages" (no env override, no .govern default); unset is a GovernError. */
-export const packagesDir = (): string => required("packages");
 /** The workspace's own processes folder, or undefined (built-in processes only) when there is none or no workspace. */
 export const processesDir = (): string | undefined => optional("processes", "GOVERN_PROCESSES");
 /** The process `govern new` uses when given no --process: the config's "defaultProcess", or undefined. */
 export const defaultProcess = (): string | undefined => (findRepo() ? config().defaultProcess : undefined);
-/** The workspace's workflow document (the video process's exit table), or undefined. */
-export const workflowFile = (): string | undefined => optional("workflow", "GOVERN_WORKFLOW");
 /** The workspace-wide prompts folder (GOVERN_PROMPTS replaces every prompts folder), or undefined. */
 export const promptsDir = (): string | undefined => optional("prompts", "GOVERN_PROMPTS");
 /** The config's chat baseline for `govern usage`, or undefined when it gives none. */
@@ -307,7 +318,7 @@ export const slackConfig = (): NonNullable<WorkspaceConfig["slack"]> | undefined
  *  watches other workspaces' configs: slack serve's Lead router). */
 export const forgetConfigs = (): void => cache.clear();
 /** `text` checked as a workspace config, as config() would check the file `file`; fails with the first problem. */
-export const checkConfig = (file: string, text: string): WorkspaceConfig => parseFile(file, text, CONFIG);
+export const checkConfig = (file: string, text: string): WorkspaceConfig => parseFile(file, text, CHECKED);
 /** The config's decide settings, envFile absolute. */
 export const decideConfig = (): { shadow: boolean; envFile?: string } => {
   const d = findRepo() ? config().decide : undefined;

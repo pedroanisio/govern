@@ -11,7 +11,7 @@ const TOOL = join(HERE, "..");
 /** govern run from `cwd` with no GOVERN_REPO/GOVERN_PROJECTS: the workspace is found from the cwd's govern.config.json alone. */
 function gov(ws: string, args: string[], env: Record<string, string> = {}, cwd = ws) {
   const base = makeEnv().env;
-  const keep = Object.fromEntries(Object.entries(base).filter(([k]) => !["GOVERN_REPO", "GOVERN_PROJECTS", "GOVERN_WORKFLOW"].includes(k)));
+  const keep = Object.fromEntries(Object.entries(base).filter(([k]) => !["GOVERN_REPO", "GOVERN_PROJECTS"].includes(k)));
   const r = spawnSync(process.execPath, [...NODE, ...args], { cwd, env: { ...parentEnv(), ...keep, ...env }, encoding: "utf8", timeout: 60000 });
   return { code: r.status, out: r.stdout, err: r.stderr };
 }

@@ -38,7 +38,7 @@ test("a lane can follow any process, including one defined in the workspace", ()
   assert.match(govern(e, ["new", "q2", "--process", "nope"]).err, /no process "nope"/);
   // the old forms keep working
   assert.equal(govern(e, ["new", "film", "--kind", "long"]).code, 0);
-  assert.match(govern(e, ["brief", "film"]).out, /kind long · lang en · stage 1\/8 plan/);
+  assert.match(govern(e, ["brief", "film"]).out, /process video · kind long · stage 1\/8 plan/);
   assert.match(govern(e, ["new", "x", "--process", "video"]).err, /--kind must be long or short/);
 });
 

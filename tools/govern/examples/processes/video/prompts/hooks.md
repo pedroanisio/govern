@@ -13,7 +13,7 @@ Rules (WORKFLOW.md, "The first seconds"):
 - Open on a use or on something the viewer recognises, with a short sentence, a bold claim or a direct promise the Short keeps.
 - Never "in this video", "did you know", the channel's name, or context before the claim.
 - It must be true to the material below; no claim the script or sources do not support.
-- Write in {{lang}}. Siblings from the same film must not share an opening, so make the options differ in approach, not wording.
+- Write in {{data.lang}}. Siblings from the same film must not share an opening, so make the options differ in approach, not wording.
 
 Material:
 {{files}}

@@ -42,12 +42,16 @@ test("REFERENCE.md keeps one sentence to a line, so a search or a ranged read re
 });
 
 /** The command names ("govern run", "govern task send") and flag names ("--bg") the old manual mentions that `union` does not. */
+/** Names removed on purpose since the old SKILL.md, each with what replaced it. */
+const RETIRED: Record<string, string> = {
+  "--lang": "a lane's language is a field of the video example process: govern new --data '{\"lang\":\"pt-BR\"}'",
+};
 function missingNames(union: string): string[] {
   const commands = [...new Set(skillMentions(OLD).flatMap((m) => [`govern ${m.cmd}`, ...(m.sub ? [`govern ${m.cmd} ${m.sub}`] : [])]))];
   const flags = [...new Set([...OLD.matchAll(/(?<![\w-])--([A-Za-z][\w-]*)/g)].map((m) => `--${m[1]}`))];
   assert.ok(commands.length > 40 && flags.length > 60, `the old names are found (${commands.length} commands, ${flags.length} flags)`);
   const escape = (n: string) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return [...commands, ...flags].filter((n) => !new RegExp(`${escape(n)}(?![\\w-])`).test(union));
+  return [...commands, ...flags].filter((n) => !Object.hasOwn(RETIRED, n) && !new RegExp(`${escape(n)}(?![\\w-])`).test(union));
 }
 
 test("nothing the old SKILL.md named is lost: every command, subcommand and flag is in the new manual, REFERENCE.md or a govern help text", () => {

@@ -114,10 +114,10 @@ Creates a convention-based workspace in the current or named folder, with state 
 ### new
 
 ```text
-govern new SLUG [--process NAME] [--kind K] [--title T] [--lang L] [--parent SLUG] [--pin]
+govern new SLUG [--process NAME] [--kind K] [--title T] [--data JSON] [--parent SLUG] [--pin]
 ```
 
-Starts a lane on a named process or a built-in kind. Optional title, language and parent describe the lane. `--pin` freezes the process definition even without a declared revision.
+Starts a lane on a named process, or on the workspace config's `defaultProcess`. `--kind` is one of the kinds the process declares, `--data` sets case fields it declares, and an optional title and parent describe the lane. `--pin` freezes the process definition even without a declared revision.
 
 ### work
 
@@ -933,7 +933,6 @@ The manpage defines these flags and the commands that accept them. Unknown flags
                             lane's title (default: its slug); artifact add: the artifact's title shown to the reviewer
     --name N                artifact add, peer id, mesh create: mesh create: the mesh's name; peer id: identity name on creation; artifact add: the artifact's name in the lane (default: the file's base name)
     --caption C             artifact add: a caption shown with the artifact
-    --lang L                new: the lane's language, en (default) or pt-BR
     --parent SLUG           new: the lane this one comes from (shown in its brief)
     --engine E              work, done: claude, codex or grok (default: claude inside a Claude Code session, grok inside a
                             grok session, else codex)

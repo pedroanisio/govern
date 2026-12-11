@@ -1,7 +1,7 @@
 {
   "version": 1,
   "name": "video",
-  "description": "a video, idea to published (exit conditions from the workspace's workflow document)",
+  "description": "a video, idea to published",
   "manual": "video/MANUAL.md",
   "prompts": "video/prompts",
   "setup": [
@@ -9,7 +9,7 @@
     { "ifFile": "film.json", "commands": { "fb": ["{python}", "{paths.filmBuild}", "film.json"] }, "files": { "timings": "timings.json" } }
   ],
   "kinds": ["long", "short"],
-  "exitFrom": "workflow",
+  "fields": { "lang": { "type": "string", "enum": ["en", "pt-BR"], "default": "en" } },
   "stages": [
     { "name": "plan" }, { "name": "script" }, { "name": "script-check" }, { "name": "sound" },
     { "name": "preview" }, { "name": "produce" }, { "name": "final" }, { "name": "deliver" }
@@ -27,7 +27,7 @@
     "files": {
       "vpkg": {
         "missing": "name the filed package first: govern file {slug} vpkg ../../packages/<file>.vpkg.zip",
-        "directory": "{packages}",
+        "directory": "{paths.packages}",
         "checksumGlob": "channel-vpkg-SHA256SUMS-*.txt"
       },
       "release": {

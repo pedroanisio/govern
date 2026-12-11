@@ -4,7 +4,7 @@ effort: low
 schema: schemas/metadata.json
 rules: rules/metadata.json
 ---
-You write the YouTube metadata for a PALS Notes {{kind}} film, in {{lang}}.
+You write the YouTube metadata for a PALS Notes {{kind}} film, in {{data.lang}}.
 
 {{brief}}
 

@@ -126,7 +126,7 @@ export function readPrompt(name: string, dirs: string[]): PromptFile {
 /** The most characters of --file contents one ask inlines, unless GOVERN_MAX_INLINE says otherwise. */
 export const MAX_INLINE = 60000;
 
-/** Fill {{brief}}, {{files}}, {{lang}}, {{kind}}, {{title}}, {{include:paths.KEY}} (a file the workspace config's "paths"
+/** Fill {{brief}}, {{files}}, {{kind}}, {{title}}, {{data.FIELD}} (a case field of the lane), {{include:paths.KEY}} (a file the workspace config's "paths"
  *  names), {{include:repo/path}} (a file inside the workspace), {{var.NAME}} (required) and {{opt.NAME}} (optional). */
 export function render(pf: PromptFile, p: Project, files: string[], vars: Record<string, string>): string {
   let total = 0;
@@ -142,7 +142,11 @@ export function render(pf: PromptFile, p: Project, files: string[], vars: Record
   const out = pf.body.replace(/\{\{\s*([\w.:\/-]+)\s*\}\}/g, (all, key: string) => {
     if (key === "brief") return brief(p, { notes: 5 });
     if (key === "files") return blocks.length ? blocks.join("\n") : "(no files given)";
-    if (key === "lang") return p.lang;
+    if (key.startsWith("data.")) {
+      const field = key.slice(5), v = p.data && Object.hasOwn(p.data, field) ? p.data[field] : undefined;
+      if (v === undefined) fail(`prompt ${pf.name}: {{${key}}}: lane ${p.slug} has no case field ${field} (its process declares it, or govern new --data sets it)`);
+      return typeof v === "string" ? v : JSON.stringify(v);
+    }
     if (key === "kind") return p.kind;
     if (key === "title") return p.title;
     if (key.startsWith("include:paths.")) {

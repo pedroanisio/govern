@@ -25,7 +25,10 @@ A workspace that runs nothing else can instead point `"processes"` at this folde
 Each process names the workspace's own tools by a key of the config's `"paths"`, so the process file holds no path into
 one workspace:
 
-- video: `paths.filmBuild`, the film build script its `fb` command runs when the lane has a `film.json`.
+- video: `paths.filmBuild`, the film build script its `fb` command runs when the lane has a `film.json`, and
+  `paths.packages`, the folder `govern publish` requires a lane's package to be filed in. A lane's language is its
+  `lang` field, `en` unless `govern new --data '{"lang":"pt-BR"}'` says otherwise. The stages carry no exit conditions:
+  write each one as the stage's `exit` in the workspace's copy of video.json.
 - infographic: `paths.infographicPipeline`, this folder's `infographic/pipeline.py` or a copy of it. The pipeline needs
   the packages in [infographic/requirements.txt](infographic/requirements.txt) and the Python that `GOVERN_PYTHON` names
   (default `python3`); its render stage runs `SCENE_RENDER_BIN`.

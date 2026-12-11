@@ -47,7 +47,7 @@ const bad = (o: Record<string, unknown>, text: string) => refused(() => parsePro
 
 test("a process file: every key known, every field typed, references resolved", () => {
   const full = parseProcess("/w/p.json", proc({
-    description: "d", kinds: ["long", "short"], exitFrom: "workflow",
+    description: "d", kinds: ["long", "short"],
     stages: [{ name: "a", exit: "x", check: "lint", requires: "check" }, { name: "b" }],
     gates: [{ name: "g1", stage: "a" }, { name: "g2", stage: "b", needs: ["g1"], message: "m" }],
   }));
@@ -67,7 +67,9 @@ test("a process file: every key known, every field typed, references resolved", 
   bad({ stages: [{ name: "a", requires: "note" }] }, `stage a: requires must be "check" (got "note")`);
   bad({ kinds: "long" }, `$.kinds: must be a non-empty array (got "long")`);
   bad({ kinds: ["long", 2] }, "$.kinds[1]: must be a non-empty string (got 2)");
-  bad({ exitFrom: "notes" }, `$.exitFrom: must be "workflow" (got "notes")`);
+  bad({ exitFrom: "workflow" }, `$.exitFrom: removed: a stage's exit condition is its own "exit", no longer a workflow document's table. Migrate the workspace: node `);
+  bad({ publish: { gates: [], commands: ["{packages}"] } }, "$.publish: unknown placeholder {packages}");
+  assert.ok(parseProcess("/w/p.json", proc({ publish: { gates: [], commands: ["{paths.packages}/x"] } })).publish, "a publish step names a folder by {paths.NAME}");
   bad({ gates: {} }, "$.gates: must be an array (got an object)");
   bad({ gates: [{ name: "g" }, { name: "g" }] }, `$.gates[1].name: gate "g" is already defined`);
   bad({ gates: [{ name: "g", stage: "zz" }] }, `$.gates[0].stage: gate g names unknown stage zz`);
@@ -89,7 +91,7 @@ test("the built-in and example process files load under the strict parse", () =>
 
 /** A lane's govern.json with every key govern knows, both command shapes, and every optional key present. */
 const lane = (o: Record<string, unknown> = {}) => ({
-  version: 1, slug: "full", title: "Full", kind: "dev", process: "dev", lang: "en", parent: "upper", stage: "build",
+  version: 1, slug: "full", title: "Full", kind: "dev", process: "dev", parent: "upper", stage: "build",
   created: "2026-01-02T03:04:05.000Z", finished: "2026-02-03T04:05:06.000Z",
   commands: { test: ["node", "--test"], slow: { argv: ["make", "all"], timeout: 900 }, quick: { argv: ["true"] } },
   files: { spec: "SPEC.md", sheet: "**/*sheet*.png" },
@@ -171,7 +173,7 @@ test("__proto__ is no name: a process's stage or gate, a govern.json map key, an
   bad({ gates: [{ name: "__proto__", stage: "a" }] }, `$.gates[0].name: ${NOT_NAME}`);
   bad({ gates: [{ name: "g", stage: "__proto__" }] }, `$.gates[0].stage: ${NOT_NAME}`);
   bad({ gates: [{ name: "g", needs: ["__proto__"] }] }, `$.gates[0].needs[0]: ${NOT_NAME}`);
-  badLane({ lang: "__proto__" }, `$.lang: ${NOT_NAME}`);
+  badLane({ lang: "en" }, `$.lang: removed: a lane's language is a field its process declares (the video example's "lang", in the lane's data). Migrate the workspace: node `);
   badLane({ checks: { build: "__proto__" } }, `$.checks.build: ${NOT_NAME}`);
   // a map key is text: `__proto__` in an object literal sets the prototype and is no key
   const value = { approvals: { at: "2026-01-05T00:00:00.000Z", quote: "x" }, commands: ["true"], files: "x.md", checks: "slow" };
@@ -248,17 +250,21 @@ test("a govern.json map (approvals, commands, files, checks) holds only its own 
   for (const m of maps) assert.equal(JSON.stringify(saved[m]), JSON.stringify(stored[m]), `${m} is written back unchanged`);
 });
 
-test("save never writes a govern.json that load would refuse: an empty --lang exits 4 and writes nothing", () => {
+test("save never writes a govern.json that load would refuse: a --data value the process refuses exits 4 and writes nothing", () => {
   const e = makeEnv();
-  const r = govern(e, ["new", "l9", "--kind", "long", "--lang="]);
+  const r = govern(e, ["new", "l9", "--kind", "long", "--data", '{"lang":"fr"}']);
   assert.equal(r.code, 4, r.err);
   const f = join(e.projects, "l9", "govern.json");
-  assert.match(r.err, /\$\.lang: must be a non-empty string \(got ""\)/);
-  assert.ok(r.err.includes(f), r.err);
+  assert.match(r.err, /case data: \$\.data\.lang: must be one of the declared enum values/);
   assert.equal(existsSync(f), false, "no govern.json");
   assert.equal(existsSync(join(e.projects, "l9")), false, "no lane folder either");
   assert.equal(govern(e, ["status"]).code, 0, "status still works");
-  assert.equal(govern(e, ["new", "l9", "--kind", "long", "--lang=pt"]).code, 0, "the lane can then be made");
+  assert.equal(govern(e, ["new", "l9", "--kind", "long", "--data", '{"lang":"pt-BR"}']).code, 0, "the lane can then be made");
+  assert.match(govern(e, ["brief", "l9"]).out, /case data: \{"lang":"pt-BR"\}/);
+  assert.equal(govern(e, ["new", "l10", "--kind", "long", "--data", "{nope"]).code, 2, "--data is JSON");
+  const arr = govern(e, ["new", "l10", "--kind", "long", "--data", "[1]"]);
+  assert.equal(arr.code, 4, "--data is a JSON object");
+  assert.match(arr.err, /--data: \$: must be an object/);
 });
 
 test("a bad govern.json stops the commands that read that lane with exit 4, naming the file and the path", () => {

@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { join, resolve, basename } from "node:path";
 import { tempDir, write } from "./helpers.ts";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { findRepo, repo, config, stateDir, capabilitiesDir, promptsDir, workflowFile, processesDir, projectsDir, queueDir, tuningLogFile, declaredSetting, initWorkspace, pathNamed, expandPlaceholders } from "../lib/workspace.ts";
+import { findRepo, repo, config, stateDir, capabilitiesDir, promptsDir, processesDir, projectsDir, queueDir, tuningLogFile, declaredSetting, initWorkspace, pathNamed, expandPlaceholders } from "../lib/workspace.ts";
 import { resources } from "../lib/resources.ts";
 
-const KEYS = ["GOVERN_REPO", "GOVERN_PROJECTS", "GOVERN_STATE", "GOVERN_CAPABILITIES", "GOVERN_PROMPTS", "GOVERN_WORKFLOW", "GOVERN_PROCESSES", "GOVERN_RESOURCES", "GOVERN_QUEUE", "GOVERN_TUNING_LOG"];
+const KEYS = ["GOVERN_REPO", "GOVERN_PROJECTS", "GOVERN_STATE", "GOVERN_CAPABILITIES", "GOVERN_PROMPTS", "GOVERN_PROCESSES", "GOVERN_RESOURCES", "GOVERN_QUEUE", "GOVERN_TUNING_LOG"];
 /** Run `f` with exactly these GOVERN_* variables set (and the cwd, when given); everything is restored afterwards. */
 function withEnv<T>(env: Record<string, string>, f: () => T, cwd?: string): T {
   const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]])), was = process.cwd();
@@ -42,13 +42,11 @@ test("with no workspace, the optional folders are undefined (or the env's), neve
   withEnv({}, () => {
     assert.equal(findRepo(), undefined);
     assert.equal(promptsDir(), undefined);
-    assert.equal(workflowFile(), undefined);
     assert.equal(capabilitiesDir(), undefined);
     assert.equal(processesDir(), undefined);
   }, lonely);
-  withEnv({ GOVERN_PROMPTS: "/p", GOVERN_WORKFLOW: "/w.md", GOVERN_CAPABILITIES: "/c" }, () => {
+  withEnv({ GOVERN_PROMPTS: "/p", GOVERN_CAPABILITIES: "/c" }, () => {
     assert.equal(promptsDir(), "/p");
-    assert.equal(workflowFile(), "/w.md");
     assert.equal(capabilitiesDir(), "/c");
   }, lonely);
 });

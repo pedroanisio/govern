@@ -3,12 +3,11 @@ import { DELEGATION, type Delegation } from "./delegation.ts";
 // A lane: its folder, its govern.json (state, commands, process) and its brief. A lane follows a process (lib/process.ts).
 import { existsSync, readFileSync, appendFileSync, mkdirSync, readdirSync } from "node:fs";
 import { join, dirname, resolve, relative, basename } from "node:path";
-import { fileURLToPath } from "node:url";
 import { WORKFLOW, HUMAN_TASKS, VOTES, value, type Value, type Workflow, type HumanTask, type Vote } from './business-schema.ts';
 import { initializeBusiness, validateCase, gateApproved, setData } from './business.ts';
-import { GovernError, fail, usage, readJson, writeJson, nowIso, latest, plain, clip, readJsonl } from "./util.ts";
+import { GovernError, fail, usage, readJson, writeJson, nowIso, latest, clip, readJsonl } from "./util.ts";
 import type { Source } from "./approval.ts";
-import { repo, projectsDir, workflowFile, config, configFile, pathEntry, defaultProcess } from "./workspace.ts";
+import { repo, projectsDir, config, configFile, pathEntry, defaultProcess, MIGRATE_SCRIPT } from "./workspace.ts";
 import { getProcess, processOf, processes, manualOf, freezeProcess, snapshotProcess, type Process } from "./process.ts";
 import { RUNTIME, EVENTS, ALERTS, SNAPSHOT, INVOCATION, type StageRuntime, type EventReceipt, type Alert, type Snapshot, type Invocation } from './lifecycle-schema.ts';
 import { validateRuntime } from './lifecycle-runtime.ts';
@@ -51,7 +50,6 @@ export interface Project {
   kind: string;
   /** The process the lane follows (a built-in processes/*.json, or one of the workspace's). */
   process: string;
-  lang: string;
   parent?: string;
   stage: string;
   created: string;
@@ -124,7 +122,7 @@ const nat: Shape<number> = (v, p) => (Number.isInteger(v) && (v as number) >= 0 
 const IMPORTED_FROM: Shape<ImportedFrom> = obj({ slug: name, workspace: str, exportedAt: iso, ledgerOffset: nat, bundleSha256: str, mode: literal("full", "template") });
 const IMPORTED_APPROVAL: Shape<ImportedApproval> = obj({ gate: name, at: iso, quote: str }, { by: name, source: SOURCE, note: str, delegation: DELEGATION });
 const PROJECT = obj(
-  { version: literal(1), slug: name, title: str, kind: name, process: name, lang: name, stage: name, created: iso,
+  { version: literal(1), slug: name, title: str, kind: name, process: name, stage: name, created: iso,
     commands: record(COMMAND), files: record(str), approvals: record(obj({ at: iso, quote: str }, { by: name, source: SOURCE, note: str, delegation: DELEGATION })),
     notes: arr(obj({ at: iso, stage: name, text: str }, { by: name, via: literal("slack") })) },
   {processSnapshot:SNAPSHOT, runtime:RUNTIME, events:EVENTS, alerts:ALERTS, invocation:INVOCATION, data: record(value), workflow: WORKFLOW, humanTasks: HUMAN_TASKS, votes: VOTES, parent: str, finished: iso, checks: record(name), after: arr(obj({ lane: name }, { stage: name })), frozen: FROZEN,
@@ -132,10 +130,11 @@ const PROJECT = obj(
    canary: obj({ id: name, arm: literal("candidate", "base") }), replay: obj({ run: name, of: str }), intake: record(value) },
 );
 
-/** The script that brings a workspace an older govern wrote up to date (lanes, config, process files). */
-export const MIGRATE_SCRIPT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "scripts", "migrate-workspace.ts");
+const MIGRATE = `Migrate the workspace: node ${MIGRATE_SCRIPT} (a dry run; --apply writes)`;
 /** Why a govern.json without "process" is refused: a lane once fell back to a process by its kind. */
-const LEGACY_LANE = `missing: every lane names its process, and this one was made when govern still chose one by its kind. Migrate the workspace: node ${MIGRATE_SCRIPT} (a dry run; --apply writes)`;
+const LEGACY_LANE = `missing: every lane names its process, and this one was made when govern still chose one by its kind. ${MIGRATE}`;
+/** Why a govern.json with "lang" is refused: every lane once had a language, which only the video process used. */
+const LEGACY_LANG = `removed: a lane's language is a field its process declares (the video example's "lang", in the lane's data). ${MIGRATE}`;
 
 /** Parse the text of lane `slug`'s govern.json (`file`): typed, unknown keys refused, then checked against what the types
  *  cannot say: the slug is the lane's folder, the process exists and the kind fits it, the stage and every stage a check
@@ -145,7 +144,10 @@ const LEGACY_LANE = `missing: every lane names its process, and this one was mad
  *  returned as the folder's slug. */
 export function parseProject(file: string, text: string, slug: string): Project {
   return parseFile(file, text, (v, at) => {
-    if (v !== null && typeof v === "object" && !Array.isArray(v) && !Object.hasOwn(v, "process")) reject(`${at}.process`, LEGACY_LANE);
+    if (v !== null && typeof v === "object" && !Array.isArray(v)) {
+      if (!Object.hasOwn(v, "process")) reject(`${at}.process`, LEGACY_LANE);
+      if (Object.hasOwn(v, "lang")) reject(`${at}.lang`, LEGACY_LANG);
+    }
     const p: Project = PROJECT(v, at);
     if (laneSlug(p.slug) !== slug) reject(`${at}.slug`, `is ${JSON.stringify(p.slug)}, but the lane is ${JSON.stringify(slug)} (its folder)`);
     p.slug = slug;
@@ -198,7 +200,7 @@ export function save(p: Project, o: { allowFrozen?: boolean } = {}): void {
 /** Create and save a new lane's govern.json from a process (given, else the config's defaultProcess; or a frozen snapshot of one): commands and
  *  files from the process setup, the first stage, initial business state and optional case data. Fails when the lane
  *  exists or the kind does not fit the process; warns on stderr about {paths.NAME} keys the config lacks. */
-export function create(given: string, o: { kind?: string; process?: string; title?: string; lang?: string; parent?: string; pin?:boolean; data?:Record<string,Value>; snapshot?:Snapshot; invocation?:Invocation; replay?:{run:string; of:string} }): Project {
+export function create(given: string, o: { kind?: string; process?: string; title?: string; parent?: string; pin?:boolean; data?:Record<string,Value>; snapshot?:Snapshot; invocation?:Invocation; replay?:{run:string; of:string} }): Project {
   const slug = checkSlug(given);
   if (existsSync(stateFile(slug))) fail(`${slug}: govern.json already exists`);
   if (!o.replay && slug.startsWith(REPLAY_PREFIX)) fail(`${slug}: lanes under ${REPLAY_PREFIX} are replays; only govern replay makes them`);
@@ -221,7 +223,7 @@ export function create(given: string, o: { kind?: string; process?: string; titl
   const { commands, files } = setupOf(definition, dir);
   warnMissingPaths(commands);
   const p: Project = {
-    version: 1, slug, title: o.title ?? slug, kind, process: proc, lang: o.lang ?? "en", ...(o.parent ? { parent: o.parent } : {}),
+    version: 1, slug, title: o.title ?? slug, kind, process: proc, ...(o.parent ? { parent: o.parent } : {}),
     stage: definition.stages[0].name, created: nowIso(), commands, files, approvals: emptyRecord<Approval>(), notes: [],
   };
   if(snapshot || o.pin || definition.revision!==undefined)p.processSnapshot=snapshot??freezeProcess(definition);
@@ -426,20 +428,9 @@ export function appendLedger(slug: string, entry: Record<string, unknown>): void
   });
 }
 
-/** The "Exit when" cell of the stage's row (numbered by its place in the process) in the workspace's workflow document. */
-function workflowExit(stages: string[], stage: string): string | undefined {
-  const wf = workflowFile(), i = stages.indexOf(stage);
-  if (!wf || !existsSync(wf) || i < 0) return undefined;
-  const row = readFileSync(wf, "utf8").split("\n").find((l) => l.startsWith(`| ${i + 1} |`));
-  if (!row) return undefined;
-  const cells = row.split(/(?<!\\)\|/).map((c) => c.trim()).filter((_, i, a) => i > 0 && i < a.length - 1);
-  const exit = cells[3];
-  return exit === undefined ? undefined : plain(exit);
-}
-/** What "done" means for the lane's current stage: the process's text, or the workflow document's when the process says so. */
+/** What "done" means for the lane's current stage: the stage's `exit` in its process. */
 export function exitCondition(p: Project, stage = p.stage): string | undefined {
-  const pr = processOf(p);
-  return pr.stages.find((s) => s.name === stage)?.exit ?? (pr.exitFrom === "workflow" ? workflowExit(pr.stages.map((s) => s.name), stage) : undefined);
+  return processOf(p).stages.find((s) => s.name === stage)?.exit;
 }
 
 /** The path of the lane's file `name`: a glob resolves to its newest match in the lane's folder, a plain path only when it
@@ -551,7 +542,7 @@ export function brief(p: Project, o: { notes?: number } = {}): string {
   const kinded = pr.kinds !== undefined;
   L.push(`# ${p.slug} — ${p.title}`);
   const label = `process ${pr.name}${kinded ? ` · kind ${p.kind}` : ""}`;
-  L.push(`${label}${kinded ? ` · lang ${p.lang}` : ""}${p.parent ? ` · from ${p.parent}` : ""} · stage ${n}/${list.length} ${p.stage}${p.finished ? " (finished)" : ""} · folder ${rel(dir)}`);
+  L.push(`${label}${p.parent ? ` · from ${p.parent}` : ""} · stage ${n}/${list.length} ${p.stage}${p.finished ? " (finished)" : ""} · folder ${rel(dir)}`);
   if (p.frozen) L.push(`⚠ ${frozenNote(p.frozen)}`);
   const led = readJsonl(ledgerFile(p.slug));
   if (importQuarantined(led)) L.push(...quarantineDetail(p));
@@ -604,7 +595,7 @@ export function briefData(p: Project, o: { notes?: number } = {}): Record<string
   const files = Object.fromEntries(Object.keys(p.files).map((k) => { const f = resolveFile(p, k); return [k, f ? rel(f) : null]; }));
   const pending = pendingCheckChanges(p, led);
   return {
-    slug: p.slug, title: p.title, process: pr.name, kind: p.kind, ...(pr.kinds !== undefined ? { lang: p.lang } : {}),
+    slug: p.slug, title: p.title, process: pr.name, kind: p.kind,
     ...(p.parent ? { parent: p.parent } : {}),
     stage: p.stage, stageNumber: list.indexOf(p.stage) + 1, stages: list, finished: !!p.finished, folder: rel(projectDir(p.slug)),
     frozen: p.frozen ? frozenNote(p.frozen) : null, importQuarantined: importQuarantined(led), drift: driftWarning(p, led) ?? null,
