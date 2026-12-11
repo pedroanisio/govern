@@ -17,6 +17,12 @@ function env() {
   return e;
 }
 const ANSWER = JSON.stringify({ kind: "ACK", summary: "done", body: "ok" });
+/** A dispatched Claude run ends its argv with its own session id (lib/queue.ts runSession): checked, then cut off. */
+const sealedArgv = (argv: string[]): string[] => {
+  assert.equal(argv.at(-2), "--session-id", JSON.stringify(argv.slice(-2)));
+  assert.match(argv.at(-1)!, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  return argv.slice(0, -2);
+};
 const checks = (e: Env, profile: string) => JSON.parse(readFileSync(join(e.root, "queue", "checks", `${profile}.json`), "utf8"));
 /** A FAKE_CLAUDE_SCRIPT: one step per call. */
 function script(e: Env, name: string, steps: unknown[]) { return write(join(e.root, `${name}.json`), JSON.stringify(steps)); }
@@ -93,8 +99,8 @@ test("the built-in claude profiles run sealed: exact argv, no inherited settings
   const r = govern(e, ["task", "dispatch"], { FAKE_CLAUDE_RESULT: ANSWER });
   assert.equal(r.code, 0, r.err);
   const [read, wr] = jsonl(log);
-  assert.deepEqual(present(read, "the read call").argv, ["-p", "--output-format", "json", "--model", "sonnet", ...SCHEMA, "--allowedTools", "Read", "Grep", "Glob", "--tools", "Read", "Grep", "Glob", "--disallowedTools", ...DENY_RO, "--setting-sources", "", "--strict-mcp-config"]);
-  assert.deepEqual(present(wr, "the write call").argv, ["-p", "--output-format", "json", "--model", "sonnet", ...SCHEMA, "--permission-mode", "acceptEdits", "--allowedTools", "Read", "Grep", "Glob", "Edit", "Write", "--tools", "Read", "Grep", "Glob", "Edit", "Write", "--disallowedTools", "Agent", "Bash", "NotebookEdit", "Task", "TodoWrite", "WebFetch", "WebSearch", "--setting-sources", "", "--strict-mcp-config"]);
+  assert.deepEqual(sealedArgv(present(read, "the read call").argv), ["-p", "--output-format", "json", "--model", "sonnet", ...SCHEMA, "--allowedTools", "Read", "Grep", "Glob", "--tools", "Read", "Grep", "Glob", "--disallowedTools", ...DENY_RO, "--setting-sources", "", "--strict-mcp-config"]);
+  assert.deepEqual(sealedArgv(present(wr, "the write call").argv), ["-p", "--output-format", "json", "--model", "sonnet", ...SCHEMA, "--permission-mode", "acceptEdits", "--allowedTools", "Read", "Grep", "Glob", "Edit", "Write", "--tools", "Read", "Grep", "Glob", "Edit", "Write", "--disallowedTools", "Agent", "Bash", "NotebookEdit", "Task", "TodoWrite", "WebFetch", "WebSearch", "--setting-sources", "", "--strict-mcp-config"]);
   assert.match(present(read, "the read call").input, /You are the "claude" agent/, "the prompt is on stdin: a variadic --tools would swallow a positional one");
 });
 
@@ -109,7 +115,7 @@ test("a profile's own model and MCP config reach the argv; GOVERN_QUEUE_CLAUDE_M
   const d = govern(e, ["task", "dispatch"], { FAKE_CLAUDE_RESULT: ANSWER, GOVERN_QUEUE_CLAUDE_MODEL: "haiku" });
   assert.equal(d.code, 0, d.err);
   const [a, b] = jsonl(join(e.root, "claude.log"));
-  assert.deepEqual(present(a, "pinned call").argv, ["-p", "--output-format", "json", "--model", "opus", ...SCHEMA, "--allowedTools", "Read", "Grep", "Glob", "--tools", "Read", "Grep", "Glob", "--disallowedTools", ...DENY_RO, "--setting-sources", "", "--strict-mcp-config", "--mcp-config", join(e.root, "caps", "mcp", "pinned.json")]);
+  assert.deepEqual(sealedArgv(present(a, "pinned call").argv), ["-p", "--output-format", "json", "--model", "opus", ...SCHEMA, "--allowedTools", "Read", "Grep", "Glob", "--tools", "Read", "Grep", "Glob", "--disallowedTools", ...DENY_RO, "--setting-sources", "", "--strict-mcp-config", "--mcp-config", join(e.root, "caps", "mcp", "pinned.json")]);
   assert.equal(present(b, "floating call").argv[4], "haiku");
 });
 

@@ -88,7 +88,7 @@ test("dispatch runs claude -p with read-only tools, outside this session's env, 
   const call = jsonl(join(e.root, "claude.log"))[0];
   assert.equal(call.nested, false);
   assert.deepEqual(call.argv.slice(0, 5), ["-p", "--output-format", "json", "--model", "sonnet"]);
-  assert.deepEqual(call.argv.slice(5), ["--json-schema", readFileSync(join(HERE, "..", "schemas", "queue-reply.json"), "utf8"), "--allowedTools", "Read", "Grep", "Glob", "--tools", "Read", "Grep", "Glob", "--disallowedTools", "Agent", "Bash", "Edit", "NotebookEdit", "Task", "TodoWrite", "WebFetch", "WebSearch", "Write", "--setting-sources", "", "--strict-mcp-config"], "sealed to the claude-read profile");
+  assert.deepEqual(sealedArgv(call.argv).slice(5), ["--json-schema", readFileSync(join(HERE, "..", "schemas", "queue-reply.json"), "utf8"), "--allowedTools", "Read", "Grep", "Glob", "--tools", "Read", "Grep", "Glob", "--disallowedTools", "Agent", "Bash", "Edit", "NotebookEdit", "Task", "TodoWrite", "WebFetch", "WebSearch", "Write", "--setting-sources", "", "--strict-mcp-config"], "sealed to the claude-read profile");
 });
 
 const GROK_TOGGLES = ["CLAUDE", "CURSOR"].flatMap((v) => ["AGENTS", "HOOKS", "MCPS", "RULES", "SKILLS"].map((k) => `GROK_${v}_${k}_ENABLED`));
@@ -282,6 +282,12 @@ test("a project slug may hold a folder path but not escape it", () => {
 
 import { writeFileSync, mkdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+/** A dispatched Claude run ends its argv with its own session id (lib/queue.ts runSession): checked, then cut off. */
+const sealedArgv = (argv: string[]): string[] => {
+  assert.equal(argv.at(-2), "--session-id", JSON.stringify(argv.slice(-2)));
+  assert.match(argv.at(-1)!, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  return argv.slice(0, -2);
+};
 
 function sess(names: string[], dead: string[] = []) {
   const dir = tempDir("sessions");

@@ -8,9 +8,10 @@
 // to an AI agent it starts ONE fresh headless session (codex exec or claude -p) with only that message, its thread and
 // the files it names, verifies the reply, files it as a new message to the sender and closes the original.
 import { ShapeError } from "./shape.ts";
-import { transportEvent, transportResult, STREAM_LIMIT, type TransportResult } from "./model-transport.ts";
+import { transportEvent, transportResult, STREAM_LIMIT, type TransportResult, type TransportEvent, type TransportUsage } from "./model-transport.ts";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, openSync, closeSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir, homedir } from "node:os";
 import { existsSync, statSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync, appendFileSync } from "node:fs";
 import { join, resolve, dirname, relative } from "node:path";
@@ -20,7 +21,7 @@ import { repo, projectsDir, queueDir, config as workspaceConfig, expandPlacehold
 import { frozenOf, frozenMessage } from "./project.ts";
 import * as allowances from "./allowances.ts";
 import * as jobs from "./jobs.ts";
-import { cost, codexTotals, cacheWrite1h } from "./usage.ts";
+import { cost, codexTotals, cacheWrite1h, claudeFiles, claudeCalls } from "./usage.ts";
 import { identity, live, withMutex } from "./locks.ts";
 import { prepareGrokHome, syncBackAuth } from "./grokhome.ts";
 import { prepareCodexHome, syncBackCodexAuth, codexHome } from "./codexhome.ts";
@@ -431,12 +432,77 @@ export function codexSpentSoFar(id: string, since: number): Usage | undefined {
   return undefined;
 }
 
+/** The Claude session id of message m's run under its current claim, derived from the id and the claim's time: the dispatcher
+ *  passes it as --session-id, and the dead-claim path finds the same transcript without anything recorded in between. */
+export function runSession(m: Pick<Message, "id" | "claim">): string | undefined {
+  if (!m.claim?.at) return undefined;
+  const h = createHash("sha256").update(`govern-task:${m.id}:${m.claim.at}`).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${(8 + (parseInt(h[16]!, 16) & 3)).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+/** What a Claude run of `session` had spent when it ended without its result: the calls of its transcript (subagents'
+ *  included), each API call once. A lower bound: a call cut off mid-answer is missing or counts only what it had logged. */
+export function claudeSpentSoFar(session: string): Usage | undefined {
+  const calls = claudeFiles(session).flatMap((f) => claudeCalls(f, false).calls);
+  if (!calls.length) return undefined;
+  const sum = (k: "input" | "cacheRead" | "cacheWrite" | "cacheWrite1h" | "output") => calls.reduce((a, c) => a + (c[k] ?? 0), 0);
+  const cached = sum("cacheRead"), cacheWrite = sum("cacheWrite"), hour = sum("cacheWrite1h");
+  const u = { input: sum("input") + cached + cacheWrite, cached, cacheWrite, output: sum("output"), reasoning: 0, ...(hour ? { cacheWrite1h: hour } : {}) };
+  return validUsage(u) ? u : undefined;
+}
+
+/** Where the dispatcher has a grok run write its stream: a file, so what the run reported outlives the run and its dispatcher. */
+const streamFile = (m: Pick<Message, "id">): string => join(QUEUE(), "claimed", `${m.id}.stream.ndjson`);
+
+/** What a Grok run had spent by the end of its stream: each assistant message's usage, once per message id (a finished run's
+ *  result reports their sum). A lower bound when the run ended without its result; a line cut off by the kill is skipped. */
+export function grokStreamSpent(text: string): Usage | undefined {
+  const byId = new Map<string, TransportUsage>();
+  for (const line of text.split("\n")) {
+    if (!line.includes('"assistant"')) continue;
+    let ev: TransportEvent;
+    try { ev = transportEvent("grok", JSON.parse(line), "unknown"); } catch { continue; }
+    const msg = ev.type === "assistant" && ev.message && typeof ev.message === "object" ? ev.message as { id?: string; usage?: TransportUsage } : undefined;
+    if (msg?.usage) byId.set(msg.id ?? `#${byId.size}`, msg.usage);
+  }
+  if (!byId.size) return undefined;
+  let input = 0, cached = 0, cacheWrite = 0, output = 0, reasoning = 0;
+  for (const u of byId.values()) {
+    input += u.input_tokens ?? 0; cached += u.cache_read_input_tokens ?? 0; cacheWrite += u.cache_creation_input_tokens ?? 0;
+    output += u.output_tokens ?? 0; reasoning += u.reasoning_tokens ?? 0;
+  }
+  // as in grokResult: the stream's input_tokens excludes cache reads and writes
+  const usage = { input: input + cached + cacheWrite, cached, cacheWrite, output, reasoning };
+  return validUsage(usage) ? usage : undefined;
+}
+
+/** What message m's run had spent when it ended without reporting it, from what its engine left behind: the grok stream file,
+ *  the transcript of its Claude session, or the Codex session file that names it (only for codex, or an engine not known: a
+ *  later prompt of the thread names the task too). Undefined when none has a count. */
+function spentSoFar(m: Message, since: number, engine: string | undefined): Usage | undefined {
+  const stream = streamFile(m);
+  const size = existsSync(stream) ? statSync(stream).size : 0;
+  const fromStream = size && size <= STREAM_LIMIT ? grokStreamSpent(readFileSync(stream, "utf8")) : undefined;
+  if (fromStream) return fromStream;
+  const session = runSession(m);
+  const fromTranscript = session ? claudeSpentSoFar(session) : undefined;
+  if (fromTranscript) return fromTranscript;
+  return engine === undefined || engine === "codex" ? codexSpentSoFar(m.id, since) : undefined;
+}
+
+/** The engine message m runs on, when its profile is known. */
+function engineOf(m: Message): string | undefined {
+  try { const reg = registry(), p = profileOf(m, reg); return p ? reg.profiles.get(p)?.engine : undefined; } catch { return undefined; }
+}
+
 /** Under the claim guard; never retry a run whose external effects and spend are unknown. */
 function failClaim(m: Message, by: string, note?: string, reason?: string): Message {
   const error = reason ?? (m.claim ? `${m.claim.by} died during the run` : "unknown holder; run interrupted");
   const to = LEGACY_OWNER(m);
-  // A Codex run leaves its session file behind: what it had spent by then is recorded, as a lower bound (still settled as reserved).
-  const spent = m.claim ? codexSpentSoFar(m.id, m.claim.at ? Date.parse(m.claim.at) : Date.parse(m.created)) : undefined;
+  // A run leaves its Codex session file, Claude transcript or grok stream behind: what it had spent by then is recorded, as a
+  // lower bound (still settled as reserved).
+  const spent = spentSoFar(m, Date.parse(m.claim?.at ?? m.created), engineOf(m));
+  rmSync(streamFile(m), { force: true });
   m.result = { agent: m.to, ok: false, seconds: 0, error, closedBy: by, ...(note ? { note } : {}), ...(spent ? { usage: spent, usagePartial: true as const } : {}) };
   save(m, "claimed");
   if (!move(m, "claimed", "failed")) fail(`message ${m.id} could not be moved to failed`);
@@ -746,11 +812,14 @@ function childEnv(): NodeJS.ProcessEnv {
 export interface RunOut { text?: string; /** Claude asked for structured output and returned none: the prose it answered instead, kept for the envelope repair, never a reply. */ prose?: string;
   usage?: Usage & { costUsd?: number }; turns?: number; error?: string; spendUnknown?: boolean;
   /** usage is what the run had spent when it ended without reporting its own (killed, timed out, its dispatcher dead), read
-   *  from the engine's session file: a lower bound. The run still settles as reserved (spendUnknown). */
+   *  from what the engine left behind (Codex's session file, Claude's transcript, grok's stream): a lower bound. The run still
+   *  settles as reserved (spendUnknown). */
   usagePartial?: true;
   /** The model command as run: binary and arguments (the prompt goes on stdin or in a file, never here). */ command?: string[] }
 
-export interface SealedOpts { model?: string; lastMessage: string; schema?: string; /** Claude only: the reserved model dollars, a hard cap on the run. */ maxBudgetUsd?: number; /** Codex only: the reasoning effort (default: GOVERN_QUEUE_CODEX_EFFORT, else medium). */ effort?: string }
+export interface SealedOpts { model?: string; lastMessage: string; schema?: string; /** Claude only: the reserved model dollars, a hard cap on the run. */ maxBudgetUsd?: number;
+  /** Claude only: the session id (--session-id), so the run's transcript can be found if it dies. */ sessionId?: string;
+  /** Grok only: a file the stream is written to instead of a pipe, so what it reported outlives a dead dispatcher. */ stream?: string; /** Codex only: the reasoning effort (default: GOVERN_QUEUE_CODEX_EFFORT, else medium). */ effort?: string }
 /** One headless session sealed to a profile: Claude gets only its tools, no settings sources and only its MCP config; Codex gets its
  *  sandbox, -c settings and add-dirs. The prompt goes on stdin. Shared by the dispatcher and the grant self-test.
  * ARCHITECTURAL REQUIREMENT: LLMs will always produce some form of error.
@@ -760,7 +829,7 @@ export interface SealedOpts { model?: string; lastMessage: string; schema?: stri
  */
 export function runSealed(reg: Registry, prof: Profile, cwd: string, p: string, timeoutSec: number, o: SealedOpts): RunOut {
   if (prof.engine === "claude") {
-    const args = claudeArgs(reg, prof, o.model ?? prof.model ?? process.env.GOVERN_QUEUE_CLAUDE_MODEL ?? "sonnet", o.maxBudgetUsd, o.schema ? readFileSync(o.schema, "utf8") : undefined);
+    const args = [...claudeArgs(reg, prof, o.model ?? prof.model ?? process.env.GOVERN_QUEUE_CLAUDE_MODEL ?? "sonnet", o.maxBudgetUsd, o.schema ? readFileSync(o.schema, "utf8") : undefined), ...(o.sessionId ? ["--session-id", o.sessionId] : [])];
     const bin = process.env.GOVERN_CLAUDE_BIN ?? "claude";
     const r = spawnSync(bin, args, { cwd, input: p, encoding: "utf8", killSignal: MODEL_TIMEOUT_SIGNAL, timeout: timeoutSec * 1000, maxBuffer: 64 << 20, env: childEnv() });
     const res = { ...claudeResult(r.stdout, r.status, r.stderr, r.error, o.schema !== undefined), command: [bin, ...args] };
@@ -831,9 +900,14 @@ function runGrok(reg: Registry, prof: Profile, cwd: string, p: string, timeoutSe
     // --json-schema can skip tools. The prompt schema and parseReply remain the verification layer.
     const args = ["--prompt-file", promptFile, "--output-format", "streaming-messages-json", ...(model ? ["--model", model] : []), ...grokArgs(reg, prof), "--max-turns", grokMaxTurns(), "--cwd", cwd];
     const bin = process.env.GOVERN_GROK_BIN ?? "grok";
-    const r = spawnSync(bin, args, { cwd, encoding: "utf8", killSignal: MODEL_TIMEOUT_SIGNAL, timeout: timeoutSec * 1000, maxBuffer: 64 << 20, env: grokEnv(home, ghome) });
+    const out = o.stream ? openSync(o.stream, "w") : undefined;
+    let r;
+    try { r = spawnSync(bin, args, { cwd, encoding: "utf8", killSignal: MODEL_TIMEOUT_SIGNAL, timeout: timeoutSec * 1000, maxBuffer: 64 << 20, env: grokEnv(home, ghome), ...(out !== undefined ? { stdio: ["pipe", out, "pipe"] as const } : {}) }); }
+    finally { if (out !== undefined) closeSync(out); }
     try { syncBackAuth(); } catch { /* the login stays where grok left it */ }
-    const res = { ...grokResult(r.stdout, r.status, r.stderr, r.error, timeoutSec), command: [bin, ...args] };
+    if (o.stream && statSync(o.stream).size > STREAM_LIMIT) return { error: "grok: stream exceeds 64 MiB limit", spendUnknown: true, command: [bin, ...args] };
+    const stdout = o.stream ? readFileSync(o.stream, "utf8") : r.stdout;
+    const res = { ...grokResult(stdout, r.status, r.stderr, r.error, timeoutSec), command: [bin, ...args] };
     return res.error ? { ...res, error: `grok: ${res.error}` } : res;
   } finally { rmSync(base, { recursive: true, force: true }); }
 }
@@ -1202,22 +1276,23 @@ function runClaimed(m: Message, pass: Pass, o: DispatchOpts): string[] {
   let r: RunOut;
   const cap = allowances.reservedUsd(taskId); // the reservation is a cap, not a hint
   const limit = o.timeoutSec ?? taskTimeout(m);
-  const lastMessage = join(QUEUE(), "claimed", `${m.id}.reply.txt`), repairMessage = join(QUEUE(), "claimed", `${m.id}.repair.txt`);
+  const lastMessage = join(QUEUE(), "claimed", `${m.id}.reply.txt`), repairMessage = join(QUEUE(), "claimed", `${m.id}.repair.txt`), stream = streamFile(m);
   let started = false;
   try {
     const input = prompt(m, maxInline);
     started = true;
-    rmSync(lastMessage, { force: true }); // codex writes its last message here: never read a stale one as this run's reply
+    for (const f of [lastMessage, stream]) rmSync(f, { force: true }); // never read a stale reply or stream as this run's
+    const session = runSession(m);
     r = sealed
-      ? runSealed(reg, sealed, cwd, input, limit, { lastMessage, schema: REPLY_SCHEMA, ...(cap !== undefined ? { maxBudgetUsd: cap } : {}) })
+      ? runSealed(reg, sealed, cwd, input, limit, { lastMessage, schema: REPLY_SCHEMA, ...(cap !== undefined ? { maxBudgetUsd: cap } : {}), ...(session ? { sessionId: session } : {}), stream })
       : runConfigured(def as RunnerDef, m, input, limit);
   } catch (e) {
     if (!started) allowances.release(taskId);
     r = { error: `${started ? "runner failed" : "task preparation failed"}: ${e instanceof Error ? e.message : String(e)}`, spendUnknown: started };
   }
-  if (r.spendUnknown && !r.usage && sealed?.engine === "codex") {
-    // Killed or timed out before its last count reached the stream: its session file still has what it spent so far.
-    const spent = codexSpentSoFar(m.id, t0);
+  if (r.spendUnknown && !r.usage && sealed) {
+    // Killed or timed out before its usage was reported: what the engine left behind still has what it spent so far.
+    const spent = spentSoFar(m, t0, sealed.engine);
     if (spent) r = { ...r, usage: spent, usagePartial: true };
   }
   // A run that finished (exit 0, no error) with text that does not parse gets ONE repair call: never more, whatever the model answers.
@@ -1234,7 +1309,7 @@ function runClaimed(m: Message, pass: Pass, o: DispatchOpts): string[] {
     else reply = again;
   }
   // The run's text is read (and a failed reply kept whole beside the failed message, keepRaw): the copies codex wrote go.
-  for (const f of [lastMessage, repairMessage]) rmSync(f, { force: true });
+  for (const f of [lastMessage, repairMessage, stream]) rmSync(f, { force: true });
   const repaired = repair !== undefined && !("error" in reply);
   allowances.settle(taskId, sumActual(usdOf(r, sealed?.model), rr ? usdOf(rr, sealed?.engine === "claude" ? REPAIR_CLAUDE_MODEL : undefined) : undefined));
   const seconds = Math.round((Date.now() - t0) / 1000);

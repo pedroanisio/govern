@@ -7,6 +7,7 @@
 //   FAKE_GROK_RAW        print this instead of the JSON result (to test non-JSON output)
 //   FAKE_GROK_EXIT       exit with this status after printing
 //   FAKE_GROK_SLEEP     sleep this many seconds before answering (to test the timeout)
+//   FAKE_GROK_PARTIAL   NDJSON lines (assistant events with usage) printed before that sleep: what a run killed mid-way had streamed
 //   FAKE_GROK_NOUSAGE   "1": omit usage and total_cost_usd; "incomplete": usage_is_incomplete true, no total_cost_usd
 //   FAKE_GROK_ERRJSON   print {type:"error",message:<this>} and exit 1 (grok's own error json)
 //   FAKE_GROK_REFRESH   "1": replace GROK_HOME/auth.json by a regular file (what a token refresh by rename does)
@@ -44,6 +45,7 @@ if (script) {
   text = fill(typeof step.result === "string" ? step.result : JSON.stringify(step.result));
   if (step.write) { const f = join(process.cwd(), step.write.path); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, fill(step.write.text)); }
 }
+if (process.env.FAKE_GROK_PARTIAL) writeFileSync(1, readFileSync(process.env.FAKE_GROK_PARTIAL, "utf8"));
 if (process.env.FAKE_GROK_SLEEP) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(process.env.FAKE_GROK_SLEEP) * 1000);
 if (process.env.FAKE_GROK_REFRESH === "1" && gh) { const t = join(gh, "auth.tmp"); writeFileSync(t, "REFRESHED-DUMMY", { mode: 0o600 }); renameSync(t, join(gh, "auth.json")); }
 if (process.env.FAKE_GROK_ERRJSON !== undefined) { process.stdout.write(JSON.stringify({ type: "error", message: process.env.FAKE_GROK_ERRJSON })); process.exit(1); }

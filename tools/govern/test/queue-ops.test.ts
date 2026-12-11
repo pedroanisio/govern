@@ -2,7 +2,7 @@
 // several messages at once, and the desk's queue line.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import * as queue from "../lib/queue.ts";
@@ -531,4 +531,85 @@ test("a task whose dispatcher died records what its Codex session had spent; wit
   assert.deepEqual(present(queue.find(spent.id), "failed").m.result!.usage, { input: 500, cached: 0, cacheWrite: 0, output: 40, reasoning: 0 });
   assert.equal(present(queue.find(spent.id), "failed").m.result!.usagePartial, true);
   assert.equal(present(queue.find(none.id), "failed").m.result!.usage, undefined);
+});
+
+/** A Claude Code transcript line: one assistant message with its usage (Claude logs it once per content block). */
+const claudeLine = (id: string, input: number, read: number, write: number, output: number, hour = 0) =>
+  JSON.stringify({ type: "assistant", timestamp: "2026-12-11T00:00:00.000Z", message: { id, model: "claude-sonnet-4-5", role: "assistant", content: [{ type: "text", text: "…" }],
+    usage: { input_tokens: input, cache_read_input_tokens: read, cache_creation_input_tokens: write, output_tokens: output, ...(hour ? { cache_creation: { ephemeral_1h_input_tokens: hour, ephemeral_5m_input_tokens: write - hour } } : {}) } } }) + "\n";
+/** A grok stream's assistant event (streaming-messages-json): one model call with its usage. */
+const grokLine = (id: string, input: number, read: number, output: number) =>
+  JSON.stringify({ type: "assistant", message: { id, type: "message", role: "assistant", model: "grok-4.7", content: [{ type: "text", text: "…" }], stop_reason: "tool_use", stop_sequence: null,
+    usage: { input_tokens: input, output_tokens: output, cache_read_input_tokens: read, cache_creation_input_tokens: 0 } } }) + "\n";
+const withClaude = (e: Env) => {
+  const bin = write(join(e.root, "fake-claude.sh"), `#!/bin/sh\nexec ${process.execPath} --disable-warning=ExperimentalWarning ${join(import.meta.dirname, "fake-claude.ts")} "$@"\n`);
+  chmodSync(bin, 0o755);
+  Object.assign(e.env, { GOVERN_CLAUDE_BIN: bin, FAKE_CLAUDE_ARGV_OUT: join(e.root, "claude.log") });
+  return e;
+};
+
+test("a Claude run killed at its timeout records what its transcript had counted: the run has its own session id, each API call counts once", () => {
+  const e = withClaude(env());
+  const transcript = join(e.root, "transcript.jsonl");
+  write(transcript, claudeLine("msg_1", 3, 1000, 400, 50, 400) + claudeLine("msg_1", 3, 1000, 400, 50, 400) + claudeLine("msg_2", 2, 1400, 100, 70));
+  const id = send(e, ["--to", "claude", "--timeout", "1"]);
+  govern(e, ["task", "dispatch"], { FAKE_CLAUDE_RESULT: JSON.stringify(answer), FAKE_CLAUDE_SLEEP_MS: "2500", FAKE_CLAUDE_TRANSCRIPT: transcript });
+  const result = stored(e, "failed", id).result;
+  const at = result.command.indexOf("--session-id");
+  assert.match(result.command[at + 1], /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/, "a UUID Claude accepts");
+  assert.deepEqual(result.usage, { input: 2905, cached: 2400, cacheWrite: 500, output: 120, reasoning: 0, cacheWrite1h: 400 }, "msg_1 once, plus msg_2");
+  assert.equal(result.usagePartial, true);
+  assert.match(govern(e, ["task", "triage"]).out, new RegExp(`${id} .*· at least \\S+ in, \\S+ out`));
+});
+
+test("a Grok run killed at its timeout records what its stream had reported, from the file the stream goes to; a line cut off is skipped", () => {
+  const e = env();
+  const partial = join(e.root, "partial.ndjson");
+  write(partial, grokLine("msg_0", 12284, 2432, 118) + grokLine("msg_1", 262, 14592, 459) + '{"type":"assistant","message":{"id":"msg_2","usa');
+  const id = send(e, ["--to", "grok", "--timeout", "1"]);
+  govern(e, ["task", "dispatch"], { FAKE_GROK_RESULT: JSON.stringify(answer), FAKE_GROK_SLEEP: "3", FAKE_GROK_PARTIAL: partial });
+  const result = stored(e, "failed", id).result;
+  assert.match(result.error, /timed out/);
+  assert.deepEqual(result.usage, { input: 12546 + 17024, cached: 17024, cacheWrite: 0, output: 577, reasoning: 0 }, "the sum a finished run's result would report");
+  assert.equal(result.usagePartial, true);
+  assert.equal(existsSync(join(e.root, "queue", "claimed", `${id}.stream.ndjson`)), false, "the stream file goes once read");
+});
+
+test("a finished Grok run still reads its result line from the stream file, and the file goes", () => {
+  const e = env();
+  const id = send(e, ["--to", "grok"]);
+  govern(e, ["task", "dispatch"], { FAKE_GROK_RESULT: JSON.stringify(answer) });
+  const result = stored(e, "done", id).result;
+  assert.deepEqual(result.usage, { input: 10000, cached: 9000, cacheWrite: 0, output: 200, reasoning: 50, costUsd: 0.0123 });
+  assert.equal(result.usagePartial, undefined);
+  assert.equal(existsSync(join(e.root, "queue", "claimed", `${id}.stream.ndjson`)), false);
+});
+
+test("a Claude or Grok task whose dispatcher died records what its transcript or stream file had; a Codex session naming it does not count", (t) => {
+  const e = env();
+  const claude = lib(e, t, { to: "claude" }), grok = lib(e, t, { to: "grok" });
+  const dies = (m: queue.Message) => {
+    assert.equal(queue.claim(m, "dispatcher"), true);
+    const claimed = present(queue.find(m.id), "claimed").m;
+    claimed.claim = { ...claimed.claim!, start: `${claimed.claim!.start}-gone` };
+    queue.save(claimed, "claimed");
+    return claimed;
+  };
+  const c = claude(), bare = claude(), g = grok();
+  const cm = dies(c);
+  write(join(e.env.GOVERN_CLAUDE_PROJECTS!, "-some-project", `${present(queue.runSession(cm), "the run's session id")}.jsonl`), claudeLine("msg_1", 5, 0, 900, 30));
+  dies(bare);
+  // a later Codex prompt of the thread names the Claude task: it is not that task's spend
+  write(join(e.env.XDG_STATE_HOME!, "govern", "codex-home", "sessions", "2026", "12", "11", "rollout-b.jsonl"),
+    JSON.stringify({ type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: `--- ${bare.id} [TASK] from owner to claude: check` }] } }) + "\n" + tokenCount(500, 0, 40, 0));
+  dies(g);
+  const stream = join(e.root, "queue", "claimed", `${g.id}.stream.ndjson`);
+  write(stream, grokLine("msg_0", 100, 50, 10));
+  queue.reclaimDead();
+  const result = (m: queue.Message) => present(queue.find(m.id), "failed").m.result!;
+  assert.deepEqual(result(c).usage, { input: 905, cached: 0, cacheWrite: 900, output: 30, reasoning: 0 });
+  assert.equal(result(c).usagePartial, true);
+  assert.equal(result(bare).usage, undefined);
+  assert.deepEqual(result(g).usage, { input: 150, cached: 50, cacheWrite: 0, output: 10, reasoning: 0 });
+  assert.equal(existsSync(stream), false, "read once, then removed");
 });
