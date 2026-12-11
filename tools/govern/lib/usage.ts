@@ -212,6 +212,21 @@ function codexRollout(slug: string, after: number): string | undefined {
   return hits.sort((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs)[0];
 }
 
+/** The cumulative token count a Codex session file last recorded (input, cached input, output, reasoning), or undefined when
+ *  it recorded none: what the session had spent by then. */
+export function codexTotals(text: string): { input: number; cached: number; output: number; reasoning: number } | undefined {
+  let last: Record<string, unknown> | undefined;
+  for (const line of text.split("\n")) {
+    if (!line) continue;
+    let o: any;
+    try { o = JSON.parse(line); } catch { continue; }
+    if (o?.type === "event_msg" && o.payload?.type === "token_count" && o.payload.info?.total_token_usage) last = o.payload.info.total_token_usage;
+  }
+  if (!last) return undefined;
+  const n = (k: string) => (typeof last![k] === "number" ? last![k] as number : 0);
+  return { input: n("input_tokens"), cached: n("cached_input_tokens"), output: n("output_tokens"), reasoning: n("reasoning_output_tokens") };
+}
+
 function codexCalls(file: string): Data {
   const calls: Call[] = [], owner: number[] = [];
   let prev = { input_tokens: 0, cached_input_tokens: 0, output_tokens: 0 };

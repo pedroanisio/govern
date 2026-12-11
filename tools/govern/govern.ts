@@ -947,7 +947,7 @@ async function cmdTask(a: Args): Promise<void> {
     if (!rows.length) return out("no failed messages");
     const age = (s: number) => (s < 90 ? `${s}s` : s < 5400 ? `${Math.round(s / 60)}m` : s < 48 * 3600 ? `${Math.round(s / 3600)}h` : `${Math.round(s / 86400)}d`);
     for (const r of rows)
-      out(`${r.id} ${r.state.padEnd(6)} ${r.to} [${r.project}/${r.task}] ${age(r.ageSec)} ago · ${r.cause}: ${r.reason}${r.usage ? ` · ${kTok(r.usage.input)} in, ${kTok(r.usage.output)} out` : ""}${r.costUsd !== undefined ? `, $${r.costUsd.toFixed(3)}` : ""}${r.replyKept ? ` · reply kept: ${r.replyKept}` : ""}`);
+      out(`${r.id} ${r.state.padEnd(6)} ${r.to} [${r.project}/${r.task}] ${age(r.ageSec)} ago · ${r.cause}: ${r.reason}${r.usage ? ` · ${r.usage.partial ? "at least " : ""}${kTok(r.usage.input)} in, ${kTok(r.usage.output)} out` : ""}${r.costUsd !== undefined ? `, $${r.costUsd.toFixed(3)}` : ""}${r.replyKept ? ` · reply kept: ${r.replyKept}` : ""}`);
     return out(`${rows.length} message(s) · after fixing the cause, send one again with its fix recorded: govern task retry <id> --note "<what was fixed>"`);
   }
   if (sub === "retry") {

@@ -5,6 +5,8 @@
 //   FAKE_CODEX_SCRIPTS    comma-separated JSONL files, one per successive call (counter in FAKE_CODEX_COUNTER)
 //   FAKE_CODEX_EXIT       exit code (default 0)
 //   FAKE_CODEX_HOME_OUT   append {home, files, config, authIsLink} (JSON) describing the CODEX_HOME the child saw
+//   FAKE_CODEX_ROLLOUT    JSONL lines (token counts) for the session file codex keeps under $CODEX_HOME/sessions, written
+//                         with the prompt as its first user message before the answer (so a run killed while it waits has one)
 // The text of the last agent_message is also written to the file after -o, like codex exec does.
 import { appendFileSync, readFileSync, writeFileSync, existsSync, readdirSync, lstatSync, mkdirSync } from "node:fs";
 
@@ -34,6 +36,12 @@ function barrier(then: () => void): void {
 process.stdin.on("end", () => {
   const stamp = (what: string) => { if (process.env.FAKE_CODEX_TIMES_OUT) appendFileSync(process.env.FAKE_CODEX_TIMES_OUT, `${what} ${Date.now()}\n`); };
   stamp("start");
+  if (process.env.FAKE_CODEX_ROLLOUT && process.env.CODEX_HOME) {
+    const dir = `${process.env.CODEX_HOME}/sessions/2026/12/10`;
+    mkdirSync(dir, { recursive: true });
+    const user = JSON.stringify({ type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: Buffer.concat(chunks).toString("utf8") }] } });
+    writeFileSync(`${dir}/rollout-${process.pid}.jsonl`, `${user}\n${readFileSync(process.env.FAKE_CODEX_ROLLOUT, "utf8")}`);
+  }
   barrier(() => setTimeout(() => { stamp("end"); answer(); }, Number(process.env.FAKE_CODEX_SLEEP_MS ?? 0)));
 });
 function answer(): void {

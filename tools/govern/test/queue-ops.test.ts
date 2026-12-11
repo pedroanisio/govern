@@ -495,3 +495,40 @@ test("the desk's queue line shows running N/limit per runner and points failed a
   const d = govern(e, ["desk"]).out;
   assert.match(d, /codex: 1 waiting, running 1\/2 · claude: 0 waiting, running 0\/1 · grok: 0 waiting, running 0\/1 · failed: 1 \(govern task triage\) · dispatcher:/);
 });
+
+// ---------------------------------------------------------------- what a run that died had spent
+
+const tokenCount = (input: number, cached: number, output: number, reasoning: number) =>
+  JSON.stringify({ type: "event_msg", payload: { type: "token_count", info: { total_token_usage: { input_tokens: input, cached_input_tokens: cached, output_tokens: output, reasoning_output_tokens: reasoning } } } }) + "\n";
+
+test("a Codex run killed at its timeout records what its session file had counted, as a lower bound, and is still charged as reserved", () => {
+  const e = env();
+  const rollout = join(e.root, "rollout.jsonl");
+  write(rollout, tokenCount(800, 100, 90, 10) + tokenCount(1200, 200, 300, 50));
+  const id = send(e, ["--timeout", "1"]);
+  fails(e, reply(e, "ok", answer), { FAKE_CODEX_SLEEP_MS: "2500", FAKE_CODEX_ROLLOUT: rollout });
+  const result = stored(e, "failed", id).result;
+  assert.match(result.error, /ETIMEDOUT|timed out/);
+  assert.deepEqual(result.usage, { input: 1200, cached: 200, cacheWrite: 0, output: 300, reasoning: 50 }, "the last count of the session");
+  assert.equal(result.usagePartial, true);
+  assert.match(govern(e, ["task", "triage"]).out, new RegExp(`${id} .*· at least \\S+ in, \\S+ out`));
+});
+
+test("a task whose dispatcher died records what its Codex session had spent; with no session file, no usage", (t) => {
+  const e = env();
+  const make = lib(e, t);
+  const dies = (m: queue.Message) => {
+    assert.equal(queue.claim(m, "dispatcher"), true);
+    const claimed = present(queue.find(m.id), "claimed").m;
+    claimed.claim = { ...claimed.claim!, start: `${claimed.claim!.start}-gone` };
+    queue.save(claimed, "claimed");
+  };
+  const spent = make(), none = make();
+  write(join(e.env.XDG_STATE_HOME!, "govern", "codex-home", "sessions", "2026", "12", "10", "rollout-a.jsonl"),
+    JSON.stringify({ type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: `Thread (oldest first):\n--- ${spent.id} [TASK] from owner to codex: check` }] } }) + "\n" + tokenCount(500, 0, 40, 0));
+  dies(spent); dies(none);
+  queue.reclaimDead();
+  assert.deepEqual(present(queue.find(spent.id), "failed").m.result!.usage, { input: 500, cached: 0, cacheWrite: 0, output: 40, reasoning: 0 });
+  assert.equal(present(queue.find(spent.id), "failed").m.result!.usagePartial, true);
+  assert.equal(present(queue.find(none.id), "failed").m.result!.usage, undefined);
+});

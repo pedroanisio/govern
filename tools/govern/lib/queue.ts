@@ -20,10 +20,10 @@ import { repo, projectsDir, queueDir, config as workspaceConfig, expandPlacehold
 import { frozenOf, frozenMessage } from "./project.ts";
 import * as allowances from "./allowances.ts";
 import * as jobs from "./jobs.ts";
-import { cost } from "./usage.ts";
+import { cost, codexTotals } from "./usage.ts";
 import { identity, live, withMutex } from "./locks.ts";
 import { prepareGrokHome, syncBackAuth } from "./grokhome.ts";
-import { prepareCodexHome, syncBackCodexAuth } from "./codexhome.ts";
+import { prepareCodexHome, syncBackCodexAuth, codexHome } from "./codexhome.ts";
 import { parseEvents, execArgs, validate, validUsage, type Usage } from "./codex.ts";
 import { type CheckDef, type ConfigChecks, configChecks, declared, verify, resolveNamed, checkNames, verifyDeclared, type Verification } from "./replycheck.ts";
 import { obj, arr, str, bool, posInt, record, literal, parseFile, keyPath, reject, type Shape } from "./shape.ts";
@@ -136,7 +136,7 @@ export interface Message {
   remote?: { peer: string; id: string };
   relay?: { attempts: number; lastError: string; nextAt: string };
   /** failure: where a dispatched run went wrong, the runner itself ("runner") or the reply it gave ("reply": empty, not JSON, off schema). */
-  result?: { profile?: string; profileHash?: string; closedBy?: string; note?: string; agent: string; ok: boolean; /** the model command as run */ command?: string[]; usage?: Usage & { costUsd?: number }; turns?: number; seconds: number; reply?: string; error?: string; failure?: "runner" | "reply";
+  result?: { profile?: string; profileHash?: string; closedBy?: string; note?: string; agent: string; ok: boolean; /** the model command as run */ command?: string[]; usage?: Usage & { costUsd?: number }; /** usage is a lower bound (RunOut) */ usagePartial?: true; turns?: number; seconds: number; reply?: string; error?: string; failure?: "runner" | "reply";
     /** The run's envelope was repaired by one call; `repair` is that call (usage, seconds, and the engine and model that made it). */
     repaired?: true; repair?: Repair };
 }
@@ -159,7 +159,7 @@ const MESSAGE: Shape<Message> = obj({
   retryOf: str, retryNote: str, retries: arr(obj({ id: str, note: str, at: str })), verification: VERIFICATION, check: arr(str), verify: arr(str), repaired: yes,
   claim: obj({ by: str, pid: posInt }, { start: str, at: str }), remote: obj({ peer: str, id: str }), relay: obj({ attempts: number, lastError: str, nextAt: str }),
   result: obj({ agent: str, ok: bool, seconds: number }, {
-    profile: str, profileHash: str, closedBy: str, note: str, command: arr(str), usage: USAGE, turns: number, reply: str, error: str, failure: literal("runner", "reply"), repaired: yes, repair: REPAIR,
+    profile: str, profileHash: str, closedBy: str, note: str, command: arr(str), usage: USAGE, usagePartial: (v: unknown, p: string) => (v === true ? true as const : reject(p, `must be true, got ${JSON.stringify(v)}`)), turns: number, reply: str, error: str, failure: literal("runner", "reply"), repaired: yes, repair: REPAIR,
   }),
 });
 
@@ -411,11 +411,33 @@ export function claimState(m: Message): "live" | "dead" | "unknown" {
   return live(m.claim) ? "live" : "dead";
 }
 
+/** What a Codex run of message `id` that ended without its usage had already spent: the last token count of the session
+ *  file the sealed codex wrote (under the private CODEX_HOME) since `since`, found by the message id its prompt names. A
+ *  lower bound (the last call's tokens after its count are missing); undefined when no such file, or no count, exists. */
+export function codexSpentSoFar(id: string, since: number): Usage | undefined {
+  const root = join(codexHome(), "sessions"), needle = `--- ${id} [`;
+  if (!existsSync(root)) return undefined;
+  const files = (readdirSync(root, { recursive: true }) as string[]).filter((f) => f.endsWith(".jsonl")).map((f) => join(root, f))
+    .filter((f) => { try { return statSync(f).mtimeMs >= since - 60_000; } catch { return false; } })
+    .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+  for (const f of files) {
+    const text = readFileSync(f, "utf8");
+    if (!text.includes(needle)) continue;
+    const t = codexTotals(text);
+    if (!t) return undefined;
+    const u = { input: t.input, cached: t.cached, cacheWrite: 0, output: t.output, reasoning: t.reasoning };
+    return validUsage(u) ? u : undefined;
+  }
+  return undefined;
+}
+
 /** Under the claim guard; never retry a run whose external effects and spend are unknown. */
 function failClaim(m: Message, by: string, note?: string, reason?: string): Message {
   const error = reason ?? (m.claim ? `${m.claim.by} died during the run` : "unknown holder; run interrupted");
   const to = LEGACY_OWNER(m);
-  m.result = { agent: m.to, ok: false, seconds: 0, error, closedBy: by, ...(note ? { note } : {}) };
+  // A Codex run leaves its session file behind: what it had spent by then is recorded, as a lower bound (still settled as reserved).
+  const spent = m.claim ? codexSpentSoFar(m.id, m.claim.at ? Date.parse(m.claim.at) : Date.parse(m.created)) : undefined;
+  m.result = { agent: m.to, ok: false, seconds: 0, error, closedBy: by, ...(note ? { note } : {}), ...(spent ? { usage: spent, usagePartial: true as const } : {}) };
   save(m, "claimed");
   if (!move(m, "claimed", "failed")) fail(`message ${m.id} could not be moved to failed`);
   allowances.settle(`task:${m.id}`, {});
@@ -502,7 +524,8 @@ export interface TriageRow {
   id: string; state: "failed" | "done"; to: string; from: string; project: string; task: string; kind: string; created: string; ageSec: number;
   /** dispatcher error, parse failure, dead claim, expired, held (refused or stopped before it ran) or unverified reply. */
   cause: string; reason: string;
-  usage?: { input: number; output: number }; costUsd?: number;
+  /** partial: what the run had spent when it died, read from its session file (a lower bound). */
+  usage?: { input: number; output: number; partial?: true }; costUsd?: number;
   /** The kept whole reply, relative to the folder that holds the queue: queue/failed/<id>.reply.txt. */
   replyKept?: string;
 }
@@ -529,7 +552,7 @@ export function triage(o: { all?: boolean; project?: string; to?: string } = {},
     rows.push({
       id: m.id, state, to: m.to, from: m.from, project: m.project, task: m.task, kind: m.kind, created: m.created,
       ageSec: Math.max(0, Math.round((now - Date.parse(m.created)) / 1000)), ...causeOf(m, state),
-      ...(u ? { usage: { input: u.input, output: u.output } } : {}), ...(u?.costUsd != null ? { costUsd: u.costUsd } : {}),
+      ...(u ? { usage: { input: u.input, output: u.output, ...(m.result?.usagePartial ? { partial: true as const } : {}) } } : {}), ...(u?.costUsd != null ? { costUsd: u.costUsd } : {}),
       ...(existsSync(kept) ? { replyKept: relative(dirname(QUEUE()), kept) } : {}),
     });
   }
@@ -722,6 +745,9 @@ function childEnv(): NodeJS.ProcessEnv {
 /** spendUnknown: the run may have spent model money that no usage figure shows (a timeout, a missing or incomplete usage): it settles as reserved, never as 0. */
 export interface RunOut { text?: string; /** Claude asked for structured output and returned none: the prose it answered instead, kept for the envelope repair, never a reply. */ prose?: string;
   usage?: Usage & { costUsd?: number }; turns?: number; error?: string; spendUnknown?: boolean;
+  /** usage is what the run had spent when it ended without reporting its own (killed, timed out, its dispatcher dead), read
+   *  from the engine's session file: a lower bound. The run still settles as reserved (spendUnknown). */
+  usagePartial?: true;
   /** The model command as run: binary and arguments (the prompt goes on stdin or in a file, never here). */ command?: string[] }
 
 export interface SealedOpts { model?: string; lastMessage: string; schema?: string; /** Claude only: the reserved model dollars, a hard cap on the run. */ maxBudgetUsd?: number; /** Codex only: the reasoning effort (default: GOVERN_QUEUE_CODEX_EFFORT, else medium). */ effort?: string }
@@ -1188,6 +1214,11 @@ function runClaimed(m: Message, pass: Pass, o: DispatchOpts): string[] {
     if (!started) allowances.release(taskId);
     r = { error: `${started ? "runner failed" : "task preparation failed"}: ${e instanceof Error ? e.message : String(e)}`, spendUnknown: started };
   }
+  if (r.spendUnknown && !r.usage && sealed?.engine === "codex") {
+    // Killed or timed out before its last count reached the stream: its session file still has what it spent so far.
+    const spent = codexSpentSoFar(m.id, t0);
+    if (spent) r = { ...r, usage: spent, usagePartial: true };
+  }
   // A run that finished (exit 0, no error) with text that does not parse gets ONE repair call: never more, whatever the model answers.
   let reply: { kind: string; summary: string; body: string } | { error: string } = r.error ? { error: r.error } : parseReply(r.text);
   let rr: RunOut | undefined, repair: Repair | undefined, repairText: string | undefined;
@@ -1207,7 +1238,7 @@ function runClaimed(m: Message, pass: Pass, o: DispatchOpts): string[] {
   allowances.settle(taskId, sumActual(usdOf(r, sealed?.model), rr ? usdOf(rr, sealed?.engine === "claude" ? REPAIR_CLAUDE_MODEL : undefined) : undefined));
   const seconds = Math.round((Date.now() - t0) / 1000);
   const ok = !("error" in reply);
-  m.result = { agent: m.to, ok, ...(sealed ? { profile: sealed.name, profileHash: profileHash(reg, sealed) } : {}), ...(r.command ? { command: r.command } : {}), usage: r.usage, turns: r.turns, seconds, ...(ok ? {} : { error: (reply as any).error, failure: r.error ? "runner" as const : "reply" as const }), ...(repaired ? { repaired: true as const } : {}), ...(repair ? { repair } : {}) };
+  m.result = { agent: m.to, ok, ...(sealed ? { profile: sealed.name, profileHash: profileHash(reg, sealed) } : {}), ...(r.command ? { command: r.command } : {}), usage: r.usage, ...(r.usagePartial ? { usagePartial: true as const } : {}), turns: r.turns, seconds, ...(ok ? {} : { error: (reply as any).error, failure: r.error ? "runner" as const : "reply" as const }), ...(repaired ? { repaired: true as const } : {}), ...(repair ? { repair } : {}) };
   // The check runs before the reply is filed, so it never reaches its reader without the mark.
   const chosen = resolveNamed(m.check ?? [], sealed?.checks, cfg.checks?.named ?? {});
   const verification = ok ? verify(declared(m.kind, (reply as any).kind, sealed?.check, fromConfig, [...chosen.found, ...(m.verify ? [verifyDeclared(m.verify)] : [])]),
