@@ -96,9 +96,8 @@ are: the changelog and the press release ([press/release.md](../press/release.md
 - The first line after the title names where the document belongs: `Part of [govern](../README.md).`, or
   `One of the [govern extensions](../README.md).` in an extension's folder.
 - Links are relative, to files that exist, and a `#anchor` names a heading of the target.
-- A document has no frontmatter and no notice that it may be wrong: what it says is kept true by the tests below, and
-  an agent follows it. `test/docindex.test.ts` fails on a "may be a hallucination" notice. Site pages and prompts
-  have frontmatter of their own, with their own keys.
+- A document carries no notice that it may be wrong: what it says is kept true by the tests below, and an agent
+  follows it. `test/docindex.test.ts` fails on a "may be a hallucination" notice anywhere in the repository.
 - Write the rule, not the history: "a stage with no check needs `--note`", not "since 0.3, a stage…".
 - `SKILL.md` stays at most 9,000 bytes: it is read at the start of every session. Detail goes to `REFERENCE.md`, whose
   section headings are stable and listed at its top.

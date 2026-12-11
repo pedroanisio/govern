@@ -68,6 +68,7 @@ See [PEERS.md](docs/PEERS.md).
 ## Start
 
 The owner's one screen is `govern desk`: every lane, their inbox, the queue and today's tokens.
+To read state from a program, `govern status`, `brief`, `jobs`, `desk`, `usage` and `task list` take `--json` and print the same values as JSON (the manpage's OPTIONS gives each shape): parse that, never the text, which may change.
 One session works one lane; the other lanes wait in their files, not in open chat tabs.
 A session that starts in a lane's folder (or with `GOVERN_LANE=<slug>`) already has its work segment: the `govern hook session-start` hook (`govern install-skill` prints the line to add) opens it on the lane's current stage.
 

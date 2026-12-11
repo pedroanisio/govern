@@ -518,7 +518,30 @@ export const behaviourText = (b: Behaviour): string =>
 
 /** The `govern usage` text for lanes `slugs` (every lane when undefined) since `since` (ms, optional): per-lane segment
  *  rows with totals, codex asks and machine time, conversation turns, allowances, the baseline and the targets. */
-export function report(slugs: string[] | undefined, since?: number): string {
+export function report(slugs: string[] | undefined, since?: number): string { return usageReport(slugs, since).text; }
+
+/** One lane in `govern usage --json`: the same rows the text shows, as numbers. Machine lines stay text. */
+export interface LaneUsage {
+  lane: string;
+  segments: { start: string; stage: string; engine: string; totals: Totals; behaviour: Behaviour; warnings: string[] }[];
+  unsegmented: { basis: string; totals: Totals }[];
+  asks: { steps: number; prompts: Record<string, number>; calls: number; input: number; cached: number; output: number; failedVerification: number } | null;
+  total: Totals & { behaviour: Behaviour };
+  machine: string[];
+}
+/** What `govern usage --json` prints. */
+export interface UsageData {
+  lanes: LaneUsage[];
+  conversations: { id: string; lane: string | null; turns: number; input: number; output: number; usd: number; unknownCosts: number }[];
+  allowances: string[];
+  baseline: { mainMedianCtx: number; subagentMedianCtx: number; source: string } | null;
+  target: { avgCtx: number };
+  unattributed: string[];
+}
+
+/** The usage report as text and as data, built from the same rows. */
+export function usageReport(slugs: string[] | undefined, since?: number): { text: string; data: UsageData } {
+  const data: UsageData = { lanes: [], conversations: [], allowances: [], baseline: null, target: { avgCtx: CTX_WARN }, unattributed: [] };
   const segs = attribute(segments(slugs)).filter((s) => !since || s.start >= since);
   // machine time and money (jobs run on resources) come from the lane's ledger, beside the tokens
   const machine = (v: string) => machineLines(machineEntries(ledgerFile(v)).filter((e) => !since || Date.parse(String(e["t"])) >= since));
@@ -538,25 +561,31 @@ export function report(slugs: string[] | undefined, since?: number): string {
     const mach = machine(v);
     const un = unseg.filter((u) => u.slug === v);
     if (!vs.length && !asks.length && !mach.length && !un.length) continue;
+    const lane: LaneUsage = { lane: v, segments: [], unsegmented: [], asks: null, total: { ...totals([]), behaviour: behaviour([]) }, machine: mach };
+    data.lanes.push(lane);
     L.push(`## ${v}`, head);
     for (const s of vs) {
       const t = totals(s.calls, s.ownerTurns);
       const when = new Date(s.start).toISOString().slice(5, 16).replace("T", " ");
       const flags = [t.avgCtx > CTX_WARN ? "ctx>limit" : "", t.subCalls ? `${t.subCalls} subagent calls` : "", s.calls.length === 0 ? "no transcript found" : "", s.coarse ? "turn granularity (no turn start times: turns placed by their end)" : ""].filter(Boolean);
       const b = behaviourText(behaviour(s.tools));
+      lane.segments.push({ start: new Date(s.start).toISOString(), stage: s.stage, engine: s.engine, totals: t, behaviour: behaviour(s.tools), warnings: flags });
       L.push(row(`${when} ${s.stage} ${s.engine}`, t) + (b ? `  ${b}` : "") + (flags.length ? `  ⚠ ${flags.join(", ")}` : ""));
     }
     for (const basis of ["GOVERN_LANE", "cwd", "queue"] as const) {
       const calls = un.filter((u) => u.basis === basis).flatMap((u) => u.calls);
-      if (calls.length) L.push(row(`unsegmented · ${basisLabel(basis)}`, totals(calls)));
+      if (calls.length) { lane.unsegmented.push({ basis, totals: totals(calls) }); L.push(row(`unsegmented · ${basisLabel(basis)}`, totals(calls))); }
     }
     if (asks.length) {
       const a = asks.reduce((x, e) => ({ in: x.in + (e.usage?.input ?? 0), out: x.out + (e.usage?.output ?? 0), cached: x.cached + (e.usage?.cached ?? 0), calls: x.calls + (e.calls ?? 1), bad: x.bad + (e.ok ? 0 : 1) }), { in: 0, out: 0, cached: 0, calls: 0, bad: 0 });
-      const names = Object.entries(asks.reduce((m: Record<string, number>, e) => ((m[e.prompt] = (m[e.prompt] ?? 0) + 1), m), {})).map(([k, n]) => `${k}×${n}`).join(", ");
+      const prompts = asks.reduce((m: Record<string, number>, e) => ((m[e.prompt] = (m[e.prompt] ?? 0) + 1), m), {});
+      const names = Object.entries(prompts).map(([k, n]) => `${k}×${n}`).join(", ");
+      lane.asks = { steps: asks.length, prompts, calls: a.calls, input: a.in, cached: a.cached, output: a.out, failedVerification: a.bad };
       L.push(`codex ask: ${asks.length} steps (${names}), ${a.calls} calls, ${kTok(a.in)} in (${a.in ? Math.round((a.cached / a.in) * 100) : 0}% cached), ${kTok(a.out)} out${a.bad ? `, ${a.bad} failed verification` : ""}`);
     }
     const t = totals([...vs.flatMap((s) => s.calls), ...un.flatMap((u) => u.calls)], vs.reduce((a, s) => a + s.ownerTurns, 0));
-    const b = behaviourText(vs.map((s) => behaviour(s.tools)).reduce(addB, behaviour([])));
+    const tb = vs.map((s) => behaviour(s.tools)).reduce(addB, behaviour([])), b = behaviourText(tb);
+    lane.total = { ...t, behaviour: tb };
     L.push(row("TOTAL conversation", t) + (b ? `  ${b}` : ""));
     if (t.owner) L.push(`per message from you: ${kTok(Math.round(t.inputSide / t.owner))} input-side tokens`);
     L.push(...mach, "");
@@ -567,20 +596,24 @@ export function report(slugs: string[] | undefined, since?: number): string {
     if(!runs.length)continue;
     const input=runs.reduce((n,r)=>n+(r.usage?.input??0),0),output=runs.reduce((n,r)=>n+(r.usage?.output??0),0);
     const usd=runs.reduce((n,r)=>n+(r.usage?.costUsd??0),0),unknown=runs.filter(r=>r.host&&r.usage?.costUsd===undefined).length;
+    data.conversations.push({ id: s.id, lane: s.lane ?? null, turns: runs.length, input, output, usd, unknownCosts: unknown });
     L.push(`govern conversations: ${s.id}${s.lane?` [${s.lane}]`:''}: ${runs.length} turns, ${input} in, ${output} out, $${usd.toFixed(2)} recorded${unknown?`, ${unknown} costs unknown`:''}`);
   }
   if (!L.length) L.push("no govern work segments or asks recorded yet");
   const allow = allowances.shown();
+  data.allowances = allow;
   if (allow.length) L.push("## allowances (used, reserved, left)", ...allow.map((l) => `  ${l}`), "");
   const base = baseline(); // the chat baseline the workspace measured, if its config gives one
+  if (base) data.baseline = { mainMedianCtx: base.mainMedianCtx, subagentMedianCtx: base.subagentMedianCtx, source: base.source };
   if (base) L.push(`baseline (chat way): median context per call ${kTok(base.mainMedianCtx)} main session, ${kTok(base.subagentMedianCtx)} subagent — ${base.source}`);
   L.push(`target: avg ctx ≤ ${kTok(CTX_WARN)}, no subagent calls in production; in-side = input + cache read + cache write; ~usd only for models in prices.json`);
   if (!slugs) {
     const day = Date.now() - UTC_DAY;
     const attributed = new Set<string>([...su.ctx.segments.filter((s) => s.end >= day).map((s) => s.slug), ...su.used.filter((u) => u.calls.some((c) => c.t >= day)).map((u) => u.slug)]);
-    L.push("", ...unattributedLines(su.stray, attributed));
+    data.unattributed = unattributedLines(su.stray, attributed);
+    L.push("", ...data.unattributed);
   }
-  return L.join("\n");
+  return { text: L.join("\n"), data };
 }
 
 /** Context size of the current Claude Code session's latest call (from the transcript tail). */

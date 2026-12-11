@@ -329,14 +329,17 @@ export function openSegments(): Map<string, OpenSegment> {
  *  Process files are not degraded per lane: they are read once here, before any lane, and a bad one stops the whole
  *  listing (exit 4). Every lane's stages, gates and checks come from that shared config, so with a broken process
  *  file no lane's row would be trustworthy. */
-export function laneRows(slugs: string[], row: (slug: string, p: Project) => string, indent = ""): { rows: string[]; failed: number } {
+export function laneRows(slugs: string[], row: (slug: string, p: Project) => string, indent?: string): { rows: string[]; failed: number };
+/** The same, with each lane's row of type T, and `unreadable` giving the row of a lane that could not be read. */
+export function laneRows<T>(slugs: string[], row: (slug: string, p: Project) => T, indent: string, unreadable: (slug: string, message: string) => T): { rows: T[]; failed: number };
+export function laneRows<T>(slugs: string[], row: (slug: string, p: Project) => T, indent = "", unreadable?: (slug: string, message: string) => T): { rows: T[]; failed: number } {
   if(slugs.some(s=>{try{return !JSON.parse(readFileSync(stateFile(s),"utf8")).processSnapshot;}catch{return true;}}))processes();
   let failed = 0;
   const rows = slugs.map((s) => {
     try { return row(s, load(s)); } catch (e) {
       if (!(e instanceof GovernError)) throw e;
       failed++;
-      return `${indent}${s} ✖ ${e.message}`;
+      return unreadable ? unreadable(s, e.message) : `${indent}${s} ✖ ${e.message}` as T;
     }
   });
   return { rows, failed };
@@ -592,6 +595,38 @@ export function brief(p: Project, o: { notes?: number } = {}): string {
     for (const x of notes) L.push(`- ${x.at.slice(0, 16).replace("T", " ")} [${x.stage}] ${clip(x.text, 240)}`);
   }
   return L.join("\n");
+}
+
+/** What `govern brief <slug> --json` prints: the brief's facts as fields. The text brief stays the form a session reads. */
+export function briefData(p: Project, o: { notes?: number } = {}): Record<string, unknown> {
+  const pr = processOf(p), list = stagesOf(p), led = readJsonl(ledgerFile(p.slug));
+  const rel = (f: string) => relative(repo(), f);
+  const chk = checkOf(p), notes = p.notes.slice(-(o.notes ?? 8));
+  const files = Object.fromEntries(Object.keys(p.files).map((k) => { const f = resolveFile(p, k); return [k, f ? rel(f) : null]; }));
+  const pending = pendingCheckChanges(p, led);
+  return {
+    slug: p.slug, title: p.title, process: pr.name, kind: p.kind, ...(pr.kinds !== undefined ? { lang: p.lang } : {}),
+    ...(p.parent ? { parent: p.parent } : {}),
+    stage: p.stage, stageNumber: list.indexOf(p.stage) + 1, stages: list, finished: !!p.finished, folder: rel(projectDir(p.slug)),
+    frozen: p.frozen ? frozenNote(p.frozen) : null, importQuarantined: importQuarantined(led), drift: driftWarning(p, led) ?? null,
+    manual: manualOf(pr) ? `govern manual ${pr.name}` : null,
+    exit: exitCondition(p) ?? null,
+    check: chk ? { command: chk, set: !!p.commands[chk] } : null,
+    checkChangesPending: pending.map((x) => x.stage),
+    approvals: pr.gates.map((g) => {
+      const a = p.approvals[g.name], ok = gateApproved(p, g);
+      return { gate: g.name, approved: ok, ...(ok && a ? { at: a.at, quote: a.quote, ...(a.by ? { by: a.by } : {}), ...(a.delegation ? { delegatedBy: a.delegation.by } : {}) } : {}) };
+    }),
+    after: (p.after ?? []).map(afterMet),
+    files, commands: p.commands,
+    lastJobs: led.filter((e) => e.kind === "job").slice(-3).map((j) => ({ id: j.id, status: j.status ?? "started", ...(j.exit != null ? { exit: j.exit } : {}) })),
+    decisions: notes.map((x) => ({ at: x.at, stage: x.stage, text: x.text, ...(x.by ? { by: x.by } : {}) })), decisionsTotal: p.notes.length,
+    ...(p.workflow ? { workflow: { active: p.workflow.active, waiting: p.workflow.waiting, ...(p.workflow.loops ? { loops: p.workflow.loops } : {}), ...(p.workflow.loopMarks ? { loopMarks: p.workflow.loopMarks } : {}) } } : {}),
+    ...(p.data ? { data: p.data } : {}),
+    ...(p.humanTasks ? { humanTasks: p.humanTasks } : {}),
+    ...(p.processSnapshot ? { processRevision: { revision: p.processSnapshot.revision, hash: p.processSnapshot.hash } } : {}),
+    unacknowledgedAlerts: (p.alerts ?? []).filter((a) => !a.acknowledgedAt).length,
+  };
 }
 
 /** The authority and evidence behind a delegated decision, for status and brief. */
