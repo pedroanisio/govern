@@ -9,6 +9,13 @@ All notable changes to govern are documented here, following Keep a Changelog.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-11
+
+### Upgrading
+
+- This release refuses a workspace made by an earlier govern until it is migrated: a lane without `process`, a lane's `lang`, the config's `workflow` or `packages`, and a process's `exitFrom` each stop the command and name the script. Preview the changes with `node tools/govern/scripts/migrate-workspace.ts <workspace>`, then run it again with `--apply`. It names each lane's process; keeps each lane's `lang` as `data.lang` and declares the field in the workspace's own processes (with `en` by default, as before) and in definitions frozen in lanes; turns a prompt's `{{lang}}` into `{{data.lang}}`; gives each stage its exit condition from the workflow document, turns `packages` into `paths.packages`, and installs the `video` or `infographic` example when the workspace's lanes use it. It writes nothing while a lane of a built-in process (`dev`, `ops`) has a language other than `en`, which such a process cannot declare: give the workspace its own copy of that process first. It cannot fix a program of yours that reads `"lang"` from a lane's `govern.json`; it lists each such line under "check by hand", to read `data.lang` instead.
+- `govern new` takes `--process NAME` (or the config's `"defaultProcess"`); `--kind ops` alone no longer picks a process, and `--lang L` is `--data '{"lang":"L"}'`.
+
 ### Added
 
 - A process's publish text may name case fields: `{data.FIELD}` is the field as text (a list as its JSON text), as in a command, and a field the case lacks fails the publish.
