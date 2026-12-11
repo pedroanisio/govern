@@ -18,10 +18,13 @@ For coding agents changing this repository. To operate govern rather than change
 npm run -s typecheck                                   # tsc, no output when clean
 npm test                                               # the whole suite (about 2,000 tests, several minutes)
 node --test test/docindex.test.ts test/manpage.test.ts # one or more suites
-npm run -s coverage                                    # what CI runs: the suite with branch-coverage floors
+npm run -s coverage                                    # the suite with branch-coverage floors
+npm run -s check                                       # what a push must pass: type check, coverage, package build
 ```
 
 Run the type check and the suites near your change while working, and the whole suite before you finish.
+There is no hosted CI: nothing checks a push on GitHub, so run `npm run -s check` before pushing to `main`.
+Releasing is in [docs/DEVELOPING.md](tools/govern/docs/DEVELOPING.md#releasing).
 
 ## Where things are
 

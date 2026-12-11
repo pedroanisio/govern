@@ -9,6 +9,10 @@ All notable changes to govern are documented here, following Keep a Changelog.
 
 ## [Unreleased]
 
+### Changed
+
+- govern has no hosted CI: the GitHub Actions workflow is gone, so a push runs nothing on GitHub. `npm run check` runs what it ran (the type check, the suite under the coverage floors, the package build) on your machine, and `npm run release` publishes the GitHub Release of a pushed, tagged release commit, refusing an unclean tree, a missing or unpushed tag, or a release that exists (docs/DEVELOPING.md, Releasing).
+
 ## [0.4.1] - 2026-12-11
 
 ### Fixed

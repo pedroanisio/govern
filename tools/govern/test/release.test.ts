@@ -96,3 +96,19 @@ test('release notes select only the current section and reject missing or empty 
   assert.throws(() => releaseNotes(text, 'missing'), /missing/i);
   assert.throws(() => releaseNotes(`## [${pkg.version}] - 2026-10-15\n\n`, pkg.version), /empty/i);
 });
+
+test('release refuses unless the release commit is checked out, clean, tagged with an annotated tag and pushed, and not yet released', async () => {
+  const { refusal } = await import('../scripts/release.ts');
+  const head = 'a'.repeat(40), other = 'b'.repeat(40);
+  const ok = { version: '1.2.3', head, dirty: [] as string[], localTag: { commit: head, annotated: true }, remoteTag: head, released: false };
+  assert.equal(refusal(ok), undefined);
+  assert.match(refusal({ ...ok, dirty: ['tools/govern/govern.ts'] })!, /uncommitted changes \(tools\/govern\/govern\.ts\)/);
+  const { localTag: _, ...untagged } = ok;
+  assert.match(refusal(untagged)!, /no tag govern-v1\.2\.3: .*git tag -a govern-v1\.2\.3/);
+  assert.match(refusal({ ...ok, localTag: { commit: head, annotated: false } })!, /lightweight tag/);
+  assert.match(refusal({ ...ok, localTag: { commit: other, annotated: true } })!, /is on bbbbbbb, not on the checked-out aaaaaaa/);
+  const { remoteTag: __, ...unpushed } = ok;
+  assert.match(refusal(unpushed)!, /origin has no govern-v1\.2\.3: git push origin main and git push origin govern-v1\.2\.3/);
+  assert.match(refusal({ ...ok, remoteTag: other })!, /origin's govern-v1\.2\.3 is on bbbbbbb/);
+  assert.match(refusal({ ...ok, released: true })!, /already exists/);
+});

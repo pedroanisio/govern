@@ -7,7 +7,9 @@
     "typecheck": "tsc -p tsconfig.json",
     "coverage": "node --disable-warning=ExperimentalWarning scripts/coverage.ts",
     "test": "node --disable-warning=ExperimentalWarning --test 'test/*.test.ts'",
-    "package": "node --disable-warning=ExperimentalWarning scripts/package.ts"
+    "package": "node --disable-warning=ExperimentalWarning scripts/package.ts",
+    "check": "npm run -s typecheck && npm run -s coverage && npm run -s package",
+    "release": "node --disable-warning=ExperimentalWarning scripts/release.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.0",

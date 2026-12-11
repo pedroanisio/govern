@@ -16,10 +16,11 @@ From `tools/govern`:
 npm ci                     # the dev dependencies: typescript and @types/node
 npm run -s typecheck       # tsc -p tsconfig.json
 npm test                   # every suite in test/, with node --test
+npm run -s check           # what a push must pass: the type check, the suite under coverage, the package build
 ```
 
-CI ([.github/workflows/govern.yml](../../../.github/workflows/govern.yml)) runs the type check, the suite under coverage
-and the package build on every push and pull request that touches govern.
+govern has no hosted CI: nothing runs on GitHub when you push. `npm run -s check` is the check, run on your machine before
+you push to `main`; it stops at the first step that fails.
 
 ## Coverage
 
@@ -49,21 +50,25 @@ requires normal process exit; a forcibly killed process may leave no profile.
 
 ## Releasing
 
-The release version lives in `package.json`. Bump its `version` field and add a matching dated section to
-[CHANGELOG.md](../CHANGELOG.md). Run the checks and build:
+The release version lives in `package.json`. Bump its `version` field (and `package-lock.json`'s) and turn
+`## [Unreleased]` in [CHANGELOG.md](../CHANGELOG.md) into a dated `## [X.Y.Z] - YYYY-MM-DD` section. Then, from
+`tools/govern`:
 
 ```sh
-cd tools/govern
 npm ci
-npm run -s typecheck
-npm test
-npm run -s package
+npm run -s check                                   # type check, suite under coverage, package build
+git commit -m "chore(govern): release X.Y.Z" ...    # the version and changelog files, named
+git tag -a govern-vX.Y.Z -m "govern X.Y.Z"
+git push origin main && git push origin govern-vX.Y.Z
+npm run release                                    # publishes the GitHub Release; -- --dry-run to see the command
 ```
 
-Commit as `chore(govern): release X.Y.Z`, create an annotated tag `govern-vX.Y.Z` on that commit
-(`git tag -a govern-vX.Y.Z -m "govern X.Y.Z"`), then push the commit and tag (`git push origin main` and
-`git push origin govern-vX.Y.Z`). CI tests, builds the package, checks that the tag matches the version, and publishes
-the GitHub Release with that version's changelog notes. A missing or empty changelog section fails publication.
+`npm run release` ([scripts/release.ts](../scripts/release.ts)) is what a hosted release job would do, run on your
+machine with your `gh` login. It refuses, publishing nothing, unless the working tree is clean, the checked-out commit
+carries the annotated tag `govern-vX.Y.Z` for `package.json`'s version, origin has that tag on the same commit, and no
+release of it exists yet. It then runs `npm run check` again, checks the tag against the version, writes that version's
+changelog section as the notes (a missing or empty section stops it) and creates the release with the package and
+`SHA256SUMS`.
 
 The local build writes `generated/govern-package/govern-X.Y.Z.tar.gz` and `generated/govern-package/SHA256SUMS` at the
 repository root. It packs tracked files only: a new file that is not added to git is not in the package. It excludes
