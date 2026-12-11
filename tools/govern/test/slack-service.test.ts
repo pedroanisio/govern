@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { readFileSync, statSync } from "node:fs";
 import { makeEnv, childEnv, setConfig } from "./helpers.ts";
-import { installServices, serviceUnits } from "../ext/slack/service.ts";
+import { installServices, serviceUnits, serviceAgents } from "../ext/slack/service.ts";
+import { driveUnit, driveAgent } from "../ext/business/service.ts";
+import { agentPlist } from "../lib/launchd.ts";
 import { commands } from "../ext/slack/index.ts";
 import { GovernError, parseArgs } from "../lib/util.ts";
 import { unitGovern } from "../lib/systemd.ts";
@@ -70,4 +72,41 @@ test("installer and CLI write private user units only, print instructions, and r
     assert.match(output.join(""), /systemctl --user daemon-reload/);
     assert.match(output.join(""), /enable --now govern-slack-listen.service govern-slack-notify.service govern-slack-digest.timer/);
   } finally { process.env = before; }
+});
+
+const argsOf = (plist: string) => [...plist.split("<key>ProgramArguments</key>")[1]!.split("</array>")[0]!.matchAll(/<string>(.*?)<\/string>/g)].map((m) => m[1]);
+
+test("on macOS the Slack services are launchd agents: listen and notify kept alive, the digest once a day", () => {
+  const agents = serviceAgents("/opt/Program Files/govern", "/work/a&b", "/opt/homebrew/bin:/usr/bin", "/work/a&b/slack");
+  assert.deepEqual(Object.keys(agents), ["dev.govern.slack-listen", "dev.govern.slack-notify", "dev.govern.slack-digest"]);
+  assert.deepEqual(argsOf(agents["dev.govern.slack-listen"]!), ["/opt/Program Files/govern", "slack", "listen", "--loop", "--interval", "60"]);
+  assert.deepEqual(argsOf(agents["dev.govern.slack-notify"]!), ["/opt/Program Files/govern", "slack", "notify", "--loop", "--interval", "30"]);
+  for (const loop of ["listen", "notify"]) {
+    const plist = agents[`dev.govern.slack-${loop}`]!;
+    assert.match(plist, /<key>KeepAlive<\/key>\s*<dict>\s*<key>SuccessfulExit<\/key><false\/>/);
+    assert.ok(plist.includes(`<key>StandardOutPath</key><string>/work/a&amp;b/slack/${loop}.log</string>`));
+    assert.ok(plist.includes("<key>GOVERN_REPO</key><string>/work/a&amp;b</string>"));
+    assert.doesNotMatch(plist, /StartCalendarInterval/);
+  }
+  const digest = agents["dev.govern.slack-digest"]!;
+  assert.deepEqual(argsOf(digest), ["/opt/Program Files/govern", "slack", "digest"]);
+  assert.match(digest, /<key>StartCalendarInterval<\/key>\s*<dict>\s*<key>Hour<\/key><integer>0<\/integer>\s*<key>Minute<\/key><integer>0<\/integer>/);
+  assert.doesNotMatch(digest, /KeepAlive|RunAtLoad/, "a daily job is not kept alive or started at login");
+  for (const plist of Object.values(agents)) assert.equal((plist.match(/<dict>/g) ?? []).length, (plist.match(/<\/dict>/g) ?? []).length);
+  assert.throws(() => agentPlist({ label: "x", argv: ["/bin/true"], workingDirectory: "/", env: [], log: "/tmp/x", daily: { hour: 24, minute: 0 } }), /from 0 to 23/);
+});
+
+test("the drive loop as a service: a systemd user unit restarted on failure, and a launchd agent with the same command", () => {
+  const unit = driveUnit("/opt/a$b/govern", "/work/%repo", "/usr/bin", 45, ["lane-1"]);
+  assert.match(unit, /^ExecStart="\/opt\/a\$\$b\/govern" "drive" "--loop" "--interval" "45" "--lane" "lane-1"$/m);
+  assert.match(unit, /^WorkingDirectory=\/work\/%%repo$/m);
+  assert.match(unit, /^Environment="GOVERN_REPO=\/work\/%%repo"$/m);
+  assert.match(unit, /^Restart=on-failure$/m);
+  assert.match(unit, /^WantedBy=default\.target$/m);
+  assert.throws(() => driveUnit("/bin/govern", "relative", "/bin", 30), GovernError);
+  const plist = driveAgent("/opt/govern", "/work", "/usr/bin", 30, [], "/work/state");
+  assert.deepEqual(argsOf(plist), ["/opt/govern", "drive", "--loop", "--interval", "30"]);
+  assert.match(plist, /<key>Label<\/key><string>dev\.govern\.drive<\/string>/);
+  assert.ok(plist.includes("<key>StandardErrorPath</key><string>/work/state/drive/drive.log</string>"));
+  assert.match(plist, /<key>KeepAlive<\/key>/);
 });

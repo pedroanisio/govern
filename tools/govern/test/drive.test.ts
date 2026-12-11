@@ -917,3 +917,15 @@ test("drive --retry sends a stage left to the operator again, on a person's own 
   assert.match(drive(e).out, /t1 analisar: sent/);
   assert.equal(tasksOf(e).length, 2);
 });
+
+test("drive --install-service writes the drive loop as a user service and starts nothing", () => {
+  const e = setup();
+  const r = govern(e, ["drive", "--install-service", "--interval", "45", "--lane", "t1"]);
+  assert.equal(r.code, 0, r.err);
+  const unit = join(e.env.XDG_CONFIG_HOME!, "systemd", "user", "govern-drive.service");
+  assert.match(r.out, new RegExp(`wrote ${unit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+  assert.match(r.out, /systemctl --user enable --now govern-drive\.service/);
+  const text = readFileSync(unit, "utf8");
+  assert.match(text, /"drive" "--loop" "--interval" "45" "--lane" "t1"/);
+  assert.equal(govern(e, ["drive", "--install-service", "--loop"]).code, 2);
+});

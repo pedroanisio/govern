@@ -558,3 +558,5 @@ systemctl --user enable --now govern-slack-listen.service govern-slack-notify.se
 ```
 
 Inspect with `systemctl --user status govern-slack-listen govern-slack-notify govern-slack-digest.timer` and `journalctl --user -u govern-slack-listen -u govern-slack-notify`. The installer does not install `serve`, a tunnel, or the queue dispatcher. Run those separately when needed. To stop the channel services, use `systemctl --user disable --now govern-slack-listen.service govern-slack-notify.service govern-slack-digest.timer`.
+
+On macOS, which has no systemd, `govern slack install-service` writes three launchd user agents instead, `dev.govern.slack-listen`, `dev.govern.slack-notify` and `dev.govern.slack-digest`, under `~/Library/LaunchAgents`. Listen and notify run the same loops and are started again after a failure (a clean exit stays stopped). The digest runs daily at midnight, local time, and launchd runs a start missed while the Mac slept when it wakes. Each writes its output to `<slack.inbox>/<listen|notify|digest>.log`. The installer prints the `launchctl bootstrap` command for each; stop one with `launchctl bootout gui/$(id -u)/dev.govern.slack-listen`.

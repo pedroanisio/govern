@@ -8,7 +8,7 @@ export const MANPAGE = `SYNOPSIS
     govern event SLUG NAME --id ID --correlation JSON [--data JSON] [--generation N]
     govern event-listen [--port 5001]  |  tick [SLUG] [--advance] [--loop --interval S]
     govern alerts SLUG [--ack ID]  |  subprocess SLUG STAGE  |  recover SLUG --action retry|compensated --quote Q
-    govern drive [--lane S]... [--loop --interval 30]  |  drive --close-breaker PROCESS --quote Q  |  drive --lane S --retry STAGE [--round N] --quote Q
+    govern drive [--lane S]... [--loop --interval 30]  |  drive --close-breaker PROCESS --quote Q  |  drive --lane S --retry STAGE [--round N] --quote Q  |  drive --install-service [--lane S]... [--interval 30]
     govern outcome SLUG [--correct yes|no] [--customer-impact yes|no] [--note T]
     govern metrics PROCESS [--since ISO] [--by revision|arm] [--json]
     govern canary start PROCESS --file F [--fraction 0.1] [--min 20] [--tolerance 0.05] [--quote Q]
@@ -50,6 +50,7 @@ OPTIONS
     --close-breaker P       drive: close process P's open breaker (its service stages held after too many failures)
     --retry STAGE           drive: send a stage drive left to the operator (with --lane, one lane) again from attempt 1, a person's decision
     --round N               drive: with --retry, the stage's entry to retry, from 0 (default: the failed run's own)
+    --install-service       drive: write the drive loop as a user service (systemd on Linux, launchd on macOS), started again after a failure; starts nothing
     --advance               tick: progress ready event, subprocess and retry stages through normal gates
     --ack ID                alerts: acknowledge an alert without approving a business decision
     --action NAME           recover: retry an investigated failure or confirm compensation with compensated

@@ -178,7 +178,10 @@ with a gate before anything leaves, and keeps it as a draft for a person to adop
 ## Agent and service stages
 
 A stage can be done by an agent or by a command instead of a person. `govern drive` (or `govern drive --loop`) runs them;
-the queue's dispatcher runs the agents' tasks.
+the queue's dispatcher runs the agents' tasks. `govern drive --install-service [--lane S]... [--interval 30]` writes the loop as a user
+service, without starting it: `govern-drive.service` under `~/.config/systemd/user` on Linux, the launchd agent
+`dev.govern.drive` on macOS (output in `<state>/drive/drive.log`). Either is started again after a failure, such as the exit 70
+of a loop whose Node binary was removed by an upgrade, and prints the command that starts it.
 
 ```json
 { "name": "analisar", "agent": { "to": "codex", "task": "analisar", "summary": "Analyze ticket {data.ticketId}",

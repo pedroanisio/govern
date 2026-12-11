@@ -11,6 +11,7 @@ import { check, record } from "../../lib/shape.ts";
 import { verifyQuote } from "../../lib/approval.ts";
 import { GovernError, fail, usage, parseArgs, opt, flag, many, secondsOpt, nowIso, exitIfNodeGone } from "../../lib/util.ts";
 import { drive, closeBreaker, retryFailed } from "./drive.ts";
+import { installDriveService } from "./service.ts";
 import type { Args } from "../../lib/util.ts";
 import { load, save, appendLedger, laneSlugs, checkSlug } from "../../lib/project.ts";
 import { processOf } from "../../lib/process.ts";
@@ -155,6 +156,11 @@ async function cmdDrive(a: Args): Promise<void> {
   }
   const lanes = many(a, 'lane'), interval = Number(opt(a, 'interval') ?? 30);
   if (!Number.isInteger(interval) || interval < 5) usage('--interval must be a whole number of seconds, 5 or more');
+  if (flag(a, 'install-service')) {
+    if (flag(a, 'loop')) usage('--install-service writes a service that runs drive --loop; give it no --loop');
+    out(installDriveService(interval, lanes.map(checkSlug)));
+    return;
+  }
   const once = () => { const r = drive(lanes.length ? { lanes } : {}); out(r.lines.join('\n') || '(no agent or service stage is active)'); return r.failed.length === 0; };
   if (!flag(a, 'loop')) { if (!once()) process.exitCode = 1; return; }
   for (;;) {
@@ -165,7 +171,7 @@ async function cmdDrive(a: Args): Promise<void> {
 }
 
 export const commands: Cmd[] = [
-  {name:'drive',section:1,flags:{multi:['lane'],value:['interval','close-breaker','quote','retry','round'],bool:['loop']},lines:[["[--lane S]... [--loop --interval 30]","run the stages a process gives to an agent or a command: send the task when the stage is active, apply the\nreply's typed outputs and advance through the stage's check; failures are retried up to the stage's attempts, then\nleft to the operator (exit 1)"],["--close-breaker PROCESS --quote \"…\"","close a process's open breaker (its service stages held after too many failures), in your own words"],["--lane S --retry STAGE [--round N] --quote \"…\"","send a stage drive left to the operator again from attempt 1, in your own words (as Slack's Retry stage)"]],run:cmdDrive},
+  {name:'drive',section:1,flags:{multi:['lane'],value:['interval','close-breaker','quote','retry','round'],bool:['loop','install-service']},lines:[["[--lane S]... [--loop --interval 30]","run the stages a process gives to an agent or a command: send the task when the stage is active, apply the\nreply's typed outputs and advance through the stage's check; failures are retried up to the stage's attempts, then\nleft to the operator (exit 1)"],["--close-breaker PROCESS --quote \"…\"","close a process's open breaker (its service stages held after too many failures), in your own words"],["--lane S --retry STAGE [--round N] --quote \"…\"","send a stage drive left to the operator again from attempt 1, in your own words (as Slack's Retry stage)"],["--install-service [--lane S]... [--interval 30]","write the drive loop as a user service (a systemd unit on Linux, a launchd agent on macOS), started again after\na failure; print how to start it, starting nothing"]],run:cmdDrive},
   {name:'event',section:1,flags:{value:['id','correlation','data','generation']},lines:[["<slug> <name> --id ID --correlation JSON [--data JSON] [--generation N]","deliver a deduplicated event to one matching active stage; adapters supply a stable id"]],run:cmdEvent},
   {name:'event-listen',section:1,flags:{value:['port']},lines:[["[--port 5001]","loopback POST /events listener; Bearer token comes from GOVERN_WEBHOOK_TOKEN (minimum 16 characters)"]],run:a=>{
     const token=process.env.GOVERN_WEBHOOK_TOKEN??fail('GOVERN_WEBHOOK_TOKEN is not set; configure it securely before starting the listener');
