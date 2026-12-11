@@ -24,7 +24,8 @@ function fakeBins(): string {
   sh("docker", 'for a; do i="$a"; done\ncase " $FAKE_IMAGES " in *" $i "*) echo sha256:1;; *) echo "Error: No such image: $i" >&2; exit 1;; esac');
   // A JSON default inside ${VAR-…} would end at its first }, so each fake picks its default in a separate step.
   sh("fake-claude", 'case "$1" in --version) echo "2.1.0 (Claude Code)";; auth) if [ -n "${FAKE_CLAUDE_STATUS+set}" ]; then printf "%s\\n" "$FAKE_CLAUDE_STATUS"; else echo \'{"loggedIn": true, "authMethod": "claude.ai"}\'; fi;; esac');
-  sh("fake-grok", 'case "$1" in --version) echo "1.0.52";; esac');
+  // whoami prints $FAKE_GROK_WHOAMI; unset, it is refused as grok 1.x refuses an unknown subcommand
+  sh("fake-grok", 'case "$1" in --version) echo "1.0.52";; whoami) if [ -n "${FAKE_GROK_WHOAMI+set}" ]; then printf "%s\\n" "$FAKE_GROK_WHOAMI"; else echo "error: unrecognized subcommand whoami" >&2; exit 2; fi;; esac');
   // FAKE_AGY_LOGIN=home: signed in only with HOME=$FAKE_AGY_HOME, as a login the desktop keyring does not carry
   sh("fake-agy", 'case "$1" in --version) echo "1.5.28";; login) { [ "${FAKE_AGY_LOGIN:-0}" = 0 ] || { [ "$FAKE_AGY_LOGIN" = home ] && [ "$HOME" = "$FAKE_AGY_HOME" ]; }; } && echo "Signed in as someone@example.com (Google OAuth)." || { echo "Not signed in" >&2; exit 1; };; esac');
   // FAKE_OC_AUTH=0: no integration stored, as on a box that never ran `opencode auth login` (it still exits 0)
@@ -210,6 +211,73 @@ test("engines: opencode is signed in when auth list names a stored integration; 
   assert.equal(f.status, "fail", "exit 0 with no integration is not a login");
   assert.match(f.evidence, /no integration is stored/);
   assert.equal(f.command, "opencode auth login");
+});
+
+test("engines: grok whoami's JSON decides the login (it exits 0 either way); a grok without whoami is skipped; the account stays out", async () => {
+  const m = (b: ReturnType<typeof box>) => manifest(b.e, {}, { engines: ["grok"] });
+  const old = box();
+  const s = one(await run(old, m(old), { only: ["engines"] }), "engines:grok:login");
+  assert.equal(s.status, "skip");
+  assert.match(s.evidence, /no whoami/);
+
+  const yes = box({ FAKE_GROK_WHOAMI: '{"status": "authenticated", "isAuthenticated": true, "email": "someone@example.com"}' });
+  const ok = one(await run(yes, m(yes), { only: ["engines"] }), "engines:grok:login");
+  assert.equal(ok.status, "ok");
+  assert.doesNotMatch(ok.evidence, /@/);
+
+  // 2026-12-11: doctor said "grok has no login probe" on a box where grok was signed out, so every grok task would have failed.
+  const no = box({ FAKE_GROK_WHOAMI: '{"status": "unauthenticated", "isAuthenticated": false, "hasAccessToken": false, "message": "Not logged in"}' });
+  const f = one(await run(no, m(no), { only: ["engines"] }), "engines:grok:login");
+  assert.equal(f.status, "fail");
+  assert.equal(f.evidence, "not signed in: Not logged in");
+  assert.equal(f.command, "grok login");
+});
+
+test("engines: an engine its installer put off PATH is found there, checked from there, and fails :installed with the folder to add", async () => {
+  // 2026-12-11: OpenCode's installer puts it in ~/.opencode/bin and adds that to zsh's rc only; doctor said "not found" while it was
+  // installed and signed in. Optional or not, an installed engine govern cannot reach is the operator's to fix.
+  const b = box({ PATH: "/usr/bin:/bin" });
+  delete b.env.GOVERN_OPENCODE_BIN;
+  const dir = join(b.env.HOME!, ".opencode", "bin");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "opencode"), readFileSync(join(b.bins, "fake-opencode")));
+  chmodSync(join(dir, "opencode"), 0o755);
+  const fs = await run(b, { schema: BOX_SCHEMA }, { only: ["engines"] });
+  const i = one(fs, "engines:opencode:installed");
+  assert.equal(i.status, "fail", "optional, but installed: not a skip");
+  assert.match(i.evidence, /^opencode is not on PATH; found .*\/\.opencode\/bin\/opencode: opencode v2\.5\.1$/);
+  assert.match(i.fix ?? "", /\.opencode\/bin on the PATH govern runs with .* or set GOVERN_OPENCODE_BIN=.*\/\.opencode\/bin\/opencode\.$/);
+  assert.equal(one(fs, "engines:opencode:login").status, "ok", "the login is asked of the binary found");
+
+  const none = box({ PATH: "/usr/bin:/bin" });
+  delete none.env.GOVERN_OPENCODE_BIN;
+  assert.equal(one(await run(none, { schema: BOX_SCHEMA }, { only: ["engines"] }), "engines:opencode").status, "skip", "nowhere: still optional");
+});
+
+test("engines: with a dispatcher unit, each engine must resolve with the unit's own PATH or GOVERN_<E>_BIN, not this shell's", async () => {
+  const b = box();
+  const unitDir = join(b.env.HOME!, ".config", "systemd", "user");
+  mkdirSync(unitDir, { recursive: true });
+  const unit = join(unitDir, "govern-dispatch.service");
+  // as govern.ts serviceUnit writes it: each Environment= one double-quoted word, % doubled
+  writeFileSync(unit, `[Service]\nExecStart="/usr/bin/govern" task dispatch --loop\nEnvironment="PATH=/nonexistent:/also%%none"\nEnvironment="GOVERN_CODEX_BIN=${join(b.bins, "fake-codex")}"\n`);
+  const fs = await run(b, manifest(b.e), { only: ["engines"] });
+  const c = one(fs, "engines:claude:dispatcher");
+  assert.equal(c.status, "fail");
+  assert.match(c.evidence, /govern-dispatch\.service: claude is not found on the unit's PATH \(\/nonexistent:\/also%none\), so every task for claude fails/);
+  assert.match(c.fix ?? "", /govern task install-service/);
+  assert.equal(c.command, "systemctl --user daemon-reload && systemctl --user restart govern-dispatch");
+  const x = one(fs, "engines:codex:dispatcher");
+  assert.equal(x.status, "ok", "the unit's own GOVERN_CODEX_BIN");
+  assert.match(x.evidence, /runs .*fake-codex$/);
+
+  writeFileSync(join(b.bins, "claude"), "#!/bin/sh\n");
+  chmodSync(join(b.bins, "claude"), 0o755);
+  writeFileSync(unit, `[Service]\nEnvironment="PATH=${b.bins}" "GOVERN_REPO=/r"\n`);
+  assert.equal(one(await run(b, manifest(b.e), { only: ["engines"] }), "engines:claude:dispatcher").status, "ok", "two words on one line, the PATH has it");
+
+  const noUnit = box();
+  assert.equal((await run(noUnit, manifest(noUnit.e), { only: ["engines"] })).some((f) => f.id.endsWith(":dispatcher")), false, "no unit, no finding");
 });
 
 test("engines: an auth status that is not the JSON object claude prints fails, never counts as logged in", async () => {

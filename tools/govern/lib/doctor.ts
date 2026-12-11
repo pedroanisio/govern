@@ -4,7 +4,7 @@
 // Each finding says who can fix a failure: the agent (a command it can run) or the operator (a login, a secret, a sudo step).
 // `govern onboard` drives a lane through these groups; a model fixes, this module alone decides what passes.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -160,8 +160,42 @@ const INSTALL: Record<Engine, Remedy> = {
   antigravity: { fix: "Install the Antigravity CLI (agy) and put it on PATH, or set GOVERN_ANTIGRAVITY_BIN." },
   opencode: { fix: "Install OpenCode (its installer puts it in ~/.opencode/bin and adds that to the shell's PATH only): put it on the PATH govern runs with, or set GOVERN_OPENCODE_BIN." },
 };
-const binOf = (e: Engine): string => ({ claude: process.env.GOVERN_CLAUDE_BIN, codex: process.env.GOVERN_CODEX_BIN, grok: process.env.GOVERN_GROK_BIN, antigravity: process.env.GOVERN_ANTIGRAVITY_BIN, opencode: process.env.GOVERN_OPENCODE_BIN })[e]
-  ?? (e === "antigravity" ? "agy" : e);
+/** The variable that names each engine's binary, and the command it is found by on PATH without it. */
+const BIN_VAR: Record<Engine, string> = { claude: "GOVERN_CLAUDE_BIN", codex: "GOVERN_CODEX_BIN", grok: "GOVERN_GROK_BIN", antigravity: "GOVERN_ANTIGRAVITY_BIN", opencode: "GOVERN_OPENCODE_BIN" };
+const command = (e: Engine): string => (e === "antigravity" ? "agy" : e);
+const binOf = (e: Engine): string => process.env[BIN_VAR[e]] ?? command(e);
+/** Where each engine's own installer puts it, under HOME (seen 2026-12-11: claude, codex, grok and agy in ~/.local/bin, grok's own
+ *  copy in ~/.grok/bin, opencode in ~/.opencode/bin). An installer adds its folder to the shell's rc file; a service's PATH, or a
+ *  shell that does not read that file, has none of them, and doctor would report an installed engine as missing. */
+const INSTALL_DIRS: Record<Engine, string[]> = {
+  claude: [".local/bin"], codex: [".local/bin"], grok: [".local/bin", ".grok/bin"], antigravity: [".local/bin"], opencode: [".opencode/bin", ".local/bin"],
+};
+
+/** HOME as the probes see it: the environment's (a test sets it in-process), else the OS's. */
+const home = (): string => process.env.HOME || homedir();
+const executable = (f: string): boolean => { try { accessSync(f, constants.X_OK); return statSync(f).isFile(); } catch { return false; } };
+/** `name` as a PATH lookup finds it (a name with a slash is taken as it is): the file, or undefined. */
+function onPath(name: string, path: string): string | undefined {
+  if (name.includes("/")) return executable(name) ? name : undefined;
+  return path.split(":").filter(Boolean).map((d) => join(d, name)).find(executable);
+}
+
+/** systemd's PATH for a unit that sets none (systemd 2xx, a service manager's default). */
+const SYSTEMD_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin";
+/** The words of an Environment= value as systemd reads them: double-quoted (\\ and \" escaped, as govern.ts unitWord writes them) or bare. */
+const unitWords = (v: string): string[] => [...v.matchAll(/"((?:[^"\\]|\\.)*)"|(\S+)/g)].map((m) => (m[1] !== undefined ? m[1].replace(/\\(.)/g, "$1") : m[2]!).replace(/%%/g, "%"));
+/** The dispatcher's unit as `govern task install-service` writes it (the user unit, and the system one of --system --write), with the
+ *  variables it sets. Only these files are read: a drop-in that changes PATH is not seen. */
+function dispatcherUnits(): { file: string; env: Record<string, string> }[] {
+  return [join(home(), ".config", "systemd", "user", "govern-dispatch.service"), "/etc/systemd/system/govern-dispatch.service"].filter(existsSync).map((file) => {
+    const env: Record<string, string> = {};
+    for (const l of readFileSync(file, "utf8").split("\n")) {
+      const m = /^\s*Environment\s*=\s*(.*)$/.exec(l);
+      for (const w of m ? unitWords(m[1]!) : []) { const i = w.indexOf("="); if (i > 0) env[w.slice(0, i)] = w.slice(i + 1); }
+    }
+    return { file, env };
+  });
+}
 
 /** claude auth status prints a JSON object with a boolean loggedIn; anything else is not evidence of a login. */
 function claudeLogin(r: Ran): { ok: boolean; evidence: string } {
@@ -177,17 +211,50 @@ function engineGroup(box: Box): Finding[] {
   const out: Finding[] = [];
   const optional = box.engines ? [] : OPTIONAL_ENGINES;
   for (const e of [...(box.engines ?? DEFAULT_ENGINES), ...optional]) {
-    const bin = binOf(e), v = runProgram(bin, ["--version"]);
+    let bin = binOf(e), v = runProgram(bin, ["--version"]);
+    // Not on PATH: where its installer puts it. Found and answering, it is checked from there (its login too), and :installed
+    // fails with the folder to add: govern, and the dispatcher, look it up on PATH.
+    let offPath: string | undefined;
+    if (v.error === "not found" && !process.env[BIN_VAR[e]]) {
+      const found = INSTALL_DIRS[e].map((d) => join(home(), d, command(e))).find(executable);
+      const w = found ? runProgram(found, ["--version"]) : undefined;
+      if (found && w && !w.error && w.code === 0) { offPath = found; bin = found; v = w; }
+    }
     const installed = !v.error && v.code === 0;
+    if (offPath) {
+      out.push(finding("engines", `engines:${e}:installed`, "fail", `${command(e)} is not on PATH; found ${offPath}: ${firstLine(v.out) || "answers --version"}`,
+        { actor: "operator", fix: `Put ${dirname(offPath)} on the PATH govern runs with (\`govern task install-service\` copies the PATH of the shell it runs in into the dispatcher's unit), or set ${BIN_VAR[e]}=${offPath}.` }));
+    }
     if (!installed && optional.includes(e)) {
       out.push(finding("engines", `engines:${e}`, "skip", `${bin}: ${v.error ?? `--version exited ${v.code}`}; optional (name ${e} in the box manifest's engines to require it)`));
       continue;
     }
-    out.push(finding("engines", `engines:${e}:installed`, installed ? "ok" : "fail",
+    if (!offPath) out.push(finding("engines", `engines:${e}:installed`, installed ? "ok" : "fail",
       installed ? `${bin}: ${firstLine(v.out) || "answers --version"}` : `${bin}: ${v.error ?? `--version exited ${v.code}: ${tail(v, 1)}`}`, INSTALL[e]));
     const id = `engines:${e}:login`;
     if (!installed) { out.push(finding("engines", id, "skip", `${e} is not installed`)); continue; }
-    if (e === "grok") { out.push(finding("engines", id, "skip", "grok has no login probe; caps --check of a grok profile proves it")); continue; }
+    // The dispatcher runs the engine with its unit's variables, not this shell's: the unit's GOVERN_<E>_BIN, else the command on the unit's PATH.
+    for (const u of dispatcherUnits()) {
+      const want = u.env[BIN_VAR[e]] ?? command(e), path = u.env.PATH ?? SYSTEMD_PATH, reach = onPath(want, path);
+      out.push(finding("engines", `engines:${e}:dispatcher`, reach ? "ok" : "fail",
+        reach ? `${u.file}: runs ${reach}` : `${u.file}: ${want} is not found ${want.includes("/") ? "(not an executable file)" : `on the unit's PATH (${clip(path, 120)})`}, so every task for ${e} fails`,
+        { actor: "operator", fix: `Re-run \`govern task install-service\` from a shell where \`${command(e)}\` resolves (it writes that shell's PATH into the unit), then restart the dispatcher; or add Environment=${BIN_VAR[e]}=${offPath ?? "<path>"} to the unit.`,
+          command: u.file.startsWith("/etc/") ? "sudo systemctl daemon-reload && sudo systemctl restart govern-dispatch" : "systemctl --user daemon-reload && systemctl --user restart govern-dispatch" }));
+    }
+    if (e === "grok") {
+      // grok whoami (grok 2.x) exits 0 signed in or not, and its JSON says which (isAuthenticated); the account it names stays out of
+      // the report. A grok without whoami (1.x) is skipped: caps --check of a grok profile proves the login there.
+      const w = runProgram(bin, ["whoami", "--format", "json"]);
+      let j: unknown;
+      try { j = JSON.parse(w.out); } catch { /* not whoami's JSON */ }
+      const s = typeof j === "object" && j !== null && !Array.isArray(j) ? (j as { isAuthenticated?: unknown; message?: unknown }) : undefined;
+      if (w.error || w.code !== 0 || typeof s?.isAuthenticated !== "boolean")
+        out.push(finding("engines", id, "skip", "this grok has no whoami (grok 2.x has); caps --check of a grok profile proves the login"));
+      else out.push(finding("engines", id, s.isAuthenticated ? "ok" : "fail",
+        s.isAuthenticated ? "signed in" : `not signed in${typeof s.message === "string" ? `: ${clip(s.message.replace(/\S+@\S+/g, "<account>"), 80)}` : ""}`,
+        { actor: "operator", fix: `Sign grok in as ${userInfo().username}.`, command: "grok login" }));
+      continue;
+    }
     if (e === "antigravity") {
       // agy login --status exits 0 when signed in, 1 otherwise; its line names the account, which the finding leaves out. It is
       // asked as a sealed run asks (lib/queue.ts runAntigravity): with an empty private HOME, where the login is found only through
